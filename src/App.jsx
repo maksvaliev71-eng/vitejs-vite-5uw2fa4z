@@ -13,6 +13,7 @@ import { CAMERA_SPAN, CAMERA_TOP, canReadScreen, canUseCamera, useDraftReader } 
 import { createPortal } from "react-dom";
 import { checkPlan, compareToNorm, habitsOf, matchMistakes, partyReport } from "./learn.js";
 import { LESSONS } from "./lessons.js";
+import { rateBuild, shortBuild, sumBuilds } from "./builds.js";
 import { buildingsAt, fightFacts, goodTrade, isCombatKey, tradesOf, judgeFight, mapX, mapY, readFight, wardsAt } from "./fights.js";
 import { HERO_FIELDS, analyzeHero, farmProblem, goalProgress, gradeGame, partOf, percentileOf, prepareMatches, scoreHero, withPositions } from "./heroStats.js";
 
@@ -1256,6 +1257,12 @@ function App() {
         .ps-row { display: grid; grid-template-columns: minmax(0, 1fr) 124px; gap: 10px; align-items: center; border-bottom: 1px solid #2A3744; }
         .ps-row .pf-row { border-bottom: 0; }
         .ps-row select { width: 100%; height: 40px; padding: 0 8px; border: 0; border-radius: 0; background: #202B36; color: #F1F4F7; font: inherit; font-size: 15px; }
+        .bl-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; } .bl-head .pf-h { margin: 0; }
+        .bl-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid #2A3744; }
+        .bl-row img, .bl-tip img { display: block; width: 64px; height: 47px; object-fit: cover; background: #202B36; }
+        .bl-row b { display: block; } .bl-row span { display: block; font-size: 14px; line-height: 1.35; color: #9AA6B3; } .bl-row > :last-child { text-align: right; } .bl-row .pf-num { font-size: 26px; }
+        .bl-tip { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; padding: 10px 0; } .bl-tip p { margin: 0; line-height: 1.45; } .bl-tip b { display: block; }
+        .bl-ok { display: flex; gap: 10px; margin: 12px 0 0; line-height: 1.45; } .bl-ok svg { flex-shrink: 0; margin-top: 2px; color: #35D399; }
         .pf-cols { display: flex; flex-wrap: wrap; gap: 20px; }
         .pf-cols > section { flex: 1 1 300px; min-width: 0; padding: clamp(18px, 2.2vw, 26px) clamp(16px, 2.4vw, 28px); background: linear-gradient(240deg, transparent 21px, #171F28 21.5px); }
         .pf-cols > section.wide { flex: 3 1 440px; }
@@ -4212,7 +4219,7 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
   }, [games.list, mineManual, known, hint, heroId, heroes]);
   const unsure = (list || []).filter((m) => m.posBy !== "you" && m.posBy !== "match");
 
-  const toCheck = (list || []).filter((m) => (known[m.match_id] ? known[m.match_id].length < 61 : true)); // старые записи без разменов тоже проверяем
+  const toCheck = (list || []).filter((m) => (known[m.match_id]?.length >= 61 ? known[m.match_id][0] === "p" && readLocalCache(`dw_hb3_${accountId}_${m.match_id}`, TAG_TTL_MS)?.build === undefined : true)); // старые записи без разменов и сборок тоже проверяем
 
   async function checkPositions() {
     const queue = [...toCheck].reverse().slice(0, 40);
@@ -4274,7 +4281,11 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
   }, [heroId]);
   const grade = useMemo(() => (result?.games > 0 && base.id === heroId ? scoreHero(result.list, base) : null), [result, base, heroId]);
   /* Те же проверки, что в разборе матча и в «Моих ошибках», но по всем проверенным играм на герое. */
-  const repeated = useMemo(() => habitsOf((result?.list || []).map((m) => readLocalCache(`dw_hb3_${accountId}_${m.match_id}`, TAG_TTL_MS)).filter(Boolean)).repeated, [result, known, accountId]);
+  const reports = useMemo(() => (result?.list || []).map((m) => readLocalCache(`dw_hb3_${accountId}_${m.match_id}`, TAG_TTL_MS)).filter(Boolean), [result, known, accountId]);
+  const repeated = useMemo(() => habitsOf(reports).repeated, [reports]);
+  const [itemNames, setItemNames] = useState(null);
+  useEffect(() => { let cancelled = false; getItemsCatalog().then((c) => { if (!cancelled) setItemNames(c.items); }).catch(() => {}); return () => { cancelled = true; }; }, []);
+  const builds = useMemo(() => sumBuilds(reports.map((r) => r.build), (key) => itemNames?.[key]?.dname || key.replace(/_/g, " ")), [reports, itemNames]);
   const tone = (v) => (v >= 7 ? "#35D399" : v < 4.5 ? "#F06B75" : "#F1F4F7");
 
   function saveGoal(next) {
@@ -4429,6 +4440,26 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
             )}
           </section>
 
+          {builds && (
+            <section style={styles.panel}>
+              <h2 className="pf-h">Сборки на {hero.localized_name}: {oneDigit(builds.score)} из 10</h2>
+              <BuildBars parts={builds.parts} />
+              <div style={{ marginTop: 14 }}>
+                {builds.items.map((x) => {
+                  const w = whenWord(x);
+                  return (
+                    <div className="bl-row" key={x.key}>
+                      <img src={itemPic(x.key)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+                      <div><b>{x.name}</b><span>{[`в ${x.games} из ${builds.games} игр`, x.minute && `обычно к ${x.minute}-й минуте`].filter(Boolean).join(", ")}</span></div>
+                      <div><b className="pf-num">{x.clock}</b>{w && <span style={{ color: w[1] }}>{w[0]}</span>}</div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="pf-note" style={{ marginTop: 12 }}>Среднее по {builds.games} {plural(builds.games, "проверенной игре", "проверенным играм", "проверенным играм")} с разобранным реплеем, формула та же, что во вкладке «Сборка» матча. Время справа: в среднем у тебя.</p>
+            </section>
+          )}
+
           {repeated.length > 0 && (
             <section style={styles.panel}>
               <h2 className="pf-h">Что повторяется в матчах</h2>
@@ -4557,6 +4588,8 @@ async function loadMistakes(row, accountId, heroes, abilities, given = null) {
   const heroById = (id) => heroes.find((h) => h.id === id);
   const { raw } = buildSteps(match, i, heroById, abilities.catalog, abilities.ids);
   const result = matchMistakes(match, i, positionsOf(match)[i], raw, heroById(match.players[i].hero_id)?.name);
+  if (Array.isArray(match.players[i].purchase_log)) { try { result.build = shortBuild(await loadBuild(match, i, heroById)); } catch { /* сборку посчитаем в другой раз */ } }
+  else result.build = null;
   // без справочника способностей проверка кнопок неполная, такой вывод не запоминаем
   if (abilities.catalog) writeLocalCache(key, result);
   else delete result.checks.skills;
@@ -4909,6 +4942,87 @@ function savePlan(draft) {
   try { localStorage.setItem(PLAN_KEY, JSON.stringify(next)); } catch { /* не критично */ }
 }
 
+/* ---------- оценка сборки ---------- */
+/* Драки игрока: какие активные предметы у него были и какие он нажал. */
+function buildFights(match, me) {
+  const player = match.players[me];
+  return (match.teamfights || []).map((tf) => {
+    const f = tf.players?.[me] || {}, used = Object.keys(f.item_uses || {});
+    const took = (f.damage || 0) > 0 || (f.deaths || 0) > 0 || (f.healing || 0) > 0 || used.length > 0;
+    return took ? { start: tf.start, owned: itemsOwnedAt(player, tf.start), used } : null;
+  }).filter(Boolean);
+}
+async function loadBuild(match, me, heroById) {
+  const heroId = match.players[me].hero_id;
+  const [catalog, rows, popular] = await Promise.all([getItemsCatalog(), getTimings(heroId).catch(() => null), getItemPopularity(heroId).catch(() => null)]);
+  if (!rows && !popular) throw new Error("нет данных о покупках");
+  return rateBuild({ match, me, pos: positionsOf(match)[me], heroById, catalog: catalog.items, ids: catalog.ids, rows, popular, fights: buildFights(match, me) });
+}
+const BUILD_PARTS = [["time", "Время покупки"], ["choice", "Подходит герою"], ["use", "Нажатия в драках"], ["need", "Против этих врагов"]];
+const buildTone = (v) => (v >= 7 ? "#35D399" : v < 4.5 ? "#F06B75" : "#F1F4F7");
+const oneDigit = (v) => v.toFixed(1).replace(".", ",");
+const itemPic = (key) => `${DOTA_ART}/items/${key}.png`;
+
+function BuildBars({ parts }) {
+  return BUILD_PARTS.filter(([k]) => parts[k] != null).map(([k, label]) => (
+    <div className="mh-cmp" key={k}>
+      <span>{label}</span>
+      <div><i style={{ width: `${parts[k] * 100}%`, background: parts[k] >= 0.6 ? "#35D399" : parts[k] >= 0.4 ? "#D9AE55" : "#F06B75" }} /></div>
+      <em className="pf-num">{oneDigit(parts[k] * 10)}</em>
+    </div>
+  ));
+}
+const whenWord = (x) => (x.early == null ? null : x.early >= 0.65 ? ["рано", "#35D399"] : x.early >= 0.3 ? ["вовремя", "#F1F4F7"] : ["поздно", "#F06B75"]);
+
+function BuildPanel({ match, me, heroById, own }) {
+  const [state, setState] = useState({ loading: true });
+  const [run, setRun] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    setState({ loading: true });
+    loadBuild(match, me, heroById).then((data) => { if (!cancelled) setState({ data }); }).catch(() => { if (!cancelled) setState({ error: true }); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [match, me, run]);
+  const b = state.data, hero = heroById(match.players[me].hero_id);
+  if (state.loading) return <div style={styles.panel}><SkeletonRows count={5} /></div>;
+  if (state.error) return <div style={styles.emptyState}>Данные о покупках не загрузились. <button style={styles.tourGo} onClick={() => setRun(run + 1)}>Попробовать ещё раз</button></div>;
+  if (!b) return <div style={styles.emptyState}>Больших предметов в этой игре не было, оценивать нечего.</div>;
+  return (
+    <>
+      <section style={styles.panel}>
+        <div className="bl-head">
+          <h2 className="pf-h">{own ? "Твоя сборка" : `Сборка: ${hero?.localized_name || "герой"}`}</h2>
+          {b.score != null && <div className="md-score hx pf-num" title="Оценка сборки из 10" style={{ background: buildTone(b.score) }}>{oneDigit(b.score)}</div>}
+        </div>
+        <BuildBars parts={b.parts} />
+        {b.score == null && <p>По этому герою мало данных о покупках, поэтому общей оценки нет.</p>}
+      </section>
+      {b.tips.length > 0 && (
+        <section className="mh-main">
+          <h2 className="pf-h">Что поправить в сборке</h2>
+          {b.tips.map((t) => <div className="bl-tip" key={t.key + t.title}><img src={itemPic(t.key)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} /><p><b>{t.title}</b>{t.text}</p></div>)}
+        </section>
+      )}
+      <section style={styles.panel}>
+        <h2 className="pf-h">Покупки по порядку</h2>
+        {b.items.map((x) => {
+          const w = whenWord(x);
+          return (
+            <div className="bl-row" key={x.key}>
+              <img src={itemPic(x.key)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+              <div><b>{x.name}</b><span>{[x.minute && `обычно к ${x.minute}-й минуте`, x.chances >= 2 && `нажат в ${x.used} из ${x.chances} драк`, x.choice != null && x.choice < 0.15 && "берут редко"].filter(Boolean).join(", ")}</span></div>
+              <div><b className="pf-num">{x.clock}</b>{w && <span style={{ color: w[1] }}>{w[0]}</span>}</div>
+            </div>
+          );
+        })}
+        {b.needs.filter((n) => n.ok).map((n) => <p className="bl-ok" key={n.key}><Check size={18} />{n.why} Защита {n.team ? "у команды" : "у героя"} была.</p>)}
+        <p className="pf-note" style={{ marginTop: 12 }}>Время и популярность сравниваются с другими игроками на этом герое по данным OpenDota. Время известно для покупок до 30-й минуты. Что нужно против врагов, решают правила сайта. Кнопки: предмет мог быть на перезарядке, поэтому нажатие в трёх драках из четырёх уже считается отличным.</p>
+      </section>
+    </>
+  );
+}
+
 function PlanCheck({ match, me, heroById, itemCatalog }) {
   const [stats, setStats] = useState(currentStats());
   const [timings, setTimings] = useState(null);
@@ -4916,7 +5030,7 @@ function PlanCheck({ match, me, heroById, itemCatalog }) {
   useEffect(() => { const off = onStats(setStats); loadStats().then(setStats).catch(() => {}); return off; }, []);
   useEffect(() => {
     let cancelled = false;
-    cachedJson(`dw_timing_${heroId}`, `https://api.opendota.com/api/scenarios/itemTimings?hero_id=${heroId}`)
+    getTimings(heroId)
       .then((rows) => { if (!cancelled) setTimings(rows); }).catch(() => { if (!cancelled) setTimings([]); });
     return () => { cancelled = true; };
   }, [heroId]);
@@ -5182,6 +5296,8 @@ async function cachedJson(key, url) {
   return data;
 }
 
+const getTimings = (heroId) => cachedJson(`dw_timing_${heroId}`, `https://api.opendota.com/api/scenarios/itemTimings?hero_id=${heroId}`);
+
 /* Тактика на игру: порядок входа в драку, кнопки, предметы и три сценария. */
 function GamePlan({ heroes, draft, stats, role, onBack, onPositions }) {
   const byId = (id) => heroes.find((h) => h.id === id);
@@ -5196,7 +5312,7 @@ function GamePlan({ heroes, draft, stats, role, onBack, onPositions }) {
     let cancelled = false;
     getItemsCatalog().then((c) => { if (!cancelled) setCatalog((x) => ({ ...x, items: c.items })); }).catch(() => {});
     getAbilitiesCatalog().then((c) => { if (!cancelled) setCatalog((x) => ({ ...x, abilities: c.abilities })); }).catch(() => {});
-    draft.ally.forEach((id) => cachedJson(`dw_timing_${id}`, `https://api.opendota.com/api/scenarios/itemTimings?hero_id=${id}`)
+    draft.ally.forEach((id) => getTimings(id)
       .then((rows) => { if (!cancelled) setExtra((x) => ({ ...x, items: { ...x.items, [id]: rows } })); })
       .catch(() => { if (!cancelled) setExtra((x) => ({ ...x, items: { ...x.items, [id]: [] } })); }));
     return () => { cancelled = true; };
@@ -7183,7 +7299,7 @@ function MatchCurve({ values, events, label }) {
   );
 }
 
-const MATCH_PARTS = [["main", "Обзор"], ["draft", "Драфт"], ["time", "Хронология"], ["gold", "Экономика"], ["people", "Игроки"], ["learn", "Ошибки и уроки"]];
+const MATCH_PARTS = [["main", "Обзор"], ["draft", "Драфт"], ["time", "Хронология"], ["gold", "Экономика"], ["build", "Сборка"], ["people", "Игроки"], ["learn", "Ошибки и уроки"]];
 
 function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClose, onOpenCard }) {
   const [state, setState] = useState({ loading: true, data: null, error: null });
@@ -7279,7 +7395,7 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
   const scores = useMemo(() => (replay && benchReady && m.players.length === 10 ? rateMatch(m).map((r) => r.score) : null), [m, replay, benchReady]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const best = useMemo(() => (parsed && me >= 0 ? matchHighlights(m, me, heroById) : null), [m, me, parsed, heroes]);
-  const tabs = MATCH_PARTS.filter(([key]) => (key === "time" || key === "gold" ? replay : key === "draft" ? draft.available || parsed : key === "learn" ? viewer : true));
+  const tabs = MATCH_PARTS.filter(([key]) => (key === "time" || key === "gold" ? replay : key === "draft" ? draft.available || parsed : key === "learn" ? viewer : key === "build" ? viewer && Array.isArray(viewer.purchase_log) : true));
   const now = tabs.some(([key]) => key === part) ? part : "main";
   const clocks = (list) => [...new Set(list)].slice(0, 4).map(fmtClock).join(", ");
   const team = (radiant) => (
@@ -7338,7 +7454,7 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
             ))}
           </div>
 
-          {(!viewer || ["main", "people", "learn"].includes(now)) && <section className="vw">
+          {(!viewer || ["main", "people", "learn", "build"].includes(now)) && <section className="vw">
             <span>{viewer ? <>Смотрим за игрока <b>{hero?.localized_name || "Герой"}</b>{isOwn ? " (это ты)" : viewer.personaname ? ` (${viewer.personaname})` : ""}. Нажми на другого, чтобы разобрать его игру.</> : "Выбери, чью игру разобрать"}</span>
             <div className="vw-teams">{team(true)}{team(false)}</div>
           </section>}
@@ -7392,6 +7508,8 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
               <TimelinePanel match={m} heroById={heroById} itemCatalog={itemCatalog} />
             </>
           )}
+
+          {now === "build" && <BuildPanel key={`b${viewer.player_slot}`} match={m} me={me} heroById={heroById} own={isOwn} />}
 
           {now === "gold" && (
             <>

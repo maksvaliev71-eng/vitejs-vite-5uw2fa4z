@@ -384,7 +384,7 @@ export function comboOf(hero, abilities, items) {
 
 /* ---------- предметы и длительность ---------- */
 
-const SKIP_ITEMS = /boots|treads|travel|recipe|ward|aegis|cheese|refresher_shard|ultimate_orb|mystic_staff|reaver|sacred_relic|demon_edge|eagle|hyperstone|point_booster|platemail|talisman_of_evasion|broadsword|claymore|mithril|javelin|ogre_axe|staff_of_wizardry|blade_of_alacrity|energy_booster|vitality_booster|void_stone|cornucopia|tiara|perseverance|soul_booster|diadem/;
+export const SKIP_ITEMS = /boots|treads|travel|recipe|ward|aegis|cheese|refresher_shard|ultimate_orb|mystic_staff|reaver|sacred_relic|demon_edge|eagle|hyperstone|point_booster|platemail|talisman_of_evasion|broadsword|claymore|mithril|javelin|ogre_axe|staff_of_wizardry|blade_of_alacrity|energy_booster|vitality_booster|void_stone|cornucopia|tiara|perseverance|soul_booster|diadem/;
 
 /* rows — ответ OpenDota: { item, time, games, wins }, time — до какой секунды куплено. */
 export function itemPlan(rows, limit) {
