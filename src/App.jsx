@@ -1289,6 +1289,18 @@ function App() {
 
         .ref-pick > div > button { flex-direction: row !important; align-items: center !important; gap: 14px !important; }
         .ref-pick > div > button > :first-child { width: 128px !important; flex-shrink: 0; }
+
+        .pn-sec summary { display: flex; align-items: baseline; justify-content: space-between; min-height: 48px; padding-top: 10px; cursor: pointer; border-bottom: 1px solid #1C242C; list-style: none; }
+        .pn-sec summary::-webkit-details-marker { display: none; }
+        .pn-sec summary .pf-num { font-size: 28px; }
+        .pn-sec summary .pf-num::before { content: "+"; display: inline-block; width: 22px; color: #35D68A; }
+        .pn-sec[open] summary .pf-num::before { content: "−"; }
+        .pn-group { padding: 14px 0; border-bottom: 1px solid #1C242C; }
+        .pn-group h3 { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; font-size: 17px; font-weight: 600; }
+        .pn-group h3 img { width: 64px; height: 36px; object-fit: cover; }
+        .pn-group h4 { margin: 14px 0 4px; font-size: 15px; font-weight: 600; color: #35D68A; }
+        .pn-group p { margin: 0; padding: 4px 0; font-size: 15px; line-height: 1.5; max-width: 75ch; }
+        .pn-group small { display: block; font-size: 13px; color: #89939F; }
         .rank-scroll { overflow-x: auto; scrollbar-width: none; }
         .rank-scroll::-webkit-scrollbar { display: none; }
         @media (max-width: 480px) {
@@ -1639,7 +1651,7 @@ function SideNav({ tab, setTab }) {
   const [patch, setPatch] = useState(null);
   useEffect(() => {
     let cancelled = false;
-    getLatestPatch()
+    getPatchList().then((list) => list[0])
       .then((p) => { if (!cancelled) setPatch(p); })
       .catch(() => { /* без номера патча меню работает как обычно */ });
     return () => { cancelled = true; };
@@ -5194,40 +5206,91 @@ function ReferenceTab({ heroes }) {
 
 /* ---------- tab: patch history ---------- */
 
+/* Список патчей от Valve знает и буквенные версии. Более старые патчи и запасной
+   вариант берём из OpenDota. */
+let patchListPromise = null;
+function getPatchList() {
+  if (patchListPromise) return patchListPromise;
+  patchListPromise = (async () => {
+    const [valve, dota] = await Promise.all([
+      fetch("/api/patch-notes?list=1").then((r) => (r.ok ? r.json() : null)).then((d) => d?.patches || []).catch(() => []),
+      fetch("https://api.opendota.com/api/constants/patch").then((r) => (r.ok ? r.json() : [])).catch(() => []),
+    ]);
+    const known = new Set(valve.map((p) => p.name));
+    const list = [
+      ...valve,
+      ...dota.filter((p) => p && p.name && !known.has(p.name)).map((p) => ({ name: p.name, date: new Date(p.date || 0).getTime() })),
+    ].sort((a, b) => b.date - a.date);
+    if (!list.length) throw new Error("network");
+    return list;
+  })();
+  patchListPromise.catch(() => { patchListPromise = null; });
+  return patchListPromise;
+}
+
+/* Запасной источник, dotaconstants: тот же текст, но на английском и с разметкой. */
+function patchLine(raw) {
+  const source = String(raw).replace(/\\"/g, '"');
+  const text = source.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+  return text ? { text, sub: /class\s*=\s*["']?subtitle/i.test(source) } : null;
+}
+
+function sectionsFromConstants(d) {
+  if (!d) return [];
+  const lines = (value) => flattenPatchSection(value).map(patchLine).filter(Boolean);
+  if (Array.isArray(d)) return [{ title: "Изменения", groups: [{ name: null, lines: lines(d) }] }];
+  const out = [{ title: "Общие изменения", groups: [{ name: null, lines: lines(d.general) }] }];
+  out.push({
+    title: "Предметы",
+    groups: Object.entries(d.items || {}).map(([key, val]) => ({ name: prettifyPatchKey(key), lines: lines(val) })),
+  });
+  out.push({
+    title: "Герои",
+    groups: Object.entries(d.heroes || {}).map(([key, val]) => ({
+      name: prettifyPatchKey(key),
+      lines: val && typeof val === "object" && !Array.isArray(val)
+        ? Object.entries(val).flatMap(([part, notes]) => {
+            const own = lines(notes);
+            if (!own.length || part === "general") return own;
+            return [{ text: part === "talents" ? "Таланты" : prettifyPatchKey(part), sub: true }, ...own];
+          })
+        : lines(val),
+    })),
+  });
+  return out
+    .map((sec) => ({ ...sec, groups: sec.groups.filter((g) => g.lines.length > 0) }))
+    .filter((sec) => sec.groups.length > 0);
+}
+
+const patchNotesCache = new Map();
+async function loadPatchNotes(version) {
+  if (patchNotesCache.has(version)) return patchNotesCache.get(version);
+  let result = null;
+  try {
+    const r = await fetch(`/api/patch-notes?version=${encodeURIComponent(version)}`);
+    const json = r.ok ? await r.json() : null;
+    if (json?.sections?.length) result = { sections: json.sections, russian: true };
+  } catch {
+    // ниже попробуем запасной источник
+  }
+  if (!result) {
+    const all = await getPatchNotes();
+    result = { sections: sectionsFromConstants(all[version.replace(/\./g, "_")]), russian: false };
+  }
+  if (result.sections.length) patchNotesCache.set(version, result);
+  return result;
+}
+
 function PatchesTab() {
-  const [state, setState] = useState({ loading: true, patches: null, error: null });
+  const [state, setState] = useState({ list: null, error: false });
 
   useEffect(() => {
     let cancelled = false;
-    const cached = readLocalCache("dw_all_patches");
-    if (cached) {
-      setState({ loading: false, patches: cached, error: null });
-      return;
-    }
-    fetch("https://api.opendota.com/api/constants/patch")
-      .then((r) => {
-        if (!r.ok) throw new Error("network");
-        return r.json();
-      })
-      .then((data) => {
-        writeLocalCache("dw_all_patches", data);
-        if (!cancelled) setState({ loading: false, patches: data, error: null });
-      })
-      .catch(() => {
-        if (!cancelled) setState({ loading: false, patches: null, error: "Не удалось загрузить список патчей." });
-        notify("Список патчей не загрузился.");
-      });
+    getPatchList()
+      .then((list) => { if (!cancelled) setState({ list: list.slice(0, 80), error: false }); })
+      .catch(() => { if (!cancelled) setState({ list: null, error: true }); });
     return () => { cancelled = true; };
   }, []);
-
-  const list = useMemo(() => {
-    if (!state.patches) return [];
-    // список приходит от старых к новым; буквенные версии (7.41e) идут наравне с цифровыми
-    return [...state.patches]
-      .filter((p) => p && p.name)
-      .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
-      .slice(0, 60);
-  }, [state.patches]);
 
   return (
     <div style={styles.body}>
@@ -5235,151 +5298,89 @@ function PatchesTab() {
         <div style={styles.panelHeader}>
           <span style={styles.panelTitle}>История патчей</span>
         </div>
-        {state.loading && <SkeletonRows count={6} />}
-        {state.error && <div style={styles.emptyState}>{state.error}</div>}
-        {!state.loading && !state.error && list.map((p, i) => (
-          <PatchRow key={p.name} patch={p} isLatest={i === 0} />
-        ))}
+        {!state.list && !state.error && <SkeletonRows count={6} />}
+        {state.error && <div style={styles.emptyState}>Список патчей не загрузился. Проверь интернет и обнови страницу.</div>}
+        {(state.list || []).map((p, i) => <PatchRow key={p.name} patch={p} isLatest={i === 0} />)}
       </div>
     </div>
   );
 }
 
 function PatchRow({ patch, isLatest }) {
-  const [open, setOpen] = useState(false);
-  const [notes, setNotes] = useState({ loading: false, data: null, error: false });
-  const d = patch.date ? new Date(patch.date) : null;
+  const [open, setOpen] = useState(isLatest);
+  const [notes, setNotes] = useState({ data: null, error: false });
+  const [query, setQuery] = useState("");
 
-  function toggle() {
-    const next = !open;
-    setOpen(next);
-    if (next && !notes.data && !notes.loading) {
-      setNotes({ loading: true, data: null, error: false });
-      getPatchNotes()
-        .then((all) => {
-          // в файле ключи записаны через подчёркивание: 7.06d лежит под «7_06d»
-          const key = String(patch.name).replace(/\./g, "_");
-          const exact = all[key];
+  useEffect(() => {
+    if (!open || notes.data) return undefined;
+    let cancelled = false;
+    setNotes({ data: null, error: false });
+    loadPatchNotes(patch.name)
+      .then((data) => { if (!cancelled) setNotes({ data, error: false }); })
+      .catch(() => { if (!cancelled) setNotes({ data: null, error: true }); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, patch.name]);
 
-          // для буквенных версий может не быть отдельных заметок — берём родительскую
-          const baseKey = key.replace(/[a-z]$/i, "");
-          const fallback = !exact && baseKey !== key ? all[baseKey] : null;
-
-          setNotes({
-            loading: false,
-            data: exact || fallback || null,
-            usedBase: !exact && fallback ? baseKey.replace(/_/g, ".") : null,
-            error: false,
-          });
-        })
-        .catch(() => setNotes({ loading: false, data: null, error: true }));
-    }
-  }
-
-  /* Реальная структура файла: { general: [...], items: { ключ: [...] },
-     heroes: { герой: { general: [...], talents: [...], способность: [...] } } } */
-  const sections = useMemo(() => {
-    const d = notes.data;
-    if (!d) return [];
-    if (Array.isArray(d)) {
-      const lines = flattenPatchSection(d);
-      return lines.length ? [{ title: "Изменения", groups: [{ name: null, lines }] }] : [];
-    }
-
-    const out = [];
-
-    const general = flattenPatchSection(d.general);
-    if (general.length) out.push({ title: "Общие изменения", groups: [{ name: null, lines: general }] });
-
-    if (d.items && typeof d.items === "object") {
-      const groups = Object.entries(d.items)
-        .map(([key, val]) => ({ name: prettifyPatchKey(key), lines: flattenPatchSection(val) }))
-        .filter((g) => g.lines.length > 0);
-      if (groups.length) out.push({ title: `Предметы (${groups.length})`, groups });
-    }
-
-    if (d.heroes && typeof d.heroes === "object") {
-      const groups = Object.entries(d.heroes)
-        .map(([heroKey, val]) => {
-          const lines = [];
-          if (val && typeof val === "object" && !Array.isArray(val)) {
-            Object.entries(val).forEach(([sub, arr]) => {
-              const subLines = flattenPatchSection(arr);
-              if (subLines.length === 0) return;
-              // "general" и "talents" подписывать отдельным заголовком не нужно
-              const prefix =
-                sub === "general" ? "" : sub === "talents" ? "Таланты: " : `${prettifyPatchKey(sub)}: `;
-              subLines.forEach((l) => lines.push(prefix + l));
-            });
-          } else {
-            flattenPatchSection(val).forEach((l) => lines.push(l));
-          }
-          return { name: prettifyPatchKey(heroKey), lines };
-        })
-        .filter((g) => g.lines.length > 0);
-      if (groups.length) out.push({ title: `Герои (${groups.length})`, groups });
-    }
-
-    // на случай, если появятся неизвестные разделы
-    Object.entries(d).forEach(([key, val]) => {
-      if (["general", "items", "heroes"].includes(key)) return;
-      const lines = flattenPatchSection(val);
-      if (lines.length) out.push({ title: prettifyPatchKey(key), groups: [{ name: null, lines }] });
-    });
-
-    return out;
-  }, [notes.data]);
+  const q = query.trim().toLowerCase();
+  const sections = (notes.data?.sections || [])
+    .map((sec) => (q ? { ...sec, groups: sec.groups.filter((g) => (g.name || "").toLowerCase().includes(q)) } : sec))
+    .filter((sec) => sec.groups.length > 0);
 
   return (
     <div style={styles.patchBlock}>
-      <button style={styles.patchRowBtn} onClick={toggle}>
-        <span style={{ ...styles.patchDot, background: isLatest ? "#35D68A" : "#2E3843" }} />
-        <span style={styles.patchName}>{patch.name}</span>
+      <button style={styles.patchRowBtn} onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <span style={{ ...styles.patchName, color: isLatest ? "#35D68A" : "#E9EDF2" }}>{patch.name}</span>
         {isLatest && <span style={styles.patchCurrent}>текущий</span>}
         <span style={styles.patchDate}>
-          {d ? d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "—"}
+          {patch.date ? new Date(patch.date).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "—"}
         </span>
         <ChevronDown
-          size={15}
+          size={18}
           color="#89939F"
           style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform 0.18s ease", flexShrink: 0 }}
         />
       </button>
 
       {open && (
-        <div style={styles.patchBody}>
-          {notes.loading && <SkeletonRows count={3} />}
-          {notes.error && <div style={styles.emptyState}>Не удалось загрузить изменения этого патча.</div>}
-          {!notes.loading && !notes.error && sections.length === 0 && (
-            <div style={styles.emptyState}>
-              Для этого патча разобранных изменений нет.
-              {notes.data && (
-                <div style={{ ...styles.localeTried, textAlign: "left" }}>
-                  Полученные разделы: {Object.keys(notes.data).slice(0, 12).join(", ") || "пусто"}
-                </div>
-              )}
-            </div>
+        <div style={{ paddingBottom: 20 }}>
+          {!notes.data && !notes.error && <SkeletonRows count={4} />}
+          {notes.error && <div style={styles.emptyState}>Не удалось загрузить изменения. Закрой и открой патч ещё раз.</div>}
+          {notes.data && notes.data.sections.length === 0 && (
+            <div style={styles.emptyState}>Списка изменений для этого патча нет.</div>
           )}
-          {notes.usedBase && (
-            <div style={{ ...styles.mutedText, fontSize: 11, marginBottom: 8 }}>
-              Отдельных заметок для {patch.name} нет — показаны изменения версии {notes.usedBase}
-            </div>
+          {notes.data && notes.data.sections.length > 0 && (
+            <>
+              {!notes.data.russian && <p className="pf-note">Русский текст Valve сейчас недоступен, показан английский.</p>}
+              <div style={{ ...styles.searchWrap, marginBottom: 8 }}>
+                <Search size={16} color="#89939F" />
+                <input style={styles.searchInput} placeholder="Найти героя или предмет" value={query} onChange={(e) => setQuery(e.target.value)} />
+              </div>
+              {sections.length === 0 && <div style={styles.emptyState}>В этом патче такого нет.</div>}
+            </>
           )}
-          {sections.map((s) => (
-            <div key={s.title} style={styles.patchSection}>
-              <div style={styles.patchSectionTitle}>{s.title}</div>
-              {s.groups.map((g, gi) => (
-                <div key={gi} style={g.name ? styles.patchGroup : undefined}>
-                  {g.name && <div style={styles.patchGroupName}>{g.name}</div>}
-                  {g.lines.map((line, idx) => (
-                    <div key={idx} style={styles.patchLine}>
-                      <span style={styles.patchBullet} />
-                      <span>{line}</span>
-                    </div>
-                  ))}
+          {sections.map((sec, si) => (
+            <details key={`${sec.title}${q ? "-q" : ""}`} className="pn-sec" open={q || si === 0 ? true : undefined}>
+              <summary><span className="pf-num">{sec.title}</span><span className="pf-note">{sec.groups[0].name ? sec.groups.length : ""}</span></summary>
+              {sec.groups.map((g, gi) => (
+                <div key={gi} className="pn-group">
+                  {g.name && (
+                    <h3>
+                      {g.icon && <img src={`${DOTA_ART}/${g.icon}.png`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
+                      {g.name}
+                    </h3>
+                  )}
+                  {g.lines.map((line, li) => line.sub
+                    ? <h4 key={li}>{line.text}</h4>
+                    : (
+                      <p key={li} style={line.indent ? { marginLeft: line.indent * 16, color: "#89939F" } : undefined}>
+                        {line.tag && <b>{line.tag}: </b>}{line.text}
+                        {line.info && <small>{line.info}</small>}
+                      </p>
+                    ))}
                 </div>
               ))}
-            </div>
+            </details>
           ))}
         </div>
       )}
@@ -9076,12 +9077,6 @@ const styles = {
     display: "flex", alignItems: "center", gap: 10, padding: "11px 0", width: "100%",
     background: "transparent", border: "none", color: "#E9EDF2", cursor: "pointer", textAlign: "left",
   },
-  patchBody: { padding: "2px 0 14px 18px" },
-  patchSection: { marginBottom: 12 },
-  patchSectionTitle: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 24, color: "#35D68A", marginBottom: 6 },
-  patchGroup: { marginBottom: 10 },
-  patchGroupName: { fontWeight: 600, fontSize: 15, color: "#E9EDF2", marginBottom: 3 },
-  patchLine: { display: "flex", gap: 8, fontSize: 14, color: "#E9EDF2", lineHeight: 1.5, padding: "3px 0" },
   patchBullet: {
     width: 4, height: 4, borderRadius: "50%", background: "#5B6672", flexShrink: 0, marginTop: 7,
   },
@@ -9100,7 +9095,6 @@ const styles = {
   savedVs: { fontSize: 10, color: "#89939F", margin: "0 4px" },
 
   /* patches (legacy row, kept for spacing) */
-  patchDot: { width: 8, height: 8, borderRadius: "50%", flexShrink: 0 },
   patchName: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 30, lineHeight: 1 },
   patchCurrent: { fontSize: 13, color: "#35D68A", fontWeight: 600 },
   patchDate: { marginLeft: "auto", fontSize: 14, color: "#89939F" },
