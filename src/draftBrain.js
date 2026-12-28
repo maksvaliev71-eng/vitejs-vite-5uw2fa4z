@@ -15,8 +15,9 @@ function mergePairs(a, b) {
   return { ids: a.ids, matches: a.matches + b.matches, vsGames: sum("vsGames"), vsWins: sum("vsWins"), withGames: sum("withGames"), withWins: sum("withWins") };
 }
 
-/* smooth — сколько «средних» матчей подмешать к каждой паре, чтобы малые выборки не кричали. */
-export function makeStats(raw, roles, smooth = 250) {
+/* smooth — сколько «средних» матчей подмешать к каждой паре. Подобрано на модели с шумом:
+   при меньших значениях случайные отклонения выглядят как сильные контрпики. */
+export function makeStats(raw, roles, smooth = 1200) {
   const n = raw.ids.length;
   const at = new Map(raw.ids.map((id, i) => [id, i]));
   const total = raw.ids.map(() => [0, 0]);
@@ -349,13 +350,46 @@ export function itemPlan(rows, limit) {
   }).filter((x) => x.games >= 40 && x.minute).sort((a, b) => b.games - a.games).slice(0, limit).sort((a, b) => a.minute - b.minute);
 }
 
+export const PHASES = [
+  { key: "fast", title: "До 30 минут", from: 0, to: 1800 },
+  { key: "mid", title: "30–45 минут", from: 1800, to: 2700 },
+  { key: "long", title: "После 45 минут", from: 2700, to: 1e9 },
+];
+
+/* Винрейт героя по длительности матча и shift — насколько стадия меняет его обычный результат. */
 export function durationProfile(rows) {
-  const part = (from, to) => {
-    const list = (rows || []).filter((r) => Number(r.duration_bin) >= from && Number(r.duration_bin) < to);
-    const g = list.reduce((t, r) => t + Number(r.games_played), 0);
-    return g >= 50 ? list.reduce((t, r) => t + Number(r.wins), 0) / g : null;
+  const count = (from, to) => (rows || []).reduce((t, r) => (
+    Number(r.duration_bin) >= from && Number(r.duration_bin) < to ? [t[0] + Number(r.games_played), t[1] + Number(r.wins)] : t), [0, 0]);
+  const [games, wins] = count(0, 1e9);
+  if (games < 100) return null;
+  const profile = { shift: {} };
+  PHASES.forEach(({ key, from, to }) => {
+    const [g, w] = count(from, to);
+    profile[key] = g >= 50 ? w / g : null;
+    profile.shift[key] = (w - (wins / games) * g) / (g + 200); // малые выборки тянем к нулю
+  });
+  return profile;
+}
+
+/* Шанс победы только по составам: сила героев, пары против врагов и сочетания внутри команд.
+   Эффекты пар складываются, но берутся с запасом: они частично повторяют друг друга. */
+const PAIR_TRUST = 0.7;
+export function winChance({ ally, enemy, stats, durations = {} }) {
+  if (!stats || stats.pro || !ally.length || !enemy.length) return null;
+  const duos = (ids) => ids.reduce((t, a, i) => t + ids.slice(i + 1).reduce((u, b) => u + stats.together(a, b), 0), 0);
+  // пока составы неполные, пустой слот считаем средним героем
+  const power = (ids) => ids.reduce((t, id) => t + stats.base(id) - 0.5, 0);
+  const versus = ally.reduce((t, a) => t + enemy.reduce((u, e) => u + stats.vs(a, e), 0), 0);
+  const parts = { power: power(ally) - power(enemy), versus: versus * PAIR_TRUST, duo: (duos(ally) - duos(enemy)) * PAIR_TRUST };
+  const edge = parts.power + parts.versus + parts.duo;
+  const chance = (x) => 1 / (1 + Math.exp(-4 * x)); // около середины 0,01 перевеса = 1%
+  const everyone = [...ally, ...enemy];
+  const known = everyone.filter((id) => durations[id]).length;
+  const shift = (ids, key) => ids.reduce((t, id) => t + (durations[id]?.shift[key] || 0), 0) * PAIR_TRUST;
+  return {
+    total: chance(edge), parts, full: everyone.length === 10,
+    phases: known >= everyone.length * 0.7 ? PHASES.map((p) => ({ ...p, chance: chance(edge + shift(ally, p.key) - shift(enemy, p.key)) })) : null,
   };
-  return { fast: part(0, 1800), long: part(2700, 1e9) };
 }
 
 /* ---------- план на игру ---------- */
@@ -397,7 +431,7 @@ export function buildPlan({ allies, enemies, stats, durations = {} }) {
     const a = us.map((p) => at(allies, p)).filter(Boolean), b = them.map((p) => at(enemies, p)).filter(Boolean);
     if (!a.length || !b.length) return null;
     const value = a.reduce((t, h) => t + b.reduce((u, e) => u + edge(h, e), 0), 0) / (a.length * b.length);
-    const state = value > 0.008 ? "good" : value < -0.008 ? "bad" : "even";
+    const state = value > 0.003 ? "good" : value < -0.003 ? "bad" : "even";
     const kill = a.find((h) => has(h, "a"));
     return {
       name, us: a, them: b, state,
@@ -459,8 +493,8 @@ export function buildPlan({ allies, enemies, stats, durations = {} }) {
       : "Держи керри живым на линии, потом варды и дым. Твоя смерть дешевле смерти кора.";
     return {
       hero, pos, lane: LANES[pos], fight, phase,
-      good: rows[0] && rows[0].v > 0.004 ? rows[0].e : null,
-      bad: rows.length && rows[rows.length - 1].v < -0.004 ? rows[rows.length - 1].e : null,
+      good: rows[0] && rows[0].v > 0.002 ? rows[0].e : null,
+      bad: rows.length && rows[rows.length - 1].v < -0.002 ? rows[rows.length - 1].e : null,
       strong: { e: "силён рано", m: "силён в середине", l: "силён поздно" }[f(hero).time],
     };
   }).sort((a, b) => a.pos - b.pos);

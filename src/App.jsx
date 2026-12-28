@@ -7,7 +7,7 @@ import {
   Search, Swords, TrendingUp, TrendingDown, Loader2, Info, ChevronDown, ArrowUpDown, IdCard, Network, Table2, Crown, Star, X, Plus, Users, Sparkles, Home, Menu, ArrowRight, User, Lock, GitCompare, BookOpen, History, Gem, Check, Skull, Coins, Lightbulb, Mic, Camera, Monitor,
 } from "lucide-react";
 import {
-  STAGES, assignPositions, buildPlan, comboOf, currentStats, durationProfile, itemPlan, loadStats, makeStats, onStats, recommend,
+  STAGES, assignPositions, buildPlan, comboOf, currentStats, durationProfile, itemPlan, loadStats, makeStats, onStats, recommend, winChance,
 } from "./draftBrain.js";
 import { CAMERA_SPAN, CAMERA_TOP, canReadScreen, canUseCamera, useDraftReader } from "./useDraftReader.js";
 import { createPortal } from "react-dom";
@@ -1371,6 +1371,27 @@ function App() {
         .gp-items img { display: block; width: 62px; height: 45px; object-fit: cover; }
         .gp-items b { display: block; margin-top: 4px; font-size: 22px; color: #35D68A; }
         .gp-items small { font-size: 13px; color: #89939F; }
+
+        .wc-main { display: flex; align-items: center; gap: 16px; }
+        .wc-main > b { font-size: 72px; }
+        .wc-main > div { flex: 1; min-width: 0; }
+        .wc-main span { font-weight: 600; }
+        .wc-main small { font-size: 13px; color: #89939F; }
+        .wc-bar { height: 8px; margin: 6px 0; background: #F06464; }
+        .wc-bar i { display: block; height: 100%; background: #35D68A; transition: width .5s; }
+        .wc-phases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+        .wc-phases > div { border-top: 2px solid #2E3843; padding-top: 6px; }
+        .wc-phases b { display: block; font-size: 38px; }
+        .wc-phases span { font-size: 13px; line-height: 1.3; color: #89939F; }
+        .wc > p { margin: 10px 0 0; line-height: 1.45; }
+        .wc-small { margin-top: 8px; padding-top: 8px; border-top: 1px solid #1C242C; max-width: 632px; }
+        .wc-small .wc-main > b { font-size: 34px; }
+        .wc-small .wc-main span { font-size: 14px; }
+        .wc-small .wc-bar { height: 5px; margin: 3px 0 0; }
+        .wc-small .wc-phases { margin-top: 6px; }
+        .wc-small .wc-phases > div { display: flex; align-items: baseline; gap: 6px; border: 0; padding: 0; }
+        .wc-small .wc-phases b { font-size: 21px; }
+        .wc-small .wc-phases span { font-size: 12px; }
         .rank-scroll { overflow-x: auto; scrollbar-width: none; }
         .rank-scroll::-webkit-scrollbar { display: none; }
         @media (max-width: 480px) {
@@ -4428,6 +4449,63 @@ function DraftSwitch({ tab, setTab }) {
   );
 }
 
+/* Винрейт героев по длительности матча. Каждый герой запрашивается один раз и сохраняется. */
+function useDurations(ids) {
+  const [data, setData] = useState({});
+  const key = ids.join(",");
+  useEffect(() => {
+    let cancelled = false;
+    ids.filter((id) => !(id in data)).forEach((id) => cachedJson(`dw_dur_${id}`, `https://api.opendota.com/api/heroes/${id}/durations`)
+      .then((rows) => { if (!cancelled) setData((x) => ({ ...x, [id]: durationProfile(rows) })); })
+      .catch(() => {}));
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return data;
+}
+
+/* Шанс победы по пику: общий и по стадиям, на которых может закончиться игра. */
+function WinChance({ ally, enemy, stats, durations, ended = null, compact = false, names = ["вы", "враги"] }) {
+  const result = useMemo(() => winChance({ ally, enemy, stats, durations }), [ally, enemy, stats, durations]);
+  if (!result) return null;
+  const pct = (v) => Math.round(v * 100);
+  const color = (v) => (pct(v) >= 51 ? "#35D68A" : pct(v) <= 49 ? "#F06464" : "#E9EDF2");
+  const points = (v) => (Math.abs(v) < 0.0005 ? "0,0" : `${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1).replace(".", ",")}`);
+  const best = result.phases && [...result.phases].sort((a, b) => b.chance - a.chance)[0];
+  const worst = result.phases && [...result.phases].sort((a, b) => a.chance - b.chance)[0];
+  return (
+    <div className={`wc${compact ? " wc-small" : ""}`}>
+      <div className="wc-main">
+        <b className="pf-num" style={{ color: color(result.total) }}>{pct(result.total)}%</b>
+        <div>
+          <span>Шанс победы по пику{result.full ? "" : ", пока не все выбраны"}</span>
+          <div className="wc-bar" role="img" aria-label={`${names[0]} ${pct(result.total)}%, ${names[1]} ${100 - pct(result.total)}%`}><i style={{ width: `${result.total * 100}%` }} /></div>
+          {!compact && <small>Герои {points(result.parts.power)}, матчапы {points(result.parts.versus)}, сочетания {points(result.parts.duo)}</small>}
+        </div>
+      </div>
+      {result.phases ? (
+        <div className="wc-phases">
+          {result.phases.map((x) => {
+            const here = ended != null && ended >= x.from && ended < x.to;
+            return (
+              <div key={x.key} style={here ? { borderTopColor: "#E9EDF2" } : undefined}>
+                <b className="pf-num" style={{ color: color(x.chance) }}>{pct(x.chance)}%</b>
+                <span>{x.title}{here ? ", матч закончился здесь" : ""}</span>
+              </div>
+            );
+          })}
+        </div>
+      ) : !compact && <SkeletonRows count={1} />}
+      {!compact && best && (
+        <p>{pct(best.chance) - pct(worst.chance) < 2
+          ? "Длительность почти не меняет расклад."
+          : ended != null ? `Лучшее время этого состава: ${best.title.toLowerCase()}.`
+          : `Лучшее время вашего состава: ${best.title.toLowerCase()}. Хуже всего ${worst.title.toLowerCase()}.`}</p>
+      )}
+    </div>
+  );
+}
+
 /* Кадр с камеры и рамка, в которую нужно поймать верхнюю панель Доты. */
 function CameraView({ stream }) {
   const ref = useRef(null);
@@ -4468,7 +4546,8 @@ async function cachedJson(key, url) {
 function GamePlan({ heroes, draft, stats, role, onBack }) {
   const byId = (id) => heroes.find((h) => h.id === id);
   const [fixed, setFixed] = useState({});
-  const [extra, setExtra] = useState({ items: {}, durations: {} });
+  const [extra, setExtra] = useState({ items: {} });
+  const durations = useDurations([...draft.ally, ...draft.enemy]);
   const [catalog, setCatalog] = useState({ items: null, abilities: null });
   const [scene, setScene] = useState("ahead");
   const allyKey = draft.ally.join(","), enemyKey = draft.enemy.join(",");
@@ -4480,9 +4559,6 @@ function GamePlan({ heroes, draft, stats, role, onBack }) {
     draft.ally.forEach((id) => cachedJson(`dw_timing_${id}`, `https://api.opendota.com/api/scenarios/itemTimings?hero_id=${id}`)
       .then((rows) => { if (!cancelled) setExtra((x) => ({ ...x, items: { ...x.items, [id]: rows } })); })
       .catch(() => { if (!cancelled) setExtra((x) => ({ ...x, items: { ...x.items, [id]: [] } })); }));
-    [...draft.ally, ...draft.enemy].forEach((id) => cachedJson(`dw_dur_${id}`, `https://api.opendota.com/api/heroes/${id}/durations`)
-      .then((rows) => { if (!cancelled) setExtra((x) => ({ ...x, durations: { ...x.durations, [id]: durationProfile(rows) } })); })
-      .catch(() => {}));
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allyKey, enemyKey]);
@@ -4492,10 +4568,10 @@ function GamePlan({ heroes, draft, stats, role, onBack }) {
     const a = assignPositions(allies, stats, fixed), e = assignPositions(enemies, stats);
     return buildPlan({
       allies: allies.map((hero) => ({ hero, pos: a[hero.id] })), enemies: enemies.map((hero) => ({ hero, pos: e[hero.id] })),
-      stats, durations: extra.durations,
+      stats, durations,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allyKey, enemyKey, stats, fixed, extra.durations]);
+  }, [allyKey, enemyKey, stats, fixed, durations]);
 
   function move(id, pos) {
     const now = Object.fromEntries(plan.cards.map((c) => [c.hero.id, c.pos]));
@@ -4514,6 +4590,8 @@ function GamePlan({ heroes, draft, stats, role, onBack }) {
         <h1 className="pf-num" style={{ fontSize: "clamp(40px, 9vw, 64px)", margin: "16px 0 6px" }}>Тактика на игру</h1>
         <p style={{ margin: 0, fontSize: 17 }}>{PACE_TEXT[plan.pace]}</p>
       </div>
+
+      <WinChance ally={draft.ally} enemy={draft.enemy} stats={stats} durations={durations} />
 
       <section style={styles.panel}>
         <h2 className="pf-h">Драка</h2>
@@ -4591,7 +4669,7 @@ function GamePlan({ heroes, draft, stats, role, onBack }) {
       </section>
 
       <p className="pf-note">
-        Из статистики: линии, цели, сроки предметов и сила по длительности. Сроки взяты у игроков, купивших предмет до 30-й минуты. Роли в драке, порядок кнопок и сценарии составлены по общим правилам игры и не знают, что происходит в твоём матче.
+        Шанс победы считается только по героям: сила в обычных матчах, матчапы и сочетания. Поправка на длительность взята из профессиональных матчей. Умение игроков он не учитывает, а сама оценка может ошибаться на несколько процентов, поэтому 52% и 48% почти одно и то же. Из статистики также линии, цели, сроки предметов и сила по длительности. Сроки взяты у игроков, купивших предмет до 30-й минуты. Роли в драке, порядок кнопок и сценарии составлены по общим правилам игры и не знают, что происходит в твоём матче.
       </p>
     </div>
   );
@@ -4690,7 +4768,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
   /* Маленькое окно поверх игры: работает в Chrome и Edge на компьютере. */
   async function openFloating() {
     try {
-      const win = await window.documentPictureInPicture.requestWindow({ width: 460, height: 230 });
+      const win = await window.documentPictureInPicture.requestWindow({ width: 460, height: 320 });
       document.querySelectorAll("style, link[rel=stylesheet]").forEach((el) => win.document.head.append(el.cloneNode(true)));
       win.document.body.style.padding = "8px 12px";
       win.addEventListener("pagehide", () => setFloating(null));
@@ -4707,6 +4785,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
   );
   const mine = new Set([...pool, ...[...own.values()].filter((h) => h.games >= 5).map((h) => Number(h.hero_id))]);
 
+  const durations = useDurations([...draft.ally, ...draft.enemy]);
   const picks = useMemo(
     () => (stats && (role === 4 || role === 5 || draft.enemy.length + draft.ally.length > 0)
       ? recommend({ heroes, stats, ally: draft.ally, enemy: draft.enemy, banned: draft.ban, role, only: mineOnly ? mine : null }).slice(0, 5)
@@ -4718,10 +4797,10 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
   const stage = STAGES[role];
   const points = (v) => Math.abs(v) < 0.0005 ? "0,0" : `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1).replace(".", ",")}`;
   const why = shown && [
-    shown.friends[0]?.value > 0.004 && `Сочетается с ${heroById(shown.friends[0].id)?.localized_name}${shown.friends[0].lane ? ", он с тобой на линии" : ""}.`,
-    shown.foes[0]?.value > 0.004 && `Хорош против ${heroById(shown.foes[0].id)?.localized_name}${shown.foes[0].lane ? ", он стоит против тебя" : ""}.`,
-    shown.foes.length > 0 && shown.foes[shown.foes.length - 1].value < -0.006 && `Тяжело против ${heroById(shown.foes[shown.foes.length - 1].id)?.localized_name}.`,
-    draft.enemy.length < 5 && shown.threats[0]?.value < -0.012 && `Могут ответить: ${heroById(shown.threats[0].id)?.localized_name}.`,
+    shown.friends[0]?.value > 0.002 && `Сочетается с ${heroById(shown.friends[0].id)?.localized_name}${shown.friends[0].lane ? ", он с тобой на линии" : ""}.`,
+    shown.foes[0]?.value > 0.002 && `Хорош против ${heroById(shown.foes[0].id)?.localized_name}${shown.foes[0].lane ? ", он стоит против тебя" : ""}.`,
+    shown.foes.length > 0 && shown.foes[shown.foes.length - 1].value < -0.003 && `Тяжело против ${heroById(shown.foes[shown.foes.length - 1].id)?.localized_name}.`,
+    draft.enemy.length < 5 && shown.threats[0]?.value < -0.006 && `Могут ответить: ${heroById(shown.threats[0].id)?.localized_name}.`,
   ].filter(Boolean);
 
   /* Голос. Обработчик живёт дольше одного кадра, поэтому свежие значения берёт из ref. */
@@ -4788,6 +4867,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
     </div>
   );
 
+  const chanceBlock = <WinChance compact ally={draft.ally} enemy={draft.enemy} stats={stats} durations={durations} />;
   const picksBlock = (
     <div className="ld-picks" aria-live="polite">
       {picks.length > 0 ? (
@@ -4838,8 +4918,9 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
         {row("ally", "Свои", "#35D68A")}
 
         {picksBlock}
+        {chanceBlock}
       </div>
-      {floating && createPortal(<div>{picksBlock}</div>, floating.document.body)}
+      {floating && createPortal(<div>{picksBlock}{chanceBlock}</div>, floating.document.body)}
 
       <div className="rank-scroll ld-roles">
         {[0, 1, 2, 3, 4, 5].map((r) => (
@@ -6775,25 +6856,48 @@ function useDraftReview(match, heroes, accountId) {
   return { review, failed, available: ids.length === 10 };
 }
 
+function MatchChance({ ally, enemy, duration, names, describe, spare }) {
+  const [stats, setStats] = useState(() => currentStats());
+  const durations = useDurations([...ally, ...enemy]);
+  useEffect(() => {
+    const off = onStats(setStats);
+    loadStats().then(setStats).catch(() => {});
+    return off;
+  }, []);
+  const key = `${ally.join()}|${enemy.join()}`;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const teams = useMemo(() => ({ ally, enemy }), [key]);
+  const total = winChance({ ally: teams.ally, enemy: teams.enemy, stats })?.total;
+  const title = <h2 className="pf-num dr-verdict">{describe(total != null ? total - 0.5 : spare)}</h2>;
+  if (total == null) return title;
+  return (
+    <div style={{ marginBottom: 20 }}>
+      {title}
+      <WinChance ally={teams.ally} enemy={teams.enemy} stats={stats} durations={durations} ended={duration} names={names} />
+      <p className="pf-note" style={{ margin: "6px 0 0" }}>Шанс для: {names[0]}. Только по героям, по статистике последних дней: на момент матча она могла быть другой.</p>
+    </div>
+  );
+}
+
 function DraftReview({ draft, match }) {
   if (draft.failed) return <p className="pf-note">Не удалось загрузить статистику матчапов. Открой матч ещё раз чуть позже.</p>;
   if (!draft.review) return <SkeletonRows count={5} />;
   const { sides, me, better, known, source, hasOrder, waves } = draft.review;
+  const left = me ? me.radiant : true;
+  const idsOf = (radiant) => sides.find((x) => x.radiant === radiant).team.map((x) => x.id);
   const mineRadiant = me ? me.radiant : true;
   const ordered = [sides.find((x) => x.radiant === mineRadiant), sides.find((x) => x.radiant !== mineRadiant)];
   const title = (side) => (me ? (side.radiant === mineRadiant ? "Твоя команда" : "Соперник") : side.radiant ? "Radiant" : "Dire");
   const share = (edge) => `${((0.5 + edge) * 100).toFixed(1).replace(".", ",")}%`;
   const tone = (edge) => (edge == null ? "#89939F" : edge >= 0.01 ? "#35D68A" : edge <= -0.01 ? "#F06464" : "#E9EDF2");
 
-  const lead = ordered[0].edge;
   const won = match.radiant_win === mineRadiant;
-  let verdict = "Мало данных о парах, перевес не посчитать";
-  if (lead != null) {
-    const side = me ? "у твоей команды" : "у Radiant";
-    if (Math.abs(lead) < 0.01) verdict = "Пики примерно равны";
-    else verdict = `Пик ${side} ${lead > 0 ? "сильнее" : "слабее"}`;
-    if (Math.abs(lead) >= 0.01) verdict += (lead > 0) === won ? (won ? ", и это подтвердилось" : ", и матч проигран") : won ? ", но матч выигран" : ", но матч проигран";
-  }
+  const describe = (lead) => {
+    if (lead == null) return "Мало данных о парах, перевес не посчитать";
+    if (Math.abs(lead) < 0.01) return "Пики примерно равны";
+    const start = `Пик ${me ? "твоей команды" : "Radiant"} ${lead > 0 ? "сильнее" : "слабее"}`;
+    return start + ((lead > 0) === won ? ", и это подтвердилось" : won ? ", но матч выигран" : ", но матч проигран");
+  };
 
   const point = (x, i, good) => (
     <div className="dr-point" key={i} style={{ borderColor: good ? "#35D68A" : "#F06464" }}>
@@ -6804,7 +6908,7 @@ function DraftReview({ draft, match }) {
 
   return (
     <div className="dr">
-      <h2 className="pf-num dr-verdict">{verdict}</h2>
+      <MatchChance describe={describe} spare={ordered[0].edge} ally={idsOf(left)} enemy={idsOf(!left)} duration={match.duration} names={me ? ["твоя команда", "соперник"] : ["Radiant", "Dire"]} />
       <div className="dr-sides">
         {ordered.map((side) => (
           <section key={String(side.radiant)}>
