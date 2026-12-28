@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#07050D" />
+    <meta name="theme-color" content="#0B0E12" />
 
     <title>DraftHex — контрпики, драфт и статистика героев Dota 2</title>
     <meta
@@ -24,6 +24,23 @@
     <meta property="og:locale" content="ru_RU" />
     <meta property="og:url" content="https://draft-hex-dota.ru/" />
     <meta name="twitter:card" content="summary_large_image" />
+
+    <link rel="preload" href="/fonts/onest.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preconnect" href="https://api.opendota.com" crossorigin />
+    <link rel="preconnect" href="https://cdn.cloudflare.steamstatic.com" />
+    <style>
+      /* Шрифты лежат на своём сервере: страница не ждёт чужих сайтов */
+      @font-face { font-family: "Onest"; src: url("/fonts/onest.woff2") format("woff2"); font-weight: 400 800; font-display: swap; }
+      @font-face { font-family: "Sofia Sans Extra Condensed"; src: url("/fonts/sofia-xc.woff2") format("woff2"); font-weight: 700 900; font-display: swap; }
+      html, body { margin: 0; background: #0B0E12; color: #E9EDF2; font-family: "Onest", system-ui, sans-serif; }
+      .boot { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #0B0E12; color: #89939F; font-size: 15px; }
+      .boot img { width: 56px; height: 56px; }
+      .boot i { width: 140px; height: 4px; overflow: hidden; background: #1C242C; }
+      .boot i::after { content: ""; display: block; width: 40%; height: 100%; background: #35D68A; animation: boot 1.1s ease-in-out infinite alternate; }
+      @keyframes boot { to { transform: translateX(150%); } }
+      @media (prefers-reduced-motion: reduce) { .boot i::after { animation: none; } }
+    </style>
+    <noscript><style>.boot { display: none; }</style></noscript>
 
     <link rel="canonical" href="https://draft-hex-dota.ru/" />
 
@@ -49,6 +66,7 @@
       содержимого для роботов, за которую площадки штрафуют.
     -->
     <div id="root">
+      <div class="boot" role="status"><img src="/favicon.svg" alt="" /><i></i>Загружаем DraftHex</div>
       <main>
         <h1>DraftHex — контрпики и анализ драфта Dota 2</h1>
         <p>

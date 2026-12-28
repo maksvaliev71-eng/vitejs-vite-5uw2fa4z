@@ -911,6 +911,7 @@ function App() {
 
   function setTab(next) {
     setMatchToOpen(null);
+    saveOpenMatch(null);
     setTabState(next);
     try {
       localStorage.setItem("dw_last_tab", next);
@@ -981,7 +982,6 @@ function App() {
     <div style={styles.page}>
       <a className="skip-link" href="#main">К содержимому</a>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&family=Sofia+Sans+Extra+Condensed:wght@700;900&display=swap');
         * { box-sizing: border-box; }
         html, body { overflow-x: clip; max-width: 100%; margin: 0; padding: 0; }
         body { display: block !important; place-items: initial !important; min-width: 0 !important; }
@@ -5626,12 +5626,26 @@ function fetchMatchDetail(matchId) {
   return request;
 }
 
+/* Помним открытый матч до закрытия вкладки: после обновления страницы вернёмся к нему. */
+function readOpenMatch() {
+  try { return sessionStorage.getItem("dw_open_match"); } catch { return null; }
+}
+function saveOpenMatch(id) {
+  try {
+    if (id) sessionStorage.setItem("dw_open_match", id);
+    else sessionStorage.removeItem("dw_open_match");
+  } catch {
+    // хранилище недоступно
+  }
+}
+
 function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null }) {
   const accountId = useMemo(() => parseSteamAccountId(steamId || ""), [steamId]);
   const [manualId, setManualId] = useState("");
   const [limit, setLimit] = useState(MATCHES_PAGE);
   const [state, setState] = useState({ loading: false, list: null, error: null });
-  const [openMatch, setOpenMatch] = useState(initialMatch);
+  const [openMatch, setOpenMatch] = useState(() => initialMatch || readOpenMatch());
+  useEffect(() => { saveOpenMatch(openMatch); }, [openMatch]);
 
   const [heroFilter, setHeroFilter] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
@@ -5851,7 +5865,7 @@ async function requestMatchParse(matchId) {
   return r.json();
 }
 
-function ParseRequestBlock({ matchId, startTime }) {
+function ParseRequestBlock({ matchId, startTime, onCheck }) {
   const storageKey = `dw_parse_req_${matchId}`;
 
   // запрос запоминаем: иначе после перезагрузки кнопка снова активна и кажется, что ничего не произошло
@@ -5881,15 +5895,31 @@ function ParseRequestBlock({ matchId, startTime }) {
     }
   }
 
-  function recheck() {
-    matchDetailCache.delete(matchId);
+  const [checking, setChecking] = useState(false);
+  const [checkedAt, setCheckedAt] = useState(null);
+
+  /* Проверяем на месте, без перезагрузки: матч остаётся открытым. */
+  async function recheck() {
+    setChecking(true);
     try {
-      localStorage.removeItem(`dw_match_${matchId}`);
+      await onCheck();
     } catch {
-      // не критично
+      // сеть моргнула — попробуем при следующей проверке
     }
-    window.location.reload();
+    setChecking(false);
+    setCheckedAt(Date.now());
   }
+
+  /* Пока матч в очереди, раз в 30 секунд проверяем сами, но не дольше 15 минут. */
+  useEffect(() => {
+    if (state.status !== "queued") return undefined;
+    const timer = setInterval(() => {
+      if (Date.now() - (state.at || 0) > 15 * 60 * 1000) return clearInterval(timer);
+      if (!document.hidden) recheck();
+    }, 30000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.status, state.at]);
 
   /* Valve удаляет реплеи примерно через две недели — для старых матчей разбор
      невозможен в принципе, и предлагать его бессмысленно. */
@@ -5926,11 +5956,19 @@ function ParseRequestBlock({ matchId, startTime }) {
           <div style={{ ...styles.mutedText, fontSize: 12, marginTop: 8, color: "#35D68A" }}>
             Матч в очереди на разбор
             {state.at ? ` с ${new Date(state.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}` : ""}.
-            Обработка занимает несколько минут.
+            Страница проверяет готовность сама и покажет разбор, как только он появится.
           </div>
-          <button style={{ ...styles.tourGo, marginTop: 8 }} onClick={recheck}>
-            Проверить готовность
+          <button style={{ ...styles.tourGo, marginTop: 8 }} onClick={recheck} disabled={checking}>
+            {checking ? "Проверяю…" : "Проверить готовность"}
           </button>
+          {checkedAt && !checking && (
+            <div role="status" style={{ ...styles.mutedText, fontSize: 12, marginTop: 6 }}>
+              Пока не готов. Проверено в {new Date(checkedAt).toLocaleTimeString("ru-RU")}.
+            </div>
+          )}
+          {Date.now() - (state.at || 0) > 15 * 60 * 1000 && (
+            <button style={{ ...styles.tourGo, marginTop: 8 }} onClick={run}>Запросить ещё раз</button>
+          )}
         </>
       )}
       {state.status === "error" && (
@@ -5965,6 +6003,17 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
       });
     return () => { cancelled = true; };
   }, [matchId]);
+
+  /* Тихо запрашиваем свежую версию матча. Экран меняется, только если разбор готов. */
+  async function refresh() {
+    const r = await fetch(`https://api.opendota.com/api/matches/${matchId}`, { cache: "no-store" });
+    if (!r.ok) throw new Error("network");
+    const data = await r.json();
+    if (!Array.isArray(data.radiant_gold_adv)) return;
+    matchDetailCache.set(String(matchId), Promise.resolve(data));
+    setState({ loading: false, data, error: null });
+    notify("Разбор матча готов");
+  }
 
   const heroById = (id) => heroes.find((h) => h.id === id);
   const m = state.data;
@@ -6151,7 +6200,7 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
 
           <PersonalReview match={m} accountId={accountId} heroById={heroById} itemCatalog={itemCatalog} />
 
-          {!Array.isArray(m.radiant_gold_adv) && <ParseRequestBlock matchId={matchId} startTime={m.start_time} />}
+          {!Array.isArray(m.radiant_gold_adv) && <ParseRequestBlock key={matchId} matchId={matchId} startTime={m.start_time} onCheck={refresh} />}
 
           <LaneOutcomes match={m} heroById={heroById} />
 
