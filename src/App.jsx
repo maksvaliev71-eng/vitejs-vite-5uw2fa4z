@@ -1260,6 +1260,25 @@ function App() {
         .sb-star { min-width: 0; }
         .sb-star img { width: 100%; max-width: 180px; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
         @media (max-width: 860px) { .deck-map { max-width: min(100%, 27vh); } }
+
+        .dr h3 { margin: 16px 0 6px; font-size: 15px; font-weight: 600; }
+        .dr-verdict { font-size: clamp(28px, 7vw, 40px); margin: 0 0 16px; }
+        .dr-sides { display: grid; gap: 28px; }
+        @media (min-width: 860px) { .dr-sides { grid-template-columns: 1fr 1fr; gap: 40px; } }
+        .dr-sides section { min-width: 0; }
+        .dr-team { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+        .dr-team figure { margin: 0; text-align: center; }
+        .dr-team figure > :first-child { display: block; width: 100% !important; height: auto !important; aspect-ratio: 16 / 9; object-fit: cover; }
+        .dr-team figcaption { font-size: 18px; padding: 5px 0 3px; }
+        .dr-point { display: flex; align-items: center; gap: 10px; padding: 7px 0 7px 10px; margin-bottom: 6px; border-left: 3px solid; }
+        .dr-point > span:last-child { min-width: 0; }
+        .dr-point b { display: block; font-weight: 600; }
+        .dr-point small { color: #89939F; font-size: 13px; }
+        .dr-icons { display: flex; gap: 3px; flex-shrink: 0; }
+        .dr-icons img, .dr-better img { width: 28px; height: 28px; }
+        .dr-better { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-bottom: 8px; }
+        .dr-better > span { display: inline-flex; align-items: center; gap: 8px; }
+        .dr-better b { color: #35D68A; font-size: 20px; }
         .rank-scroll { overflow-x: auto; scrollbar-width: none; }
         .rank-scroll::-webkit-scrollbar { display: none; }
         @media (max-width: 480px) {
@@ -6038,6 +6057,7 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
       });
   }, [advantage]);
 
+  const draft = useDraftReview(m, heroes, accountId);
   const slotPositions = m && Array.isArray(m.radiant_gold_adv)
     ? Object.fromEntries(positionsOf(m).map((pos, i) => [m.players[i].player_slot, pos]))
     : {};
@@ -6191,11 +6211,15 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
           })()}
 
           {stepMode && parsed && (
-            <StepReview match={m} accountId={accountId} heroById={heroById} itemCatalog={itemCatalog} onClose={() => setStepMode(false)} />
+            <StepReview match={m} draft={draft} accountId={accountId} heroById={heroById} itemCatalog={itemCatalog} onClose={() => setStepMode(false)} />
           )}
 
           {Array.isArray(m.radiant_gold_adv) && (
             <div style={styles.panel}><h2 className="pf-h">Оценки за матч</h2><ScoreBoard match={m} heroById={heroById} accountId={accountId} /></div>
+          )}
+
+          {draft.available && (
+            <div style={styles.panel}><h2 className="pf-h">Разбор пиков</h2><DraftReview draft={draft} match={m} /></div>
           )}
 
           <PersonalReview match={m} accountId={accountId} heroById={heroById} itemCatalog={itemCatalog} />
@@ -6344,6 +6368,207 @@ function eventsBetween(match, from, to, mine) {
     }
   });
   return out.sort((a, b) => b.weight - a.weight).slice(0, 5).sort((a, b) => a.time - b.time);
+}
+
+/* ===== Разбор пиков в матче =====
+   Матчапы берутся из статистики пар героев. На малых выборках процент подтягивается
+   к 50%: без этого пара с тремя играми выглядела бы как сильнейший контрпик. */
+const PAIR_MIN_GAMES = 10;
+const PAIR_SMOOTH = 40;
+const PAIR_NOTICE = 0.025;
+
+async function loadDraftMatchups(ids) {
+  /* Источник один на весь матч: смешивать обычные и про-матчи в одной оценке нельзя. */
+  try {
+    await getPublicMatchups(ids[0]);
+    const rows = await Promise.all(ids.map((id) => getPublicMatchups(id)));
+    return { source: "public", byId: Object.fromEntries(ids.map((id, i) => [id, rows[i]])) };
+  } catch {
+    const rows = await Promise.all(ids.map((id) => getMatchups(id).catch(() => null)));
+    if (rows.filter(Boolean).length < 5) throw new Error("matchups");
+    return { source: "pro", byId: Object.fromEntries(ids.map((id, i) => [id, rows[i]])) };
+  }
+}
+
+function analyzeDraft(match, heroes, accountId, data) {
+  const heroById = (id) => heroes.find((h) => h.id === id);
+  const players = match.players || [];
+  const positions = positionsOf(match);
+
+  function pair(a, b) {
+    const own = data.byId[a]?.find((m) => m.hero_id === b);
+    const mirrored = own ? null : data.byId[b]?.find((m) => m.hero_id === a);
+    const games = own ? own.games_played : mirrored ? mirrored.games_played : 0;
+    if (!games || games < PAIR_MIN_GAMES) return null;
+    const wins = own ? own.wins : games - mirrored.wins;
+    return { games, wr: wins / games, edge: (wins + PAIR_SMOOTH / 2) / (games + PAIR_SMOOTH) - 0.5 };
+  }
+  const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
+
+  const picks = players.map((p, i) => ({ i, id: p.hero_id, hero: heroById(p.hero_id), radiant: p.player_slot < 128, position: positions[i], me: Boolean(accountId) && String(p.account_id) === String(accountId) }))
+    .filter((x) => x.hero);
+  picks.forEach((x) => {
+    x.pairs = picks.filter((y) => y.radiant !== x.radiant).map((y) => ({ enemy: y, ...pair(x.id, y.id) })).filter((r) => r.games);
+    x.edge = x.pairs.length >= 3 ? mean(x.pairs.map((r) => r.edge)) : null;
+  });
+
+  /* Порядок пиков. В рейтинговом All Pick герои открываются волнами (2+2+1 от команды),
+     поэтому внутри одной волны соперника ещё не видно. В остальных режимах порядок строгий. */
+  const order = (match.picks_bans || []).filter((x) => x.is_pick).sort((a, b) => a.order - b.order);
+  const waves = match.game_mode === 22;
+  const turn = {};
+  order.forEach((x, i) => { turn[x.hero_id] = waves ? (i < 4 ? 0 : i < 8 ? 1 : 2) : i; });
+  const hasOrder = order.length === 10 && picks.every((x) => x.id in turn);
+
+  const pct = (v) => `${Math.round(v * 100)}%`;
+  const sides = [true, false].map((radiant) => {
+    const team = picks.filter((x) => x.radiant === radiant);
+    const strong = [];
+    const weak = [];
+
+    const all = team.flatMap((x) => x.pairs.map((r) => ({ ...r, mine: x })));
+    const describe = (r) => `${r.mine.hero.localized_name} против ${r.enemy.hero.localized_name}: ${pct(r.wr)} побед, ${gamesWord(r.games)}`;
+    all.filter((r) => r.edge >= PAIR_NOTICE).sort((a, b) => b.edge - a.edge).slice(0, 2)
+      .forEach((r) => strong.push({ heroes: [r.mine.hero, r.enemy.hero], title: "Удачный матчап", text: describe(r) }));
+
+    all.filter((r) => r.edge <= -PAIR_NOTICE).sort((a, b) => a.edge - b.edge).slice(0, 3).forEach((r) => {
+      let title = "Тяжёлый матчап";
+      if (hasOrder && turn[r.enemy.id] < turn[r.mine.id]) title = "Ошибка: взяли под видимый контрпик";
+      else if (hasOrder && turn[r.enemy.id] > turn[r.mine.id]) title = "Соперник ответил контрпиком";
+      weak.push({ heroes: [r.mine.hero, r.enemy.hero], title, text: describe(r), mistake: title.startsWith("Ошибка") });
+    });
+
+    const withRole = (role) => team.filter((x) => (x.hero.roles || []).includes(role));
+    const names = (list) => list.map((x) => x.hero.localized_name).join(", ");
+    const disable = withRole("Disabler"), start = withRole("Initiator"), tank = withRole("Durable"), push = withRole("Pusher");
+    const melee = team.filter((x) => x.hero.attack_type === "Melee");
+    const extra = (list, title, text) => list.push({ heroes: [], title, text });
+    if (disable.length >= 3) extra(strong, "Много контроля", names(disable));
+    if (start.length >= 2) extra(strong, "Есть кому начинать драку", names(start));
+    if (push.length >= 2) extra(strong, "Быстро ломает башни", names(push));
+    if (disable.length <= 1) extra(weak, "Мало контроля", disable.length ? `Только ${names(disable)}` : "Нет героев с надёжным контролем");
+    if (start.length === 0) extra(weak, "Некому начинать драку", "В составе нет инициатора");
+    if (tank.length === 0) extra(weak, "Некому стоять впереди", "В составе нет крепкого героя");
+    if (push.length === 0) extra(weak, "Трудно ломать башни", "Преимущество сложнее превратить в победу");
+    if (team.length === 5 && melee.length >= 4) extra(weak, "Почти все ближнего боя", `${melee.length} из 5 героев`);
+
+    return { radiant, team, strong: strong.slice(0, 4), weak: weak.slice(0, 5), edge: mean(team.map((x) => x.edge).filter((v) => v != null)) };
+  });
+
+  /* Замены твоему герою: кто на той же роли лучше стоял против этих пяти соперников. */
+  const me = picks.find((x) => x.me);
+  let better = [];
+  if (me && me.edge != null) {
+    const gone = new Set([...picks.map((x) => x.id), ...(match.picks_bans || []).map((x) => x.hero_id)]);
+    const roles = { 1: ["Carry"], 2: ["Nuker", "Carry"], 3: ["Durable", "Initiator"], 4: ["Support"], 5: ["Support"] }[me.position] || [];
+    const enemies = picks.filter((x) => x.radiant !== me.radiant);
+    better = heroes
+      .filter((h) => !gone.has(h.id) && roles.some((r) => (h.roles || []).includes(r)))
+      .map((h) => {
+        const rows = enemies.map((e) => pair(e.id, h.id)).filter(Boolean);
+        return { hero: h, count: rows.length, edge: rows.length ? -mean(rows.map((r) => r.edge)) : 0 };
+      })
+      .filter((x) => x.count >= 4 && x.edge > Math.max(0, me.edge) + 0.01)
+      .sort((a, b) => b.edge - a.edge)
+      .slice(0, 3);
+  }
+
+  const known = picks.filter((x) => x.radiant).reduce((t, x) => t + x.pairs.length, 0);
+  return { sides, me, better, known, source: data.source, hasOrder, waves };
+}
+
+function useDraftReview(match, heroes, accountId) {
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const ids = (match?.players || []).map((p) => p.hero_id).filter(Boolean);
+  const key = ids.join(",");
+  useEffect(() => {
+    if (ids.length !== 10) return undefined;
+    let cancelled = false;
+    setData(null);
+    setFailed(false);
+    loadDraftMatchups(ids)
+      .then((d) => { if (!cancelled) setData(d); })
+      .catch(() => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const review = useMemo(
+    () => (data && match ? analyzeDraft(match, heroes, accountId, data) : null),
+    [data, match, heroes, accountId]
+  );
+  return { review, failed, available: ids.length === 10 };
+}
+
+function DraftReview({ draft, match }) {
+  if (draft.failed) return <p className="pf-note">Не удалось загрузить статистику матчапов. Открой матч ещё раз чуть позже.</p>;
+  if (!draft.review) return <SkeletonRows count={5} />;
+  const { sides, me, better, known, source, hasOrder, waves } = draft.review;
+  const mineRadiant = me ? me.radiant : true;
+  const ordered = [sides.find((x) => x.radiant === mineRadiant), sides.find((x) => x.radiant !== mineRadiant)];
+  const title = (side) => (me ? (side.radiant === mineRadiant ? "Твоя команда" : "Соперник") : side.radiant ? "Radiant" : "Dire");
+  const share = (edge) => `${((0.5 + edge) * 100).toFixed(1).replace(".", ",")}%`;
+  const tone = (edge) => (edge == null ? "#89939F" : edge >= 0.01 ? "#35D68A" : edge <= -0.01 ? "#F06464" : "#E9EDF2");
+
+  const lead = ordered[0].edge;
+  const won = match.radiant_win === mineRadiant;
+  let verdict = "Мало данных о парах, перевес не посчитать";
+  if (lead != null) {
+    const side = me ? "у твоей команды" : "у Radiant";
+    if (Math.abs(lead) < 0.01) verdict = "Пики примерно равны";
+    else verdict = `Пик ${side} ${lead > 0 ? "сильнее" : "слабее"}`;
+    if (Math.abs(lead) >= 0.01) verdict += (lead > 0) === won ? (won ? ", и это подтвердилось" : ", и матч проигран") : won ? ", но матч выигран" : ", но матч проигран";
+  }
+
+  const point = (x, i, good) => (
+    <div className="dr-point" key={i} style={{ borderColor: good ? "#35D68A" : "#F06464" }}>
+      {x.heroes.length > 0 && <span className="dr-icons">{x.heroes.map((h) => <HeroIcon key={h.id} hero={h} />)}</span>}
+      <span><b style={x.mistake ? { color: "#F06464" } : undefined}>{x.title}</b><small>{x.text}</small></span>
+    </div>
+  );
+
+  return (
+    <div className="dr">
+      <h2 className="pf-num dr-verdict">{verdict}</h2>
+      <div className="dr-sides">
+        {ordered.map((side) => (
+          <section key={String(side.radiant)}>
+            <div className="pf-day" style={{ marginTop: 0 }}>
+              <span className="pf-num" style={{ fontSize: 26 }}>{title(side)}</span>
+              {side.edge != null && <span className="pf-num" style={{ fontSize: 26, color: tone(side.edge) }}>{share(side.edge)}</span>}
+            </div>
+            <div className="dr-team">
+              {side.team.map((x) => (
+                <figure key={x.id} style={x.me ? { outline: "2px solid #E9EDF2" } : undefined} title={x.hero.localized_name}>
+                  <HeroIcon hero={x.hero} field="img" />
+                  <figcaption className="pf-num" style={{ color: tone(x.edge) }}>{x.edge == null ? "—" : share(x.edge)}</figcaption>
+                </figure>
+              ))}
+            </div>
+            <h3>Сильные стороны</h3>
+            {side.strong.length ? side.strong.map((x, i) => point(x, i, true)) : <p className="pf-note">Явных плюсов по данным нет.</p>}
+            <h3>Ошибки и слабые места</h3>
+            {side.weak.length ? side.weak.map((x, i) => point(x, i, false)) : <p className="pf-note">Явных проблем по данным нет.</p>}
+          </section>
+        ))}
+      </div>
+      {better.length > 0 && (
+        <div style={{ marginTop: 18 }}>
+          <h3>Кто подошёл бы лучше вместо {me.hero.localized_name}</h3>
+          <div className="dr-better">
+            {better.map((x) => (
+              <span key={x.hero.id}><HeroIcon hero={x.hero} /> {x.hero.localized_name} <b className="pf-num">{share(x.edge)}</b></span>
+            ))}
+          </div>
+          <p className="pf-note">На твоей роли против этих пяти героев. Это взгляд после игры: во время пика весь состав соперника ещё не был виден.</p>
+        </div>
+      )}
+      <p className="pf-note" style={{ marginTop: 14 }}>
+        Процент под героем: его средний винрейт против пяти соперников. Источник: {source === "pro" ? "профессиональные матчи, в твоём рейтинге может быть иначе" : "обычные матчи"}. Известно пар: {known} из 25, на малых выборках процент сдвинут к 50%.
+        {hasOrder ? (waves ? " Ошибкой считается герой, взятый после того, как контрпик уже открылся в прошлой волне." : "") : " Порядка пиков в данных матча нет, поэтому неизвестно, кто кого контрил."} Контроль, инициация и башни определены по ролям героев.
+      </p>
+    </div>
+  );
 }
 
 function ScoreBoard({ match, heroById, accountId }) {
@@ -6556,7 +6781,7 @@ function DeckFallen({ label, list, color }) {
   );
 }
 
-function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
+function StepReview({ match, draft, accountId, heroById, itemCatalog, onClose }) {
   const players = match.players || [];
   const own = players.findIndex((p) => accountId && String(p.account_id) === String(accountId));
   const [me, setMe] = useState(own);
@@ -6578,7 +6803,7 @@ function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [match, me, abilities]
   );
-  const total = steps.length + 3; // вступление, моменты, оценки, привычки
+  const total = steps.length + 4; // вступление, пики, моменты, оценки, привычки
   const go = (n) => setSlide(Math.max(0, Math.min(total - 1, n)));
 
   useEffect(() => {
@@ -6601,9 +6826,10 @@ function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
 
   const hero = heroById(players[me]?.hero_id);
   const won = me >= 0 && (players[me].player_slot < 128) === match.radiant_win;
-  const step = slide > 0 && slide <= steps.length ? steps[slide - 1] : null;
+  const step = slide > 1 && slide <= steps.length + 1 ? steps[slide - 2] : null;
+  const before = slide > 2 ? steps[slide - 3] : null;
   const last = slide === total - 1;
-  const scores = slide === steps.length + 1;
+  const scores = slide === steps.length + 2;
   const mine = me >= 0 && players[me].player_slot < 128;
 
   /* Перевес по золоту с твоей стороны на текущем моменте и его изменение с прошлого. */
@@ -6612,10 +6838,10 @@ function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
     const i = Math.max(0, Math.min(adv.length - 1, Math.ceil(time / 60)));
     return (adv[i] || 0) * (mine ? 1 : -1);
   };
-  const lead = step ? goldAt(step.end) : slide > 0 ? goldAt(match.duration || 0) : 0;
-  const previousLead = step && slide > 1 ? goldAt(steps[slide - 2].end) : null;
+  const lead = step ? goldAt(step.end) : slide > 1 ? goldAt(match.duration || 0) : 0;
+  const previousLead = step && before ? goldAt(before.end) : null;
   const leadScale = Math.max(1000, ...(match.radiant_gold_adv || []).map(Math.abs));
-  const events = step ? eventsBetween(match, slide > 1 ? steps[slide - 2].end : 0, step.end, mine) : [];
+  const events = step ? eventsBetween(match, before ? before.end : 0, step.end, mine) : [];
   const stars = step?.tf ? fightStars(match, step.tf) : null;
   const buttons = stars ? winningButtons(step.tf, stars.winnerRadiant, abilities.catalog) : [];
   const nameOf = (i) => heroById(players[i]?.hero_id)?.localized_name || "Герой";
@@ -6662,6 +6888,12 @@ function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
           <div style={{ color: "#F06464" }}><Skull size={22} /><b className="pf-num">{mistakes}</b><span>с ошибками</span></div>
           <div style={{ color: "#35D68A" }}><Check size={22} /><b className="pf-num">{good}</b><span>удачных</span></div>
         </div>
+      </div>
+    );
+  } else if (slide === 1) {
+    body = (
+      <div className="deck-in" key="draft" style={{ width: "100%", maxWidth: 1040, margin: "0 auto" }}>
+        <DraftReview draft={draft} match={match} />
       </div>
     );
   } else if (step) {
@@ -6770,7 +7002,7 @@ function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
         </div>
         <button className="deck-close" onClick={onClose} aria-label="Закрыть разбор"><X size={22} /></button>
       </div>
-      {me >= 0 && slide > 0 && Array.isArray(match.radiant_gold_adv) && (
+      {me >= 0 && slide > 1 && Array.isArray(match.radiant_gold_adv) && (
         <div className="deck-lead">
           <div className="deck-lead-text">
             <span>{step ? "Золото после момента" : "Золото в конце"}</span>
