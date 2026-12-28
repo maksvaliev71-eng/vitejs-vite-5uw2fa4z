@@ -1,8 +1,11 @@
 // Vercel serverless function → api/ru-names.js
-// Русские названия предметов, героев и способностей через STRATZ.
-//   ?part=names      только предметы и герои (быстро)
-//   ?part=abilities  только способности
-//   без параметра    всё сразу
+//
+// Русские названия предметов и героев напрямую от Valve через Steam Web API.
+// Использует STEAM_API_KEY, который уже настроен для входа через Steam.
+// В отличие от STRATZ, ключ Steam не привязан к IP-адресу и работает с Vercel.
+//
+// Ограничение источника: Steam отдаёт только НАЗВАНИЯ. Описаний предметов и
+// способностей у него нет — они остаются английскими из dotaconstants.
 
 export const config = { maxDuration: 30 };
 
@@ -64,121 +67,84 @@ async function cacheSet(key, value, ttlSeconds = 604800) {
   }
 }
 
-async function stratzQuery(query, variables) {
-  const token = process.env.STRATZ_API_TOKEN;
-  if (!token) return { ok: false, error: "STRATZ_API_TOKEN не настроен" };
+const STEAM_BASE = "https://api.steampowered.com/IEconDOTA2_570";
+
+async function steamFetch(path, key) {
   try {
-    const r = await fetch("https://api.stratz.com/graphql", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-        "User-Agent": "STRATZ_API",
-      },
-      body: JSON.stringify(variables ? { query, variables } : { query }),
-    });
-    const text = await r.text();
-    let json = null;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      return { ok: false, error: `HTTP ${r.status}: ${text.slice(0, 200)}` };
-    }
-    if (json.errors && json.errors.length) {
-      return { ok: false, error: json.errors.map((e) => e.message).join(" | ").slice(0, 400) };
-    }
-    return { ok: true, data: json.data };
+    const r = await fetch(`${STEAM_BASE}/${path}&key=${key}&language=ru`);
+    if (!r.ok) return { ok: false, error: `HTTP ${r.status}` };
+    const json = await r.json();
+    return { ok: true, data: json };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
   }
 }
 
-const Q_ITEMS = `{ constants { items(language: RUSSIAN) { id name displayName language { displayName description } } } }`;
-const Q_HEROES = `{ constants { heroes(language: RUSSIAN) { id shortName displayName } } }`;
-const Q_ABILITIES = `{ constants { abilities(language: RUSSIAN) { id name language { displayName description } } } }`;
-
-function clean(v) {
-  if (!v) return null;
-  const text = Array.isArray(v) ? v.join(" ") : v;
-  return String(text).replace(/<[^>]+>/g, "").trim() || null;
-}
-
 export default async function handler(req, res) {
+  const key = process.env.STEAM_API_KEY;
+  if (!key) return sendJson(res, 500, { error: "STEAM_API_KEY не настроен" });
+
   const part = String(getQuery(req).part || "all");
-  const wantNames = part === "all" || part === "names";
-  const wantAbilities = part === "all" || part === "abilities";
+  const cacheKey = `ru_names_steam_${part}`;
+
+  const cached = await cacheGet(cacheKey);
+  if (cached) {
+    return sendJson(res, 200, Object.assign({}, cached, { cached: true }),
+      "public, s-maxage=86400, stale-while-revalidate=604800");
+  }
 
   const diagnostics = {};
   const items = {};
-  const itemDescriptions = {};
   const heroes = {};
-  const abilities = {};
 
-  const [ri, rh, ra] = await Promise.all([
-    wantNames ? stratzQuery(Q_ITEMS) : Promise.resolve({ ok: true, data: null }),
-    wantNames ? stratzQuery(Q_HEROES) : Promise.resolve({ ok: true, data: null }),
-    wantAbilities ? stratzQuery(Q_ABILITIES) : Promise.resolve({ ok: true, data: null }),
+  const [ri, rh] = await Promise.all([
+    steamFetch("GetGameItems/v1/?", key),
+    steamFetch("GetHeroes/v1/?itemizedonly=0", key),
   ]);
 
   if (ri.ok) {
-    const list = (ri.data && ri.data.constants && ri.data.constants.items) || [];
+    const list = (ri.data && ri.data.result && ri.data.result.items) || [];
     list.forEach((it) => {
-      if (!it) return;
-      const key = String(it.name || "").replace(/^item_/, "");
-      if (!key) return;
-      const loc = it.language || {};
-      const nm = loc.displayName || it.displayName;
-      if (nm) items[key] = nm;
-      const d = clean(loc.description);
-      if (d) itemDescriptions[key] = d;
+      if (!it || !it.name || !it.localized_name) return;
+      // Steam: "item_blink" → ключ dotaconstants: "blink"
+      const k = String(it.name).replace(/^item_/, "");
+      if (k) items[k] = it.localized_name;
     });
   } else {
     diagnostics.items = ri.error;
   }
 
   if (rh.ok) {
-    const list = (rh.data && rh.data.constants && rh.data.constants.heroes) || [];
+    const list = (rh.data && rh.data.result && rh.data.result.heroes) || [];
     list.forEach((h) => {
-      if (h && h.shortName && h.displayName) heroes[`npc_dota_hero_${h.shortName}`] = h.displayName;
+      if (!h || !h.name || !h.localized_name) return;
+      heroes[h.name] = h.localized_name;
     });
   } else {
     diagnostics.heroes = rh.error;
   }
 
-  if (ra.ok) {
-    const list = (ra.data && ra.data.constants && ra.data.constants.abilities) || [];
-    list.forEach((a) => {
-      if (!a || !a.name) return;
-      const loc = a.language || {};
-      if (loc.displayName) abilities[`n:${a.name}`] = loc.displayName;
-      const d = clean(loc.description);
-      if (d) abilities[`d:${a.name}`] = d;
-    });
-  } else {
-    diagnostics.abilities = ra.error;
-  }
-
-  const total = Object.keys(items).length + Object.keys(heroes).length + Object.keys(abilities).length;
-  if (total === 0) {
-    const stale = await cacheGet(`ru_names_${part}`);
-    if (stale) return sendJson(res, 200, Object.assign({}, stale, { stale: true, diagnostics }), "public, s-maxage=600");
-    return sendJson(res, 502, { error: "STRATZ не вернул локализацию", diagnostics, part });
+  if (Object.keys(items).length === 0 && Object.keys(heroes).length === 0) {
+    return sendJson(res, 502, { error: "Steam не вернул локализацию", diagnostics });
   }
 
   const payload = {
     part,
+    source: "steam",
     items,
-    itemDescriptions,
+    // Steam описаний не отдаёт — оставляем пустыми, интерфейс покажет английские
+    itemDescriptions: {},
     heroes,
-    abilities,
+    abilities: {},
     counts: {
       items: Object.keys(items).length,
       heroes: Object.keys(heroes).length,
-      abilities: Object.keys(abilities).length,
+      abilities: 0,
     },
     diagnostics,
   };
 
-  await cacheSet(`ru_names_${part}`, payload);
-  return sendJson(res, 200, payload, "public, s-maxage=86400, stale-while-revalidate=604800");
+  await cacheSet(cacheKey, payload, 604800);
+  return sendJson(res, 200, payload,
+    "public, s-maxage=86400, stale-while-revalidate=604800");
 }
