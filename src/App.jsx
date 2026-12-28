@@ -1554,8 +1554,8 @@ function App() {
             />
           )}
           {tab === "roles" && <RolesTab heroes={heroes} onPick={(id) => setSelectedId(id)} />}
-          {tab === "draft" && <DraftTab heroes={heroes} onOpenCard={(id) => setSelectedId(id)} />}
           {["live", "draft", "captains"].includes(tab) && <DraftSwitch tab={tab} setTab={setTab} />}
+          {tab === "draft" && <DraftTab heroes={heroes} onOpenCard={(id) => setSelectedId(id)} />}
           {tab === "live" && <LiveDraftTab heroes={heroes} steamId={steamId} onOpenCard={(id) => { setSelectedId(id); setTab("card"); }} />}
           {tab === "captains" && <CaptainsModeTab heroes={heroes} />}
           {tab === "compare" && <CompareTab heroes={heroes} />}
@@ -2421,9 +2421,6 @@ function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut, onOpenMyHer
           Войти через Steam
         </a>
       </form>
-      <div style={{ ...styles.mutedText, fontSize: 11 }}>
-        Кнопка "Войти через Steam" работает только после настройки backend (см. инструкцию) — до этого пользуйся полем выше.
-      </div>
       {parseError && <div style={styles.errorBox}>{parseError}</div>}
 
       {accountId && (
