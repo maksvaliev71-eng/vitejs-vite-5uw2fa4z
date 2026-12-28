@@ -14,7 +14,7 @@ import { createPortal } from "react-dom";
 import { checkPlan, compareToNorm, habitsOf, matchMistakes, partyReport } from "./learn.js";
 import { LESSONS } from "./lessons.js";
 import { buildingsAt, fightFacts, isCombatKey, judgeFight, mapX, mapY, readFight, wardsAt } from "./fights.js";
-import { HERO_FIELDS, analyzeHero, farmProblem, goalProgress, percentileOf, prepareMatches, scoreHero } from "./heroStats.js";
+import { HERO_FIELDS, analyzeHero, farmProblem, goalProgress, percentileOf, prepareMatches, scoreHero, withPositions } from "./heroStats.js";
 
 /* ---------- shared design tokens ---------- */
 
@@ -114,13 +114,16 @@ function warmArt(hero) {
   new Image().src = resized(renderUrl(hero), 640);
 }
 
+const seenArt = new Set();
+
 function HeroArt({ hero }) {
-  const [ready, setReady] = useState(false);
+  const [seen] = useState(() => seenArt.has(hero?.id));
+  const [ready, setReady] = useState(seen);
   const [step, setStep] = useState(() => (resizeFails > 2 ? 1 : 0)); // 0 сжатая, 1 напрямую, 2 нет картинки
   if (!hero) return <span className="ha" />;
   return (
-    <div className={`ha${ready ? " on" : ""}`} role="img" aria-label={hero.localized_name}>
-      {step < 2 ? <img className="ha-full" src={step ? renderUrl(hero) : resized(renderUrl(hero), 640)} alt="" decoding="async" onLoad={() => setReady(true)} onError={() => { if (!step) resizeFails += 1; setStep(step + 1); }} />
+    <div className={`ha${ready ? " on" : ""}${seen ? " seen" : ""}`} role="img" aria-label={hero.localized_name}>
+      {step < 2 ? <img className="ha-full" src={step ? renderUrl(hero) : resized(renderUrl(hero), 640)} alt="" decoding={seen ? "sync" : "async"} onLoad={() => { seenArt.add(hero.id); setReady(true); }} onError={() => { if (!step) resizeFails += 1; setStep(step + 1); }} />
         : <HeroIcon hero={hero} />}
     </div>
   );
@@ -975,6 +978,7 @@ function App() {
   useEffect(() => {
     const cached = readLocalCache("dw_hero_stats");
     if (cached) {
+      cached.forEach((h) => knownHeroes.set(h.id, h));
       setHeroes(cached);
       setLoading(false);
       if (cached.length) setSelectedId(cached[0].id);
@@ -987,6 +991,7 @@ function App() {
       })
       .then((data) => {
         writeLocalCache("dw_hero_stats", data);
+        data.forEach((h) => knownHeroes.set(h.id, h));
         setHeroes(data);
         setLoading(false);
         if (data.length) setSelectedId(data[0].id);
@@ -1042,7 +1047,10 @@ function App() {
         .ha { display: block; position: relative; overflow: hidden; width: 100%; height: 100%; background: #202B36 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 115'%3E%3Cpath d='M50 0 100 28.700V86.300L50 115 0 86.300V28.700Z' fill='%232A3744'/%3E%3C/svg%3E") center / auto 128% no-repeat; }
         .ha > :first-child:not(.ha-full) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
         .ha-full { position: absolute; left: 50%; top: -5%; width: auto; max-width: none; height: 160%; transform: translateX(-50%); opacity: 0; transition: opacity .2s; }
-        .ha.on .ha-full { opacity: 1; }
+        .ha.on .ha-full { opacity: 1; } .ha.seen .ha-full { transition: none; }
+        .tab-content { animation: tabIn .18s ease-out; }
+        @keyframes tabIn { from { opacity: .3; } to { opacity: 1; } }
+        @media (prefers-reduced-motion: reduce) { .tab-content { animation: none; } }
         .mm { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; background: #111820; }
         .mm-cam { position: absolute; inset: 0; transform-origin: 0 0; transition: transform .9s cubic-bezier(.65, 0, .25, 1); }
         .mm-img { position: absolute; inset: 0; width: 100%; height: 100%; filter: brightness(.72) saturate(.8); }
@@ -1225,6 +1233,10 @@ function App() {
         .pf-form i > span { height: 40px; display: flex; align-items: flex-end; }
         .pf-form i > span + span { align-items: flex-start; border-top: 1px solid #9AA6B3; }
         .pf-form b { display: block; width: 100%; }
+        .ps b { font-size: 17px; } .ps > div { margin: 10px 0; } .ps p { max-width: 760px; margin: 0 0 12px; line-height: 1.5; color: #9AA6B3; }
+        .ps-row { display: grid; grid-template-columns: minmax(0, 1fr) 124px; gap: 10px; align-items: center; border-bottom: 1px solid #2A3744; }
+        .ps-row .pf-row { border-bottom: 0; }
+        .ps-row select { width: 100%; height: 40px; padding: 0 8px; border: 0; border-radius: 0; background: #202B36; color: #F1F4F7; font: inherit; font-size: 15px; }
         .pf-cols { display: flex; flex-wrap: wrap; gap: 20px; }
         .pf-cols > section { flex: 1 1 300px; min-width: 0; padding: clamp(18px, 2.2vw, 26px) clamp(16px, 2.4vw, 28px); background: linear-gradient(240deg, transparent 21px, #171F28 21.5px); }
         .pf-cols > section.wide { flex: 3 1 440px; }
@@ -1248,12 +1260,16 @@ function App() {
         .pf-match:hover { background: #202B36 !important; }
         .pf-match img { width: 106px; height: 64px; }
         .pf-filters { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; }
+        .pf-filters label { min-width: 0; } .pf-filters input[type=date] { appearance: none; -webkit-appearance: none; box-sizing: border-box; max-width: 100%; min-width: 0; height: 44px; display: flex; align-items: center; text-align: left; }
+        .pf-filters input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+        @supports (-webkit-touch-callout: none) { .pf-filters input[type=date].empty::before { content: 'Любая'; color: #9AA6B3; } }
+        @media (max-width: 760px) { .pf-dates label:first-child { flex-basis: 100%; } .pf-dates label { flex: 1 1 calc(50% - 9px); } }
         .pf-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #9AA6B3; flex: 1 1 140px; }
         @media (max-width: 560px) {
           .pf-name { flex: 1 1 0; }
           .pf-bar, .pf-row img + .pf-name + .pf-games + .pf-bar { display: none; }
           .pf-row img { width: 52px; height: 30px; }
-          .pf-match img { width: 84px; height: 64px; }
+          .pf-match img { width: 92px; height: 52px; } .pf-match { gap: 10px; }
           .pf-form i:nth-child(-n+15) { display: none; }
         }
 
@@ -2114,22 +2130,31 @@ function findTurningMinute(goldAdv) {
 const PROGRESS_GAMES = 20;
 
 /* Последние игры и детали самой свежей. */
+/* Главная помнит прошлую игру: пока грузится свежая, показываем её, а не чужой экран. */
+let homeMemory = null;
+const readHome = (accountId) => {
+  if (homeMemory?.accountId === accountId) return homeMemory.state;
+  const saved = readStore("dw_home");
+  return { loading: Boolean(accountId), list: null, detail: null, failed: false, saved: accountId && saved.accountId === accountId ? saved : null };
+};
+
 function useRecentGames(accountId) {
-  const [state, setState] = useState({ loading: Boolean(accountId), list: null, detail: null, failed: false });
+  const [state, setState] = useState(() => readHome(accountId));
+  useEffect(() => { if (accountId && state.list) homeMemory = { accountId, state }; }, [accountId, state]);
   useEffect(() => {
     if (!accountId) { setState({ loading: false, list: null, detail: null, failed: false }); return undefined; }
     let cancelled = false;
-    setState({ loading: true, list: null, detail: null, failed: false });
+    setState(readHome(accountId));
     (async () => {
       try {
         const list = await fetchMatchList(accountId, PROGRESS_GAMES * 2);
         if (cancelled) return;
-        setState({ loading: false, list, detail: null, failed: false });
+        setState((s) => (s.list?.[0]?.match_id === list[0]?.match_id ? { ...s, list, loading: false } : { loading: false, list, detail: null, failed: false, saved: s.saved }));
         if (!list.length) return;
         const detail = await fetchMatchDetail(String(list[0].match_id)).catch(() => null);
-        if (!cancelled) setState({ loading: false, list, detail, failed: false });
+        if (!cancelled) setState((s) => ({ loading: false, list, detail, failed: false, saved: s.saved }));
       } catch {
-        if (!cancelled) setState({ loading: false, list: null, detail: null, failed: true });
+        if (!cancelled) setState((s) => ({ ...s, loading: false, failed: true }));
       }
     })();
     return () => { cancelled = true; };
@@ -2211,13 +2236,22 @@ function HomeTab({ heroes, setTab, onOpenHero, steamId, onOpenMatch }) {
   const topPicked = useMemo(() => [...ranked].sort((a, b) => b.picks - a.picks).slice(0, 5), [ranked]);
   const topBanned = useMemo(() => heroes.filter((h) => h.pro_ban).sort((a, b) => b.pro_ban - a.pro_ban).slice(0, 5), [heroes]);
 
-  const row = recent.list?.[0], detail = recent.detail;
+  const row = recent.list ? recent.list[0] : recent.saved?.row, detail = recent.detail;
   const hero = row && heroById(row.hero_id), won = row && (row.player_slot < 128) === row.radiant_win;
   const me = detail ? (detail.players || []).findIndex((p) => p.player_slot === row?.player_slot) : -1;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const best = useMemo(() => (me >= 0 && detail.teamfights?.length ? matchHighlights(detail, me, heroById) : null), [detail, me, heroes]);
+  const fresh = useMemo(() => (me >= 0 && detail.teamfights?.length ? matchHighlights(detail, me, heroById) : null), [detail, me, heroes]);
+  const best = fresh || (row && recent.saved?.row?.match_id === row.match_id ? recent.saved.best : null);
+  useEffect(() => {
+    if (!accountId || !recent.list?.[0]) return;
+    const { match_id, hero_id, player_slot, radiant_win, kills, deaths, assists, duration, start_time } = recent.list[0];
+    const facts = fresh && { good: fresh.good && { title: fresh.good.title, time: fresh.good.time }, bad: fresh.bad && { title: fresh.bad.title, times: fresh.bad.times } };
+    if (!facts && recent.saved?.row?.match_id === match_id) return;
+    try { localStorage.setItem("dw_home", JSON.stringify({ accountId, row: { match_id, hero_id, player_slot, radiant_win, kills, deaths, assists, duration, start_time }, best: facts })); } catch { /* не критично */ }
+  }, [accountId, recent, fresh]);
   const cards = mine.length ? mine : topMeta.slice(0, 3);
-  const axe = !row || row.hero_id === 2;
+  const waiting = Boolean(accountId) && !row && recent.loading;
+  const axe = !waiting && (!row || row.hero_id === 2);
 
   return (
     <div>
@@ -2261,7 +2295,7 @@ function HomeTab({ heroes, setTab, onOpenHero, steamId, onOpenMatch }) {
             </div>
           ) : (
             <div>
-              <h1 className="pf-num hm-title">Узнай, где была проиграна игра</h1>
+              <h1 className="pf-num hm-title">{waiting ? "Твоя последняя игра" : "Узнай, где была проиграна игра"}</h1>
               <p style={styles.homeTagline}>{!accountId ? "Каждая драка, каждая смерть и каждый ненажатый скил из твоего матча." : recent.loading ? "Загружаю твою последнюю игру…" : recent.failed ? "История матчей не загрузилась. Обнови страницу чуть позже." : "Матчей не видно. Проверь, что в настройках Dota 2 включена открытая история матчей."}</p>
               <div style={styles.homeActions}>
                 {accountId ? <button style={{ ...styles.homeCta, marginTop: 0 }} onClick={() => setTab("matches")}>Разобрать матч</button>
@@ -4137,36 +4171,74 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  const result = useMemo(() => (games.list ? analyzeHero(games.list, pos) : null), [games.list, pos]);
-  const counts = useMemo(() => [1, 2, 3, 4, 5].map((n) => [n, (games.list || []).filter((m) => m.pos === n).length]).filter(([, n]) => n > 0), [games.list]);
-  const unknown = (games.list || []).filter((m) => !m.pos).length;
+  /* Позиции: ручная правка, точные данные матча, потом признаки. Подсказка решает только спорные игры. */
+  const [hints, setHints] = useState(() => readStore("dw_role_hint"));
+  const [manual, setManual] = useState(() => readStore("dw_pos_manual"));
+  const [known, setKnown] = useState(() => readStore(POS_KEY));
+  const [check, setCheck] = useState(null);
+  const [rowsShown, setRowsShown] = useState(15);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const hint = hints[key] || null;
+  const save = (name, value, set) => { set(value); try { localStorage.setItem(name, JSON.stringify(value)); } catch { /* не критично */ } };
+  const mineManual = useMemo(() => Object.fromEntries(Object.entries(manual).filter(([k]) => k.startsWith(`${accountId}_`)).map(([k, v]) => [k.slice(String(accountId).length + 1), v])), [manual, accountId]);
+  const list = useMemo(() => {
+    if (!games.list) return null;
+    const guessOf = (m) => {
+      const mates = Object.entries(m.heroes || {}).filter(([slot]) => (Number(slot) < 128) === (m.player_slot < 128)).map(([, h]) => heroById(h?.hero_id)).filter(Boolean);
+      return mates.length === 5 ? assignPositions(mates, currentStats())[heroId] || null : null;
+    };
+    return withPositions(games.list, { manual: mineManual, known: (m) => knownPosition(known, m), guessOf, hint });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [games.list, mineManual, known, hint, heroId, heroes]);
+  const unsure = (list || []).filter((m) => m.posBy !== "you" && m.posBy !== "match");
 
-  /* Сравниваем с игроками того же ранга и той же роли; если таких данных нет, со всеми. */
-  const role = pos ? (pos >= 4 ? "support" : "core") : null;
-  const benchKey = heroId ? `${heroId}_${tier}_${role}` : null;
+  async function checkPositions() {
+    const queue = [...unsure].reverse().slice(0, 40);
+    for (let i = 0; i < queue.length && alive.current; i += 1) {
+      setCheck({ done: i, all: queue.length });
+      try {
+        const r = await rateLimitedFetch(`https://api.opendota.com/api/matches/${queue[i].match_id}`);
+        if (r.ok) rememberPositions(await r.json());
+      } catch { /* этот матч останется с прежней позицией */ }
+      if (i % 5 === 4 && alive.current) setKnown(readStore(POS_KEY));
+    }
+    if (alive.current) { setKnown(readStore(POS_KEY)); setCheck(null); }
+  }
+
+  const result = useMemo(() => (list ? analyzeHero(list, pos) : null), [list, pos]);
+  const counts = useMemo(() => [1, 2, 3, 4, 5].map((n) => [n, (list || []).filter((m) => m.pos === n).length]).filter(([, n]) => n > 0), [list]);
+  const unknown = (list || []).filter((m) => !m.pos).length;
+
+  /* Поддержку сравниваем с поддержкой, кора с кором, по возможности на том же ранге. */
+  const supports = (result?.list || []).filter((m) => m.pos >= 4).length, cores = (result?.list || []).filter((m) => m.pos && m.pos <= 3).length;
+  const role = pos ? (pos >= 4 ? "support" : "core") : supports > cores ? "support" : "core";
+  const benchKey = heroId ? `${heroId}_${tier}` : null;
   useEffect(() => {
     if (!heroId || !player) return undefined;
     let cancelled = false;
-    const url = (bracket) => `https://api.opendota.com/api/benchmarks?hero_id=${heroId}${bracket ? `&bracket=${bracket}` : ""}${role ? `&role=${role}` : ""}`;
-    const ok = (d) => (Array.isArray(d?.result?.gold_per_min) && d.result.gold_per_min.some((r) => r.value) ? d : Promise.reject(new Error("пусто")));
-    cachedJson(`dw_bench_${benchKey}`, url(tier)).then(ok).then((d) => ({ d, own: Boolean(tier) }))
-      .catch(() => cachedJson(`dw_bench_${heroId}_0_${role}`, url(0)).then(ok).then((d) => ({ d, own: false })))
-      .then(({ d, own }) => { if (!cancelled) setBench({ key: benchKey, data: d.result, own }); })
-      .catch(() => { if (!cancelled) setBench({ key: benchKey, data: null }); });
+    const url = (bracket, part) => `https://api.opendota.com/api/benchmarks?hero_id=${heroId}${bracket ? `&bracket=${bracket}` : ""}&role=${part}`;
+    const ok = (d) => (Array.isArray(d?.result?.gold_per_min) && d.result.gold_per_min.some((r) => r.value) ? d.result : Promise.reject(new Error("пусто")));
+    const load = (part) => (tier ? cachedJson(`dw_bench_${benchKey}_${part}`, url(tier, part)).then(ok).then((table) => ({ table, own: true })) : Promise.reject(new Error("нет ранга")))
+      .catch(() => cachedJson(`dw_bench_${heroId}_0_${part}`, url(0, part)).then(ok).then((table) => ({ table, own: false })))
+      .catch(() => ({ table: null, own: false }));
+    Promise.all([load("core"), load("support")]).then(([core, support]) => { if (!cancelled) setBench({ key: benchKey, core, support }); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [benchKey, Boolean(player)]);
 
   const num = (v, d = 1) => (v == null ? "—" : v.toFixed(d).replace(".", ","));
-  const compare = result?.games && bench.key === benchKey && bench.data ? [
-    ["Золото в минуту", percentileOf(bench.data.gold_per_min, result.gpm), num(result.gpm, 0)],
-    ["Опыт в минуту", percentileOf(bench.data.xp_per_min, result.xpm), num(result.xpm, 0)],
-    ["Крипы в минуту", percentileOf(bench.data.last_hits_per_min, result.farm), num(result.farm)],
-    ["Урон по героям", percentileOf(bench.data.hero_damage_per_min, result.damage), num(result.damage, 0)],
-    ["Урон по башням", percentileOf(bench.data.tower_damage, result.tower), num(result.tower, 0)],
+  const ready = result?.games > 0 && bench.key === benchKey;
+  const own = ready ? bench[role].own : false, table = ready ? bench[role].table : null;
+  const part = useMemo(() => (list ? analyzeHero(list.filter((m) => (pos ? m.pos === pos : m.pos && (m.pos >= 4) === (role === "support"))), pos) : null), [list, pos, role]);
+  const compare = table && part?.games >= 3 ? [
+    ["Золото в минуту", percentileOf(table.gold_per_min, part.gpm), num(part.gpm, 0)],
+    ["Опыт в минуту", percentileOf(table.xp_per_min, part.xpm), num(part.xpm, 0)],
+    ["Крипы в минуту", percentileOf(table.last_hits_per_min, part.farm), num(part.farm)],
+    ["Урон по героям", percentileOf(table.hero_damage_per_min, part.damage), num(part.damage, 0)],
+    ["Урон по башням", percentileOf(table.tower_damage, part.tower), num(part.tower, 0)],
   ].filter((x) => x[1] != null) : [];
-
-  const grade = useMemo(() => (result?.games && bench.key === benchKey ? scoreHero(result.list, bench.data, role === "support") : null), [result, bench, benchKey, role]);
+  const grade = useMemo(() => (ready ? scoreHero(result.list, { core: bench.core.table, support: bench.support.table }) : null), [ready, result, bench]);
   const tone = (v) => (v >= 7 ? "#35D399" : v < 4.5 ? "#F06B75" : "#F1F4F7");
 
   function saveGoal(next) {
@@ -4174,7 +4246,7 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
     try { if (next) localStorage.setItem("dw_goal", JSON.stringify(next)); else localStorage.removeItem("dw_goal"); } catch { /* не критично */ }
   }
   const goalHere = goal && goal.account === accountId && goal.hero === heroId ? goal : null;
-  const progress = goalHere && games.list ? goalProgress(goalHere, games.list) : null;
+  const progress = goalHere && games.list ? goalProgress(goalHere, list) : null;
 
   function openFriend(e) {
     e.preventDefault();
@@ -4220,8 +4292,8 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
     );
   }
 
-  const farmRank = result?.games >= 10 && pos != null && pos <= 3 && bench.key === benchKey && bench.data ? percentileOf(bench.data.last_hits_per_min, result.farm) : null;
-  const problems = [...(result?.problems || []), farmProblem(result?.farm, farmRank, bench.own)].filter(Boolean).sort((a, b) => b.gap - a.gap);
+  const farmRank = result?.games >= 10 && pos != null && pos <= 3 && table ? percentileOf(table.last_hits_per_min, result.farm) : null;
+  const problems = [...(result?.problems || []), farmProblem(result?.farm, farmRank, own)].filter(Boolean).sort((a, b) => b.gap - a.gap);
   const main = problems[0];
   const heroRows = (rows) => rows.map((r) => { const h = heroById(r.id); return h ? <WinRow key={r.id} label={h.localized_name} games={r.games} wins={r.wins} lead={<HeroIcon hero={h} style={{ width: 57, height: 32 }} />} onClick={() => onOpenCard(h.id)} /> : null; });
 
@@ -4254,7 +4326,17 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
               <button key={n || "all"} aria-pressed={pos === n} style={{ ...styles.segmentBtn, ...(pos === n ? styles.segmentBtnActive : {}) }} onClick={() => setPos(n)}>{n ? POSITION_NAMES[n] : "Все"} {c}</button>
             ))}
           </div>
-          {unknown > 0 && !pos && <p className="pf-note" style={{ margin: "-16px 0 0" }}>У {unknown} {plural(unknown, "игры", "игр", "игр")} позиция неизвестна: реплей не разбирали.</p>}
+          <section className="ps">
+            <b>Как ты чаще играешь на {hero.localized_name}?</b>
+            <div className="rank-scroll" style={styles.segment}>
+              {[[null, "Определить самому"], ["core", "Кор"], ["support", "Поддержка"]].map(([v, label]) => (
+                <button key={label} aria-pressed={hint === v} style={{ ...styles.segmentBtn, ...(hint === v ? styles.segmentBtnActive : {}) }} onClick={() => { save("dw_role_hint", { ...hints, [key]: v }, setHints); setPos(null); }}>{label}</button>
+              ))}
+            </div>
+            <p>{unsure.length === 0 ? "Позиции всех игр проверены." : <>Точно известна позиция в {games.list.length - unsure.length} из {games.list.length} игр, в остальных сайт судит по вардам, фарму и составу{unknown > 0 ? `, а ${unknown} пока непонятны` : ""}. Ошибку можно исправить в списке последних игр внизу.</>}</p>
+            {check ? <p role="status">Проверяю матчи: {check.done} из {check.all}</p>
+              : unsure.length > 0 && <button style={styles.tourGo} onClick={checkPositions}>Проверить {Math.min(40, unsure.length)} {plural(Math.min(40, unsure.length), "матч", "матча", "матчей")} точно</button>}
+          </section>
 
           <div className="pf-totals">
             <div><div className="pf-num">{num(result.kda)}</div><span>KDA</span></div>
@@ -4278,7 +4360,7 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
                 {grade.won != null && <div><div className="pf-num">{num(grade.won)}</div><span>в победах</span></div>}
                 {grade.lost != null && <div><div className="pf-num">{num(grade.lost)}</div><span>в поражениях</span></div>}
               </div>
-              <p className="pf-note">Среднее по {grade.games} {plural(grade.games, "игре", "играм", "играм")}: каждая сравнивается с {bench.own ? "игроками твоего ранга" : "игроками всех рангов"} на этом герое. Участие в убийствах сюда не входит, поэтому оценка отдельного матча в его разборе может отличаться.</p>
+              <p className="pf-note">Среднее по {grade.games} {plural(grade.games, "игре", "играм", "играм")}: кор {grade.games - grade.supports}, поддержка {grade.supports}. Фарм и урон сравниваются с {own ? "игроками твоего ранга" : "игроками всех рангов"} на этом герое в той же роли, смерти и варды оцениваются по правилам сайта. Игры с непонятной позицией не считаются. Участие в убийствах сюда не входит, поэтому оценка матча в его разборе может отличаться.</p>
             </section>
           )}
 
@@ -4330,6 +4412,7 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
           {compare.length > 0 && (
             <section style={styles.panel}>
               <h2 className="pf-h">Против других на {hero.localized_name}</h2>
+              {!pos && <p className="pf-note" style={{ marginTop: -6 }}>Только игры {role === "support" ? "на поддержке" : "на коре"}: {part.games}.</p>}
               {compare.map(([label, p, value]) => (
                 <div className="mh-cmp" key={label}>
                   <span>{label}<b>{value}</b></span>
@@ -4337,7 +4420,7 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
                   <em className="pf-num">{Math.round(p * 100)}%</em>
                 </div>
               ))}
-              <p className="pf-note">Процент показывает, сколько {bench.own ? "игроков твоего ранга" : "игроков всех рангов"}{role === "support" ? " на поддержке" : role === "core" ? " на коре" : ""} ты обгоняешь.</p>
+              <p className="pf-note">Процент показывает, сколько {own ? "игроков твоего ранга" : "игроков всех рангов"}{role === "support" ? " на поддержке" : role === "core" ? " на коре" : ""} ты обгоняешь.</p>
             </section>
           )}
 
@@ -4350,18 +4433,24 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
 
           <section style={styles.panel}>
             <h2 className="pf-h">Последние игры</h2>
-            {[...result.list].reverse().slice(0, 15).map((m) => (
-              <button className="pf-row pf-match" key={m.match_id} onClick={() => onOpenMatch(String(m.match_id))}>
+            {[...result.list].reverse().slice(0, rowsShown).map((m) => (
+              <div className="ps-row" key={m.match_id}><button className="pf-row pf-match" onClick={() => onOpenMatch(String(m.match_id))}>
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <b style={{ color: m.won ? "#35D399" : "#F06B75" }}>{m.won ? "Победа" : "Поражение"}</b>
-                  <span style={{ display: "block", fontSize: 14, color: "#9AA6B3" }}>{new Date(m.start_time * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}, {Math.round(m.duration / 60)} мин{m.pos ? `, ${POSITION_NAMES[m.pos].toLowerCase()}` : ""}</span>
+                  <span style={{ display: "block", fontSize: 14, color: "#9AA6B3" }}>{new Date(m.start_time * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" })}<br />{Math.round(m.duration / 60)} мин</span>
                 </span>
-                <span className="pf-num" style={{ fontSize: 24 }}>{m.kills} / {m.deaths} / {m.assists}</span>
-                <ArrowRight size={18} color="#9AA6B3" />
+                <span className="pf-num" style={{ fontSize: 24, whiteSpace: "nowrap" }}>{m.kills} / {m.deaths} / {m.assists}</span>
               </button>
+                <select aria-label="Позиция в этой игре" value={m.pos || ""} style={m.posBy === "you" ? { color: "#35D399" } : undefined}
+                  onChange={(e) => { const next = { ...manual }; if (e.target.value) next[`${accountId}_${m.match_id}`] = Number(e.target.value); else delete next[`${accountId}_${m.match_id}`]; save("dw_pos_manual", next, setManual); }}>
+                  <option value="">{m.posBy === "you" ? "Сбросить" : "Позиция?"}</option>
+                  {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{POSITION_NAMES[n]}</option>)}
+                </select>
+              </div>
             ))}
+            {result.list.length > rowsShown && <button style={{ ...styles.homeSecondary, width: "100%", marginTop: 8 }} onClick={() => setRowsShown(rowsShown + 30)}>Показать ещё</button>}
           </section>
-          <p className="pf-note">Ошибкой считается то, что повторяется хотя бы в каждой третьей игре. Границы выбраны правилами сайта, фарм сравнивается с другими игроками на этом герое. Позиция определена по линии и числу добитых крипов.</p>
+          <p className="pf-note">Ошибкой считается то, что повторяется хотя бы в каждой третьей игре. Границы выбраны правилами сайта, фарм сравнивается с другими игроками на этом герое. Позиция берётся из разбора матча, а если его нет, угадывается по вардам, фарму, линии и составу команды.</p>
         </>
       )}
     </div>
@@ -5340,7 +5429,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
     [stats, heroes, draft, role, mineOnly, own, pool]
   );
   const shown = picks.find((x) => x.hero.id === chosen) || picks[0];
-  const stage = STAGES[role];
+  const stage = role && draft.enemy.length + draft.ally.length === 0 ? { title: "Отметь героев", text: "Добавляй врагов и своих по мере пиков. Подсказки появятся после первого." } : STAGES[role];
   const points = (v) => Math.abs(v) < 0.0005 ? "0,0" : `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1).replace(".", ",")}`;
   const why = shown && [
     shown.friends[0]?.value > 0.002 && `Сочетается с ${heroById(shown.friends[0].id)?.localized_name}${shown.friends[0].lane ? ", он с тобой на линии" : ""}.`,
@@ -5447,7 +5536,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
           {!stats && !statsFailed ? "Загружаю статистику обычных матчей…"
             : !stats && draft.enemy.length === 0 ? "Свежая статистика не ответила. Отметь врага, посчитаю по про-матчам."
             : !stats ? "Считаю…"
-            : draft.enemy.length + draft.ally.length === 0 ? "Выбери позицию и отметь первого героя."
+            : draft.enemy.length + draft.ally.length === 0 ? (role ? "Пока никто не отмечен." : "Выбери позицию и отметь первого героя.")
             : "Под этот фильтр никто не подходит. Смени позицию."}
         </p>
       )}
@@ -6509,6 +6598,28 @@ try {
 
 const TAG_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
+/* Точные позиции из открытых матчей храним в браузере: там видно всех десятерых, гадать не надо.
+   "p" — матч разобран, известна позиция; "u" — реплея нет, верим только делению на коров и поддержку. */
+const POS_KEY = "dw_match_pos";
+const readStore = (key) => { try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch { return {}; } };
+function rememberPositions(match) {
+  try {
+    if (!match?.match_id || match.players?.length !== 10) return;
+    const list = positionsOf(match);
+    if (list.some((v) => !v)) return;
+    const store = readStore(POS_KEY);
+    store[match.match_id] = (match.players.every((p) => p.lane_role) ? "p" : "u") + match.players.map((p, i) => [p.player_slot, list[i]]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).join("");
+    const ids = Object.keys(store);
+    if (ids.length > 1500) ids.slice(0, ids.length - 1500).forEach((id) => delete store[id]);
+    localStorage.setItem(POS_KEY, JSON.stringify(store));
+  } catch { /* не критично */ }
+}
+function knownPosition(store, m) {
+  const row = store[m.match_id];
+  const pos = row && Number(row[1 + (m.player_slot < 128 ? m.player_slot : m.player_slot - 123)]);
+  return pos ? { pos: row[0] === "p" ? pos : null, support: pos >= 4 } : null;
+}
+
 function fetchMatchDetail(matchId) {
   const id = String(matchId);
   if (matchDetailCache.has(id)) return matchDetailCache.get(id);
@@ -6520,6 +6631,7 @@ function fetchMatchDetail(matchId) {
   matchDetailCache.set(id, request);
   request
     .then((data) => {
+      rememberPositions(data);
       // неразобранный матч могут обработать позже — его не запоминаем
       if (!Array.isArray(data.radiant_gold_adv)) matchDetailCache.delete(id);
     })
@@ -6694,7 +6806,7 @@ function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null, shared =
             </div>
           </div>
 
-          <div className="pf-filters">
+          <div className="pf-filters pf-dates">
             <label>Герой
               <select style={styles.filterInput} value={heroFilter} onChange={(e) => setHeroFilter(e.target.value)}>
                 <option value="all">Все герои</option>
@@ -6704,10 +6816,10 @@ function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null, shared =
               </select>
             </label>
             <label>С даты
-              <input type="date" style={styles.filterInput} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+              <input type="date" className={dateFrom ? "" : "empty"} style={styles.filterInput} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
             </label>
             <label>По дату
-              <input type="date" style={styles.filterInput} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+              <input type="date" className={dateTo ? "" : "empty"} style={styles.filterInput} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
             </label>
             {(heroFilter !== "all" || dateFrom || dateTo) && (
               <button style={styles.tourGo} onClick={() => { setHeroFilter("all"); setDateFrom(""); setDateTo(""); }}>
@@ -6737,8 +6849,8 @@ function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null, shared =
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: "block", fontWeight: 600 }}>{hero ? hero.localized_name : "Герой"}</span>
                       <span style={{ display: "block", color: "#9AA6B3", fontSize: 14 }}>
-                        {Math.round((m.duration || 0) / 60)} мин
-                        {tag && <span style={{ color: tag.color }}> · {tag.label}</span>}
+                        <span style={{ whiteSpace: "nowrap" }}>{Math.round((m.duration || 0) / 60)} мин</span>
+                        {tag && <>{" "}<span style={{ color: tag.color, whiteSpace: "nowrap" }}>{tag.label}</span></>}
                       </span>
                     </span>
                     <span className="pf-num" style={{ fontSize: 24, whiteSpace: "nowrap" }}>{m.kills} / {m.deaths} / {m.assists}</span>
@@ -7350,6 +7462,8 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
 /* ===== Позиции, оценки и роли в драках ===== */
 const POSITION_NAMES = { 1: "Керри", 2: "Мид", 3: "Оффлейн", 4: "Поддержка 4", 5: "Поддержка 5" };
 
+const knownHeroes = new Map();
+
 /* Позиции 1–5. Свежие матчи приходят с готовой оценкой OpenDota (position_est). Для
    остальных повторяем тот же расчёт: трое с лучшим ранним фармом коры, двое поддержка,
    дальше роль уточняет линия. */
@@ -7380,10 +7494,11 @@ function positionsOf(match) {
       rows.forEach((r) => { r.rank += sorted.indexOf(r); });
     });
     rows.sort((a, b) => a.rank - b.rank || a.wards - b.wards);
+    const usual = team.some(({ p }) => p.lane_role) ? {} : assignPositions(team.map(({ p }) => knownHeroes.get(p.hero_id)).filter(Boolean), currentStats());
     const assign = (group, wanted, prefer) => {
       const free = [...wanted];
       const rest = group.filter((r) => {
-        const want = prefer(r.p.lane_role);
+        const want = prefer(r.p.lane_role) ?? usual[r.p.hero_id];
         if (!free.includes(want)) return true;
         result[r.i] = want;
         free.splice(free.indexOf(want), 1);

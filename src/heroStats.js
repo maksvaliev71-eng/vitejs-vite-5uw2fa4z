@@ -3,20 +3,55 @@
 
 export const HERO_FIELDS = [
   "kills", "deaths", "assists", "gold_per_min", "xp_per_min", "last_hits", "duration", "lane_role", "lane_efficiency_pct",
-  "hero_damage", "tower_damage", "purchase_ward_observer", "heroes", "start_time", "radiant_win", "player_slot", "hero_id",
+  "hero_damage", "tower_damage", "purchase_ward_observer", "purchase_ward_sentry", "heroes", "start_time", "radiant_win", "player_slot", "hero_id",
 ];
 
 const perMin = (m, key) => (m.duration > 0 && m[key] != null ? (m[key] / m.duration) * 60 : null);
 const avg = (list) => { const x = list.filter((v) => v != null); return x.length ? x.reduce((a, b) => a + b, 0) / x.length : null; };
 const rate = (list) => (list.length ? list.filter((m) => m.won).length / list.length : null);
 
-/* Линию OpenDota знает только у разобранных матчей. Кор или поддержка — по добитым крипам. */
-export function positionOf(m) {
+/* Кор или поддержка. Одного фарма мало: четвёрка на Magnus или Muerta добивает почти как тройка.
+   Складываем признаки: варды, крипы, золото на линии, обычная роль героя в этом составе и подсказка игрока.
+   Больше нуля — поддержка, около нуля — непонятно. */
+const clamp = (v, k) => Math.max(-k, Math.min(k, v));
+export function supportScore(m, guess = null, hint = null) {
   const farm = perMin(m, "last_hits");
-  if (!m.lane_role || farm == null) return null;
-  if (m.lane_role === 2) return farm >= 2.5 ? 2 : 4;
-  if (m.lane_role === 1) return farm >= 4 ? 1 : 5;
-  return farm >= 3.2 ? 3 : 4;
+  if (farm == null) return 0;
+  let x = clamp((3.8 - farm) * 0.9, 2.5);
+  if (m.lane_role) {
+    const wards = ((m.purchase_ward_observer || 0) + 0.7 * (m.purchase_ward_sentry || 0)) / (m.duration / 600);
+    x += wards >= 1.5 ? 3 : wards >= 0.8 ? 1.5 : wards < 0.3 ? -1.5 : 0;
+    if (m.lane_efficiency_pct != null) x += clamp((58 - m.lane_efficiency_pct) / 12, 1.5);
+  }
+  if (guess) x += guess >= 4 ? 1 : -1;
+  if (hint) x += hint === "support" ? 1.5 : -1.5;
+  return x;
+}
+
+export function positionOf(m) {
+  if (m.position_est >= 1 && m.position_est <= 5) return m.position_est;
+  if (!m.lane_role || perMin(m, "last_hits") == null) return null;
+  return inGroup(m, supportScore(m) > 0, null);
+}
+function inGroup(m, support, guess) {
+  if (support) return m.lane_role === 1 ? 5 : m.lane_role ? 4 : guess >= 4 ? guess : 4;
+  return m.lane_role >= 1 && m.lane_role <= 3 ? m.lane_role : guess && guess <= 3 ? guess : null;
+}
+
+/* Позиция каждой игры и откуда она известна: "you" указал игрок, "match" посчитано по всем десяти игрокам,
+   "lane" по линии и вардам, "guess" по фарму и составу, null непонятно. */
+export function withPositions(list, { manual = {}, known = () => null, guessOf = () => null, hint = null }) {
+  return list.map((m) => {
+    const own = manual[m.match_id];
+    if (own) return { ...m, pos: own, posBy: "you" };
+    const exact = known(m);
+    if (exact?.pos) return { ...m, pos: exact.pos, posBy: "match" };
+    const guess = guessOf(m);
+    if (exact) return { ...m, pos: inGroup(m, exact.support, guess), posBy: "match" };
+    const x = supportScore(m, guess, hint);
+    if (Math.abs(x) < (m.lane_role ? 0.3 : 0.8)) return { ...m, pos: null, posBy: null };
+    return { ...m, pos: inGroup(m, x > 0, guess), posBy: m.lane_role ? "lane" : "guess" };
+  });
 }
 
 export function prepareMatches(raw) {
@@ -144,12 +179,12 @@ export function goalProgress(goal, matches) {
 /* Оценка игры на герое по всем матчам, 1–10. Та же идея, что в разборе матча, но без участия в убийствах:
    в общей истории нет счёта команды. Каждая игра оценивается отдельно, потом берётся среднее. */
 const mean = (list) => { const x = list.filter((v) => v != null); return x.length ? x.reduce((a, b) => a + b, 0) / x.length : null; };
-export function scoreHero(list, table, supportOnly = false) {
-  if (!table || !list?.length) return null;
+export function scoreHero(list, tables) {
+  if (!tables || !list?.length) return null;
   const games = list.map((m) => {
     const minutes = (m.duration || 0) / 60;
-    if (minutes < 10) return null;
-    const support = supportOnly || m.pos >= 4;
+    const support = m.pos >= 4, table = support ? tables.support : tables.core;
+    if (minutes < 10 || !m.pos || !table) return null;
     const at = (key, value) => percentileOf(table[key], value);
     const farm = mean(support ? [at("xp_per_min", m.xp_per_min)] : [at("gold_per_min", m.gold_per_min), at("xp_per_min", m.xp_per_min), at("last_hits_per_min", m.farm)]);
     const fight = mean([at("hero_damage_per_min", m.damage), at("kills_per_min", (m.kills || 0) / minutes), support ? null : at("tower_damage", m.tower_damage)]);
@@ -157,13 +192,13 @@ export function scoreHero(list, table, supportOnly = false) {
     const alive = 1 - Math.min(1, ((m.deaths || 0) / minutes) * 40 / 12);
     const wards = support && m.purchase_ward_observer != null ? Math.min(1, m.purchase_ward_observer / (minutes * 0.25)) : null;
     const x = wards != null ? 0.25 * farm + 0.3 * fight + 0.25 * alive + 0.2 * wards : 0.35 * farm + 0.35 * fight + 0.3 * alive;
-    return { won: m.won, farm, fight, alive, wards, score: 1 + 9 * x };
+    return { won: m.won, support, farm, fight, alive, wards, score: 1 + 9 * x };
   }).filter(Boolean);
   if (games.length < 3) return null;
   const of = (part, key = "score") => mean(part.map((g) => g[key]));
   const won = games.filter((g) => g.won), lost = games.filter((g) => !g.won);
   return {
-    games: games.length, score: of(games),
+    games: games.length, supports: games.filter((g) => g.support).length, score: of(games),
     recent: games.length >= 20 ? of(games.slice(-10)) : null, before: games.length >= 20 ? of(games.slice(0, -10)) : null,
     won: won.length >= 3 ? of(won) : null, lost: lost.length >= 3 ? of(lost) : null,
     parts: [["Фарм и опыт", of(games, "farm")], ["Урон и убийства", of(games, "fight")], ["Выживание", of(games, "alive")], ["Варды", of(games, "wards")]].filter((x) => x[1] != null),
