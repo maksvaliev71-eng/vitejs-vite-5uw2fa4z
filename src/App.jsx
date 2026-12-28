@@ -13,7 +13,8 @@ import { CAMERA_SPAN, CAMERA_TOP, canReadScreen, canUseCamera, useDraftReader } 
 import { createPortal } from "react-dom";
 import { checkPlan, compareToNorm, habitsOf, matchMistakes, partyReport } from "./learn.js";
 import { LESSONS } from "./lessons.js";
-import { HERO_FIELDS, analyzeHero, farmProblem, goalProgress, percentileOf, prepareMatches } from "./heroStats.js";
+import { buildingsAt, fightFacts, isCombatKey, judgeFight, mapX, mapY, readFight, wardsAt } from "./fights.js";
+import { HERO_FIELDS, analyzeHero, farmProblem, goalProgress, percentileOf, prepareMatches, scoreHero } from "./heroStats.js";
 
 /* ---------- shared design tokens ---------- */
 
@@ -103,16 +104,24 @@ function HeroIcon({ hero, style, alt }) {
   );
 }
 
-/* Большая картинка: герой в полный рост поверх размытого портрета. Пока он грузится или если его нет, видно сам портрет. */
+/* Большая картинка: герой в полный рост на спокойном фоне. Портрет крупным планом показываем, только если рендера нет. */
+const renderUrl = (hero) => img(hero.img).split("?")[0].replace("/images/dota_react/heroes/", "/videos/dota_react/heroes/renders/");
+const warmed = new Set();
+/* Скачиваем картинку заранее, чтобы на следующем экране она уже была. */
+function warmArt(hero) {
+  if (!hero?.img || warmed.has(hero.id) || resizeFails > 2) return;
+  warmed.add(hero.id);
+  new Image().src = resized(renderUrl(hero), 640);
+}
+
 function HeroArt({ hero }) {
   const [ready, setReady] = useState(false);
   const [step, setStep] = useState(() => (resizeFails > 2 ? 1 : 0)); // 0 сжатая, 1 напрямую, 2 нет картинки
   if (!hero) return <span className="ha" />;
-  const full = img(hero.img).split("?")[0].replace("/images/dota_react/heroes/", "/videos/dota_react/heroes/renders/");
   return (
     <div className={`ha${ready ? " on" : ""}`} role="img" aria-label={hero.localized_name}>
-      <HeroIcon hero={hero} />
-      {step < 2 && <img className="ha-full" src={step ? full : resized(full, 640)} alt="" loading="lazy" decoding="async" onLoad={() => setReady(true)} onError={() => { if (!step) resizeFails += 1; setStep(step + 1); }} />}
+      {step < 2 ? <img className="ha-full" src={step ? renderUrl(hero) : resized(renderUrl(hero), 640)} alt="" decoding="async" onLoad={() => setReady(true)} onError={() => { if (!step) resizeFails += 1; setStep(step + 1); }} />
+        : <HeroIcon hero={hero} />}
     </div>
   );
 }
@@ -1030,11 +1039,29 @@ function App() {
         .nav-sub .on::before { content: ""; position: absolute; left: -8px; width: 14px; height: 16px; background: #35D399; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
         .nav-patch { margin: 22px 12px 0; font-size: 14px; color: #9AA6B3; }
         .nav-patch button { display: block; min-height: 32px; padding: 0; border: 0; background: transparent; color: #35D399; font-size: 14px; cursor: pointer; }
-        .ha { display: block; position: relative; overflow: hidden; width: 100%; height: 100%; background: #202B36; }
-        .ha > :first-child { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-        .ha.on > :first-child { filter: blur(16px) brightness(.62) saturate(1.25); transform: scale(1.3); }
-        .ha-full { position: absolute; left: 50%; top: -5%; width: auto; max-width: none; height: 160%; transform: translateX(-50%); opacity: 0; transition: opacity .35s; }
+        .ha { display: block; position: relative; overflow: hidden; width: 100%; height: 100%; background: #202B36 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 115'%3E%3Cpath d='M50 0 100 28.700V86.300L50 115 0 86.300V28.700Z' fill='%232A3744'/%3E%3C/svg%3E") center / auto 128% no-repeat; }
+        .ha > :first-child:not(.ha-full) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+        .ha-full { position: absolute; left: 50%; top: -5%; width: auto; max-width: none; height: 160%; transform: translateX(-50%); opacity: 0; transition: opacity .2s; }
         .ha.on .ha-full { opacity: 1; }
+        .mm { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; background: #111820; }
+        .mm-cam { position: absolute; inset: 0; transform-origin: 0 0; transition: transform .9s cubic-bezier(.65, 0, .25, 1); }
+        .mm-img { position: absolute; inset: 0; width: 100%; height: 100%; filter: brightness(.72) saturate(.8); }
+        .mm svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .mm-dead { position: absolute; width: 14%; aspect-ratio: 1.6; padding: .6%; clip-path: polygon(13% 0, 87% 0, 100% 50%, 87% 100%, 13% 100%, 0 50%); transition: transform .9s cubic-bezier(.65, 0, .25, 1); }
+        .mm-dead > :first-child { display: flex; width: 100% !important; height: 100% !important; clip-path: polygon(13% 0, 87% 0, 100% 50%, 87% 100%, 13% 100%, 0 50%); }
+        .mm-dead > b { position: absolute; left: 50%; bottom: 0; min-width: 24%; padding: 0 4px 1px; background: #0B0F14; color: #F1F4F7; font-size: clamp(11px, 2.6vw, 16px); line-height: 1.1; text-align: center; transform: translateX(-50%); }
+        .mm-legend { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 8px; font-size: 13px; color: #9AA6B3; }
+        .mm-legend i { display: inline-block; width: 10px; height: 11px; margin-right: 6px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+        .deck-story { margin: 0 0 16px; padding: 0; list-style: none; }
+        .deck-story li { position: relative; padding: 4px 0 4px 20px; font-size: 16px; line-height: 1.45; }
+        .deck-story li::before { content: ""; position: absolute; left: 0; top: 11px; width: 9px; height: 10px; background: #4A5866; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+        .deck-h { margin: 20px 0 8px; font-size: 17px; font-weight: 700; }
+        .ft { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+        .ft-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; margin-bottom: 6px; } .ft-head span { font-size: 13px; color: #9AA6B3; }
+        .ft-row { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 9px; align-items: center; min-height: 38px; } .ft-row.off { opacity: .42; }
+        .ft-row > :first-child { width: 54px !important; height: 31px !important; }
+        .ft-row span { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: 13px; color: #9AA6B3; } .ft-row em { font-style: normal; color: #F1F4F7; } .ft-row b { margin-left: auto; font-size: 19px; color: #F1F4F7; }
+        .ft-row i { display: block; height: 5px; margin-top: 2px; background: #2A3744; } .ft-row u { display: block; height: 100%; }
         .hx { clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
         .sec-tabs { display: none; }
         .all-sec { display: none; }
@@ -1203,6 +1230,8 @@ function App() {
         .pf-cols > section.wide { flex: 3 1 440px; }
         .pf-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 4px 0; border: 0; border-bottom: 1px solid #2A3744; background: none; color: inherit; font: inherit; text-align: left; }
         button.pf-row { cursor: pointer; }
+        .pf-cols > section { container-type: inline-size; }
+        @container (max-width: 460px) { .pf-row .pf-bar { display: none; } .pf-row .pf-name { flex: 1 1 0; white-space: normal; } }
         button.pf-row:hover { background: #202B36; }
         .pf-row img { width: 64px; height: 36px; object-fit: cover; flex-shrink: 0; }
         .pf-name { flex: 0 1 170px; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1239,10 +1268,6 @@ function App() {
         .deck-center { width: 100%; max-width: 520px; margin: auto; text-align: center; }
         .deck-center .pf-row { text-align: left; }
         .deck-grid { display: grid; gap: 14px; width: 100%; max-width: 1040px; margin: auto; }
-        .deck-map { position: relative; width: 100%; max-width: min(100%, 34vh); margin: 0 auto; aspect-ratio: 1; overflow: hidden; }
-        .deck-cam { transform-origin: 0 0; transition: transform .8s cubic-bezier(.65, 0, .25, 1); }
-        .deck-cam svg { display: block; width: 100%; height: auto; }
-        .deck-rosh { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(11,14,18,.65); animation: deckPop .5s .2s both; }
         .deck-title { font-size: clamp(34px, 9vw, 52px); margin: 4px 0 14px; }
         .deck-gold { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; font-size: 18px; }
         .deck-heads { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -1251,10 +1276,13 @@ function App() {
         .deck-facts { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 14px 0; }
         .deck-facts span { display: inline-flex; align-items: center; gap: 6px; }
         .deck-tiles { display: flex; flex-wrap: wrap; gap: 10px; }
-        .deck-tile { margin: 0; width: 64px; text-align: center; }
-        .deck-tile img { width: 48px; height: 48px; object-fit: cover; filter: grayscale(1); border: 2px solid #F06B75; }
-        .deck-tile figcaption { font-size: 13px; line-height: 1.2; color: #9AA6B3; }
-        .deck-tip { display: flex; gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 2px solid #35D399; color: #35D399; }
+        .deck-tile { margin: 0; width: 76px; text-align: center; }
+        .deck-tile img, .deck-none { display: block; width: 60px; height: 60px; margin: 0 auto; object-fit: cover; box-shadow: 0 0 0 3px #F06B75; }
+        .deck-tile.item img, .deck-tile.item .deck-none { width: 76px; height: 55px; }
+        .deck-tile.used img, .deck-tile.used .deck-none { box-shadow: 0 0 0 3px #35D399; }
+        .deck-none { display: flex; align-items: center; justify-content: center; background: #2A3744; font-size: 28px; }
+        .deck-tile figcaption { margin-top: 9px; font-size: 13px; line-height: 1.25; color: #C9D2DB; overflow-wrap: anywhere; }
+        .deck-tip { display: flex; gap: 12px; margin: 0 0 16px; padding: 14px 16px; background: #12332A; color: #35D399; } .deck-tip svg { flex-shrink: 0; }
         .deck-tip p { margin: 0; color: #F1F4F7; font-size: 17px; font-weight: 500; line-height: 1.4; }
         .deck-portrait > * { width: 100%; max-width: 420px; height: auto; margin: 0 auto; aspect-ratio: 16 / 10; }
         .deck-counts { display: flex; justify-content: center; gap: 28px; margin-top: 22px; }
@@ -1274,12 +1302,10 @@ function App() {
         @keyframes deckIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
         @keyframes deckPop { from { opacity: 0; transform: scale(1.35); } to { opacity: 1; transform: none; } }
         @media (min-width: 860px) {
-          .deck-grid { grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
-          .deck-map { max-width: min(100%, 68vh); }
+          .deck-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
         }
         @media (prefers-reduced-motion: reduce) {
-          .deck-cam { transition: none; }
-          .deck-in > *, .deck-rosh { animation: none; }
+            .deck-in > * { animation: none; }
         }
 
         .deck-lead { width: 100%; max-width: 1040px; margin: 0 auto; padding: 0 16px 4px; }
@@ -1292,12 +1318,10 @@ function App() {
         .deck-stars { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
         .deck-star { border-top: 3px solid; padding-top: 6px; min-width: 0; }
         .deck-star img { width: 50px; height: 28px; }
-        .deck-used .deck-tile { width: 76px; }
-        .deck-used .deck-tile img { filter: none; border-color: #35D399; }
+        .deck-tiles.deck-used { gap: 14px 12px; }
         .sb-stars { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; text-align: center; }
         .sb-star { min-width: 0; }
         .sb-star img { width: 100%; max-width: 180px; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
-        @media (max-width: 860px) { .deck-map { max-width: min(100%, 27vh); } }
 
         .dr h3 { margin: 16px 0 6px; font-size: 15px; font-weight: 600; }
         .dr-verdict { font-size: clamp(28px, 7vw, 40px); margin: 0 0 16px; }
@@ -1413,7 +1437,7 @@ function App() {
         .gp-combo { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; margin: 12px 0; }
         .gp-combo > span { padding-top: 12px; color: #9AA6B3; font-size: 20px; }
         .gp-combo .deck-tile { width: 70px; }
-        .gp-combo .deck-tile img { filter: none; border-color: #3A4857; }
+        .gp-combo .deck-tile img { box-shadow: 0 0 0 2px #3A4857; }
         .gp-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
         .gp-items img { display: block; width: 62px; height: 45px; object-fit: cover; }
         .gp-items b { display: block; margin-top: 4px; font-size: 22px; color: #35D399; }
@@ -1481,7 +1505,7 @@ function App() {
         @media (min-width: 760px) { .hb-strip { grid-template-columns: repeat(20, minmax(0, 1fr)); max-width: 860px; } }
         .hb-strip button { padding: 0 0 4px; border: 0; border-bottom: 5px solid #20A978; background: none; opacity: 0.55; cursor: pointer; aspect-ratio: auto; }
         .hb-strip button.hit { border-bottom-color: #F06B75; opacity: 1; }
-        .hb-strip button > * { display: block; width: 100% !important; height: auto !important; aspect-ratio: 1; }
+        .hb-strip button > * { display: block; width: 100% !important; height: auto !important; aspect-ratio: 16 / 9; }
         .hb-row { padding: 16px 0; border-bottom: 1px solid #2A3744; }
         .hb-row h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 6px; font-size: 18px; }
         .hb-row h3 .pf-num { font-size: 26px; white-space: nowrap; }
@@ -1543,7 +1567,7 @@ function App() {
         .db-cands > button { display: grid; grid-template-columns: 128px minmax(0, 1fr); min-height: 116px; padding: 0; border: 3px solid transparent; background: #171F28; color: inherit; font: inherit; text-align: left; cursor: pointer; }
         .db-cands > button:hover { background: #202B36; }
         .db-cands > .best { border-color: #35D399; background: #12332A; }
-        .db-cands > button > :first-child { display: flex; width: 100% !important; height: 100% !important; object-fit: cover; }
+        .db-cands > button > :first-child { display: flex; width: 100% !important; height: auto !important; aspect-ratio: 16 / 9; object-fit: cover; }
         .db-cands > button > span { padding: 12px 14px; }
         .db-cands span .pf-num { display: flex; justify-content: space-between; gap: 8px; font-size: 26px; }
         .db-cands small { display: block; margin-top: 7px; font-size: 15px; line-height: 1.4; color: #C9D2DB; }
@@ -1599,9 +1623,9 @@ function App() {
         .vw-team > b { font-size: 24px; }
         .vw-team > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
         .vw .vw-team button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; opacity: 1; color: inherit; }
-        .vw .vw-team button > span { display: block; width: 68px; max-width: 100%; aspect-ratio: 0.87; padding: 3px; background: #2A3744; }
+        .vw .vw-team button > span { display: block; width: 96px; max-width: 100%; aspect-ratio: 1.6; padding: 2px; background: #3A4857; clip-path: polygon(13% 0, 87% 0, 100% 50%, 87% 100%, 13% 100%, 0 50%); }
         .vw .vw-team button[aria-pressed="true"] > span { background: #F1F4F7; }
-        .vw .vw-team button > span > * { display: flex; width: 100% !important; height: 100% !important; object-fit: cover; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+        .vw .vw-team button > span > * { display: flex; width: 100% !important; height: 100% !important; object-fit: cover; clip-path: polygon(13% 0, 87% 0, 100% 50%, 87% 100%, 13% 100%, 0 50%); }
         .vw .vw-team button > b { width: auto !important; aspect-ratio: auto; font-size: 27px; }
         @media (max-width: 760px) {
           .md-head { grid-template-columns: 1fr; background: #171F28; }
@@ -1649,7 +1673,7 @@ function App() {
         .ct-pick { position: absolute; right: 16px; top: calc(100% - 40px); z-index: 45; width: min(340px, calc(100% - 32px)); background: #202B36; box-shadow: 0 16px 40px #000A; } .ct-pick .db-pick { padding: 0 12px; }
         .ct-row { display: grid; grid-template-columns: 34px 124px minmax(110px, 200px) minmax(0, 1fr) 190px; align-items: center; gap: 18px; width: 100%; min-height: 84px; margin-bottom: 6px; padding: 0 22px 0 0; border: 0; background: #171F28; color: inherit; font: inherit; text-align: left; cursor: pointer; }
         .ct-row:hover { background: #202B36; }
-        .ct-row > :nth-child(2) { display: flex; width: 124px !important; height: 84px !important; object-fit: cover; }
+        .ct-row > :nth-child(2) { display: flex; width: 124px !important; height: 70px !important; object-fit: cover; }
         .ct-n { font-size: 28px; text-align: right; color: #9AA6B3; }
         .ct-name b { display: block; font-size: 18px; } .ct-row small { display: block; font-size: 15px; line-height: 1.4; color: #C9D2DB; } .ct-name small { color: #9AA6B3; }
         .ct-val b { font-size: 36px; } .ct-val i { display: block; height: 10px; margin-top: 5px; background: #2A3744; } .ct-val u { display: block; height: 100%; }
@@ -1657,7 +1681,7 @@ function App() {
           .ct-head { grid-template-columns: 1fr; gap: 12px; padding: 0 0 16px; background: #171F28; } .ct-head > :first-child { height: 150px !important; }
           .ct-head > div:not(.ct-pick, .ha), .ct-head > button { margin: 0 16px !important; } .ct-pick { top: auto; bottom: auto; margin-top: 260px; }
           .ct-row { grid-template-columns: 86px minmax(0, 1fr) auto; gap: 4px 12px; padding: 0 12px 0 0; } .ct-n { display: none; }
-          .ct-row > :nth-child(2) { grid-row: 1 / 3; width: 86px !important; height: 100% !important; min-height: 104px; }
+          .ct-row > :nth-child(2) { grid-row: 1 / 3; align-self: start; margin-top: 12px; width: 86px !important; height: 49px !important; }
           .ct-name { grid-area: 1 / 2; align-self: end; padding-top: 10px; } .ct-why { grid-area: 2 / 2 / 3 / 4; align-self: start; padding-bottom: 12px; } .ct-why b { font-size: 15px; } .ct-why small { font-size: 14px; } .ct-name small { font-size: 13px; }
           .ct-val { grid-area: 1 / 3; align-self: end; } .ct-val b { font-size: 30px; } .ct-val i { display: none; }
         }
@@ -1725,8 +1749,8 @@ function App() {
               setSelectedId={setSelectedId}
             />
           )}
-          {tab === "roles" && <RolesTab heroes={heroes} onPick={(id) => setSelectedId(id)} />}
-          {tab === "draft" && <DraftTab heroes={heroes} onOpenCard={(id) => setSelectedId(id)} />}
+          {tab === "roles" && <RolesTab heroes={heroes} onPick={(id) => { setSelectedId(id); setTab("card"); }} />}
+          {tab === "draft" && <DraftTab heroes={heroes} onOpenCard={(id) => { setSelectedId(id); setTab("card"); }} />}
           {tab === "live" && <LiveDraftTab heroes={heroes} steamId={steamId} onOpenCard={(id) => { setSelectedId(id); setTab("card"); }} />}
           {tab === "captains" && <CaptainsModeTab heroes={heroes} />}
           {tab === "compare" && <CompareTab heroes={heroes} />}
@@ -1734,8 +1758,8 @@ function App() {
           {tab === "patches" && <PatchesTab />}
           {tab === "habits" && <HabitsTab heroes={heroes} steamId={steamId} onOpenMatch={(id) => { setTab("matches"); setMatchToOpen(id); }} />}
           {tab === "party" && <PartyTab heroes={heroes} steamId={steamId} />}
-          {tab === "matches" && <MatchesTab heroes={heroes} steamId={steamId} shared={shared} initialMatch={matchToOpen} onOpenCard={(id) => setSelectedId(id)} />}
-          {tab === "profile" && <ProfileTab heroes={heroes} steamIdFromUrl={steamId} onSignOut={signOut} onOpenCard={(id) => setSelectedId(id)} onOpenMyHero={(id) => { setMyHero(id); setTab("myhero"); }} />}
+          {tab === "matches" && <MatchesTab heroes={heroes} steamId={steamId} shared={shared} initialMatch={matchToOpen} onOpenCard={(id) => { setSelectedId(id); setTab("card"); }} />}
+          {tab === "profile" && <ProfileTab heroes={heroes} steamIdFromUrl={steamId} onSignOut={signOut} onOpenCard={(id) => { setSelectedId(id); setTab("card"); }} onOpenMyHero={(id) => { setMyHero(id); setTab("myhero"); }} />}
           {tab === "myhero" && <MyHeroTab key={`${steamId}_${myHero || ""}`} heroes={heroes} steamId={steamId} initialHero={myHero} onOpenMatch={(id) => { setTab("matches"); setMatchToOpen(id); }} onOpenCard={(id) => { setSelectedId(id); setTab("card"); }} />}
           {tab === "pricing" && <PricingTab onOpenLegal={setTab} />}
           {tab === "offer" && <LegalPage doc={LEGAL_OFFER} />}
@@ -2717,7 +2741,7 @@ function profileStats(matches) {
   const wonList = list.filter((m) => m.won), lostList = list.filter((m) => !m.won);
   if (wonList.length >= 10 && lostList.length >= 10) {
     const dw = sum(wonList, "deaths") / wonList.length, dl = sum(lostList, "deaths") / lostList.length;
-    if (dl - dw >= 1.5) issues.push({ num: dl.toFixed(1), title: "смертей в проигранных играх", text: `В победных ${dw.toFixed(1)}.` });
+    if (dl - dw >= 1.5) issues.push({ num: dl.toFixed(1).replace(".", ","), title: "смертей в проигранных играх", text: `В победных ${dw.toFixed(1).replace(".", ",")}.` });
   }
   const byHero = {};
   list.forEach((m) => {
@@ -2734,10 +2758,10 @@ function profileStats(matches) {
 
   return {
     n, issues, hours, bestWin, bestLose,
-    kda: deaths > 0 ? ((sum(list, "kills") + sum(list, "assists")) / deaths).toFixed(2) : "—",
-    kills: (sum(list, "kills") / n).toFixed(1),
-    deaths: (deaths / n).toFixed(1),
-    assists: (sum(list, "assists") / n).toFixed(1),
+    kda: deaths > 0 ? ((sum(list, "kills") + sum(list, "assists")) / deaths).toFixed(2).replace(".", ",") : "—",
+    kills: (sum(list, "kills") / n).toFixed(1).replace(".", ","),
+    deaths: (deaths / n).toFixed(1).replace(".", ","),
+    assists: (sum(list, "assists") / n).toFixed(1).replace(".", ","),
     gpm: Math.round(sum(list, "gold_per_min") / n),
     xpm: Math.round(sum(list, "xp_per_min") / n),
     lastHits: Math.round(sum(list, "last_hits") / n),
@@ -2931,7 +2955,7 @@ function PatchWinRateBadge({ heroId }) {
         <span style={styles.mutedText}>
           С текущего патча{data.patchName ? ` (${data.patchName})` : ""}:{" "}
           <b style={{ color: "#F1F4F7" }}>
-            {data.games > 0 ? `${((data.wins / data.games) * 100).toFixed(1)}% побед из ${data.games} игр` : "данных пока нет"}
+            {data.games > 0 ? `${((data.wins / data.games) * 100).toFixed(1).replace(".", ",")}% побед из ${data.games} игр` : "данных пока нет"}
           </b>
           {" "}<span style={{ fontSize: 13 }}>(экспериментально)</span>
         </span>
@@ -3811,7 +3835,7 @@ function RolesTab({ heroes, onPick }) {
                         <span style={{ ...styles.mutedText, fontSize: 13 }}>
                           {matches > 1000 ? `${Math.round(matches / 1000)}k` : matches}
                         </span>
-                        <span style={{ ...styles.rolePct, color: winRate >= 0.5 ? "#35D399" : "#F06B75" }}>{(winRate * 100).toFixed(1)}%</span>
+                        <span style={{ ...styles.rolePct, color: winRate >= 0.5 ? "#35D399" : "#F06B75" }}>{(winRate * 100).toFixed(1).replace(".", ",")}%</span>
                       </div>
                     ))}
                   </div>
@@ -3852,7 +3876,7 @@ function RolesTab({ heroes, onPick }) {
                       <span style={styles.roleRank}>{i + 1}</span>
                       <HeroIcon hero={hero} style={styles.matchupIcon} />
                       <span style={styles.matchupName}>{hero.localized_name}</span>
-                      <span style={{ ...styles.rolePct, color: winRate >= 0.5 ? "#35D399" : "#F06B75" }}>{(winRate * 100).toFixed(1)}%</span>
+                      <span style={{ ...styles.rolePct, color: winRate >= 0.5 ? "#35D399" : "#F06B75" }}>{(winRate * 100).toFixed(1).replace(".", ",")}%</span>
                     </div>
                   ))}
                 </div>
@@ -4142,6 +4166,9 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
     ["Урон по башням", percentileOf(bench.data.tower_damage, result.tower), num(result.tower, 0)],
   ].filter((x) => x[1] != null) : [];
 
+  const grade = useMemo(() => (result?.games && bench.key === benchKey ? scoreHero(result.list, bench.data, role === "support") : null), [result, bench, benchKey, role]);
+  const tone = (v) => (v >= 7 ? "#35D399" : v < 4.5 ? "#F06B75" : "#F1F4F7");
+
   function saveGoal(next) {
     setGoal(next);
     try { if (next) localStorage.setItem("dw_goal", JSON.stringify(next)); else localStorage.removeItem("dw_goal"); } catch { /* не критично */ }
@@ -4213,6 +4240,7 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
             </>
           )}
         </div>
+        {grade && <div className="md-score hx pf-num" title="Средняя оценка DraftHex из 10" style={{ background: tone(grade.score) }}>{num(grade.score)}</div>}
       </div>
 
       {!games.list && !games.error && <SkeletonRows count={6} />}
@@ -4234,6 +4262,25 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
             <div><div className="pf-num">{num(result.gpm, 0)}</div><span>золота в минуту</span></div>
             {result.support && result.wards != null ? <div><div className="pf-num">{num(result.wards)}</div><span>вардов за игру</span></div> : <div><div className="pf-num">{num(result.farm)}</div><span>крипов в минуту</span></div>}
           </div>
+
+          {grade && (
+            <section style={styles.panel}>
+              <h2 className="pf-h">Оценка игры на {hero.localized_name}: {num(grade.score)} из 10</h2>
+              {grade.parts.map(([label, v]) => (
+                <div className="mh-cmp" key={label}>
+                  <span>{label}</span>
+                  <div><i style={{ width: `${v * 100}%`, background: v >= 0.6 ? "#35D399" : v >= 0.4 ? "#D9AE55" : "#F06B75" }} /></div>
+                  <em className="pf-num">{num(v * 10)}</em>
+                </div>
+              ))}
+              <div className="pf-totals" style={{ marginTop: 18 }}>
+                {grade.recent != null && <div><div className="pf-num" style={{ color: tone(grade.recent) }}>{num(grade.recent)}</div><span>последние 10 игр, раньше {num(grade.before)}</span></div>}
+                {grade.won != null && <div><div className="pf-num">{num(grade.won)}</div><span>в победах</span></div>}
+                {grade.lost != null && <div><div className="pf-num">{num(grade.lost)}</div><span>в поражениях</span></div>}
+              </div>
+              <p className="pf-note">Среднее по {grade.games} {plural(grade.games, "игре", "играм", "играм")}: каждая сравнивается с {bench.own ? "игроками твоего ранга" : "игроками всех рангов"} на этом герое. Участие в убийствах сюда не входит, поэтому оценка отдельного матча в его разборе может отличаться.</p>
+            </section>
+          )}
 
           <section className="mh-main">
             {goalHere && progress ? (
@@ -5735,7 +5782,7 @@ function PremiumProfilePanels({ matches, accountId, heroes }) {
         lane: LANE_ROLE_LABELS[lane] || `Роль ${lane}`,
         games: v.games,
         winRate: Math.round((v.wins / v.games) * 1000) / 10,
-        kda: v.deaths > 0 ? ((v.kills + v.assists) / v.deaths).toFixed(2) : "—",
+        kda: v.deaths > 0 ? ((v.kills + v.assists) / v.deaths).toFixed(2).replace(".", ",") : "—",
       }))
       .sort((a, b) => b.games - a.games);
   }, [matches]);
@@ -6395,7 +6442,7 @@ function classifyMatch(detail) {
   const xpBehind = xpCurve ? xpDeficit < -4000 : false;
   const towerBehind = towersLostByWinner - towersLostByLoser >= 3;
 
-  const fmtK = (v) => `${(Math.abs(v) / 1000).toFixed(1)}к`;
+  const fmtK = (v) => `${(Math.abs(v) / 1000).toFixed(1).replace(".", ",")}к`;
 
   if (deepDeficit || longBehind || (xpBehind && behindShare >= 0.15)) {
     const parts = [];
@@ -6418,7 +6465,7 @@ function classifyMatch(detail) {
       key: "stomp",
       label: "Всухую",
       color: "#35D399",
-      reason: `Вёл почти всю игру, к концу ${fmtK(finalGold)} золота перевеса`,
+      reason: `Победитель вёл почти всю игру, к концу ${fmtK(finalGold)} золота перевеса`,
     };
   }
 
@@ -6578,6 +6625,14 @@ function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null, shared =
     });
   }, [state.list, heroFilter, dateFrom, dateTo]);
 
+  /* Картинки героев из первых матчей готовим заранее, чтобы разбор открывался сразу с ними. */
+  useEffect(() => {
+    if (!state.list || openMatch) return undefined;
+    const timer = setTimeout(() => state.list.slice(0, 5).forEach((m) => warmArt(heroById(m.hero_id))), 1200);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.list, openMatch]);
+
   const wins = filtered.filter((m) => (m.player_slot < 128) === m.radiant_win).length;
   const dayLabel = (m) => (m.start_time ? new Date(m.start_time * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) : "Без даты");
 
@@ -6677,7 +6732,7 @@ function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null, shared =
               return (
                 <React.Fragment key={m.match_id}>
                   {newDay && <div className="pf-day"><span className="pf-num" style={{ fontSize: 26 }}>{day}</span></div>}
-                  <button className="pf-row pf-match" onClick={() => setOpenMatch(String(m.match_id))}>
+                  <button className="pf-row pf-match" onPointerDown={() => warmArt(hero)} onClick={() => setOpenMatch(String(m.match_id))}>
                     <HeroIcon hero={hero} />
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: "block", fontWeight: 600 }}>{hero ? hero.localized_name : "Герой"}</span>
@@ -7064,7 +7119,7 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
         {m.players.map((p, i) => ((p.player_slot < 128) !== radiant ? null : (
           <button key={p.player_slot} aria-pressed={viewer?.player_slot === p.player_slot} title={heroById(p.hero_id)?.localized_name}
             aria-label={`Разобрать игру: ${heroById(p.hero_id)?.localized_name || i + 1}`} onClick={() => setPicked(p.player_slot)}>
-            <span className="hx"><HeroIcon hero={heroById(p.hero_id)} /></span>
+            <span><HeroIcon hero={heroById(p.hero_id)} /></span>
             {scores && <b className="pf-num" style={{ color: scores[i] >= 7 ? "#35D399" : scores[i] < 4.5 ? "#F06B75" : "#F1F4F7" }}>{scores[i].toFixed(1).replace(".", ",")}</b>}
           </button>
         )))}
@@ -7091,7 +7146,7 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
               <div className="md-title">
                 <div>
                   <h1 className="pf-num" style={{ color: viewer ? (won ? "#35D399" : "#F06B75") : "#F1F4F7" }}>{viewer ? (won ? "Победа" : "Поражение") : `Победа ${m.radiant_win ? "Radiant" : "Dire"}`}</h1>
-                  <p>{[hero && hero.localized_name, viewer && !isOwn && viewer.personaname, viewer && `${viewer.kills}/${viewer.deaths}/${viewer.assists}`, `${Math.round((m.duration || 0) / 60)} мин`, `счёт ${m.radiant_score ?? "?"}:${m.dire_score ?? "?"}`].filter(Boolean).join(", ")}</p>
+                  <p>{[hero && hero.localized_name, viewer && !isOwn && viewer.personaname, viewer && `${viewer.kills}/${viewer.deaths}/${viewer.assists}`, `${Math.round((m.duration || 0) / 60)} мин`, m.radiant_score != null && m.dire_score != null && `счёт ${m.radiant_score}:${m.dire_score}`].filter(Boolean).join(", ")}</p>
                   {m.start_time > 0 && <p className="m">{new Date(m.start_time * 1000).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</p>}
                 </div>
                 {scores && me >= 0 && <div className="md-score hx pf-num" title="Оценка DraftHex из 10" style={{ background: scores[me] >= 7 ? "#35D399" : scores[me] < 4.5 ? "#F06B75" : "#F1F4F7" }}>{scores[me].toFixed(1).replace(".", ",")}</div>}
@@ -7128,7 +7183,7 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
                   {best && best.events.length > 0 && (
                     <div className="md-events">
                       {best.events.map((e, i) => (
-                        <div key={e.time}><i className="hx pf-num" style={{ background: e.good ? "#35D399" : e.bad ? "#F06B75" : "#F1F4F7" }}>{i + 1}</i><p><b>{fmtClock(e.time)} {e.verdict}</b>{e.action}</p></div>
+                        <div key={e.time}><i className="hx pf-num" style={{ background: e.good ? "#35D399" : e.bad ? "#F06B75" : "#F1F4F7" }}>{i + 1}</i><p><b>{fmtClock(e.time)} {e.verdict}</b>{e.facts ? `${e.facts[0]} ${e.action}` : e.action}</p></div>
                       ))}
                     </div>
                   )}
@@ -7242,7 +7297,7 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
                       </div>
                       <div style={{ ...styles.mutedText, fontSize: 13 }}>
                         {Math.abs(cp.gold) >= 1000
-                          ? `+${(Math.abs(cp.gold) / 1000).toFixed(1)}к золота`
+                          ? `+${(Math.abs(cp.gold) / 1000).toFixed(1).replace(".", ",")}к золота`
                           : `+${Math.abs(cp.gold)} золота`}
                       </div>
                     </div>
@@ -7387,7 +7442,7 @@ function rateMatch(match) {
 function fightStars(match, tf) {
   const rows = (tf.players || []).map((f, i) => {
     const kills = Object.entries(f.killed || {}).filter(([k]) => k.startsWith("npc_dota_hero_")).reduce((t, [, n]) => t + n, 0);
-    const took = (f.damage || 0) > 0 || (f.healing || 0) > 0 || (f.deaths || 0) > 0 || Object.keys(f.ability_uses || {}).length > 0;
+    const took = (f.damage || 0) > 0 || (f.healing || 0) > 0 || (f.deaths || 0) > 0 || Object.keys(f.ability_uses || {}).some(isCombatKey);
     const value = kills * 3 + (f.damage || 0) * 0.0006 + (f.healing || 0) * 0.0006 - (f.deaths || 0) * 3 + (f.gold_delta || 0) / 500;
     const note = took
       ? [kills && `убийств ${kills}`, f.deaths && "погиб", `урон ${fmtThousands(f.damage || 0)}`, f.healing > 300 && `лечение ${fmtThousands(f.healing)}`].filter(Boolean).join(", ")
@@ -7413,7 +7468,7 @@ function winningButtons(tf, winnerRadiant, abilityCatalog) {
     Object.keys(f.ability_uses || {}).forEach((key) => {
       const info = abilityCatalog?.abilities?.[key];
       const cd = abilityCooldown(info);
-      if (info?.dname && cd >= 60) out.push({ i, key, kind: "abilities", weight: cd + 100 });
+      if (info?.dname && cd >= 60 && isCombatKey(key)) out.push({ i, key, kind: "abilities", weight: cd + 100 });
     });
     Object.keys(f.item_uses || {}).forEach((key) => {
       if (FIGHT_ITEMS.includes(key)) out.push({ i, key, kind: "items", weight: key === "black_king_bar" || key === "refresher" || key === "sheepstick" ? 150 : 50 });
@@ -7680,7 +7735,7 @@ function ScoreBoard({ match, heroById, accountId }) {
     <div className="sb-star">
       <div style={{ color: tone, fontWeight: 600 }}>{label}</div>
       <HeroIcon hero={heroById(r.p.hero_id)} />
-      <div className="pf-num" style={{ fontSize: 40, color: tone }}>{r.score.toFixed(1)}</div>
+      <div className="pf-num" style={{ fontSize: 40, color: tone }}>{r.score.toFixed(1).replace(".", ",")}</div>
       <div style={{ fontWeight: 600 }}>{name(r)}</div>
       <div className="pf-note">{(why.length ? why : ["ровные показатели"]).join(", ")}</div>
     </div>
@@ -7704,7 +7759,7 @@ function ScoreBoard({ match, heroById, accountId }) {
                 <b style={{ display: "block" }}>{name(r)}{accountId && String(r.p.account_id) === String(accountId) ? " (ты)" : ""}</b>
                 <span className="pf-note">{POSITION_NAMES[r.position]} · {r.p.kills}/{r.p.deaths}/{r.p.assists}</span>
               </span>
-              <span className="pf-num" style={{ fontSize: 28, color: color(r.score) }}>{r.score.toFixed(1)}</span>
+              <span className="pf-num" style={{ fontSize: 28, color: color(r.score) }}>{r.score.toFixed(1).replace(".", ",")}</span>
             </div>
           ))}
         </div>
@@ -7736,17 +7791,13 @@ function buildSteps(match, me, heroById, abilityCatalog, abilityIds) {
     .filter((k) => k.victim in sideByNpc)
     .sort((a, b) => a.time - b.time);
 
+  const npcOf = (i) => heroById(players[i]?.hero_id)?.name, nameOf = (i) => heroById(players[i]?.hero_id)?.localized_name || "Герой";
   const habit = { first: [], bkb: [], skills: [], absent: [] };
   const steps = [];
 
   (match.teamfights || []).forEach((tf) => {
     const f = tf.players?.[me];
-    const points = [];
-    (tf.players || []).forEach((pl, i) => {
-      Object.entries(pl?.deaths_pos || {}).forEach(([x, ys]) =>
-        Object.keys(ys || {}).forEach((y) => points.push({ x: Number(x), y: Number(y), radiant: i < 5 })));
-    });
-    if (!f || !(tf.deaths > 0 || points.length)) return;
+    if (!f || !(tf.deaths > 0)) return;
 
     const swing = fightGoldSwing(tf) * (mine ? 1 : -1);
     const inside = deaths.filter((d) => d.time >= tf.start && d.time <= tf.end + 1);
@@ -7754,13 +7805,15 @@ function buildSteps(match, me, heroById, abilityCatalog, abilityIds) {
     const got = inside.filter((d) => sideByNpc[d.victim] !== mine).map((d) => heroByNpc[d.victim]);
     const used = f.ability_uses || {};
     const items = f.item_uses || {};
-    const took = (f.damage || 0) > 0 || (f.healing || 0) > 0 || (f.deaths || 0) > 0 || Object.keys(used).length > 0;
+    const took = (f.damage || 0) > 0 || (f.healing || 0) > 0 || (f.deaths || 0) > 0 || Object.keys(used).some(isCombatKey);
     const died = (f.deaths || 0) > 0;
     const first = died && inside.length > 0 && inside[0].victim === myName;
     const missedItems = took ? itemsOwnedAt(player, tf.start).filter((k) => !items[k]) : [];
     const level = XP_LEVELS.filter((x) => x <= (f.xp_start || 0)).length;
     const skills = took && myName && abilityCatalog && abilityIds
-      ? learnedActives(player, myName, level, abilityCatalog, abilityIds).filter((k) => !used[k])
+      ? learnedActives(player, myName, level, abilityCatalog, abilityIds).filter((k) => !used[k] && isCombatKey(k)
+        && !(match.teamfights || []).some((prev) => prev.start < tf.start && prev.players?.[me]?.ability_uses?.[k] && tf.start - prev.end < abilityCooldown(abilityCatalog.abilities[k])))
+        .sort((a, b) => abilityCooldown(abilityCatalog.abilities[b]) - abilityCooldown(abilityCatalog.abilities[a]))
       : [];
     const kills = Object.entries(f.killed || {}).filter(([k]) => k.startsWith("npc_dota_hero_")).reduce((t, [, n]) => t + n, 0);
     const noBkb = died && missedItems.includes("black_king_bar");
@@ -7770,21 +7823,13 @@ function buildSteps(match, me, heroById, abilityCatalog, abilityIds) {
     if (absent) habit.absent.push(tf.start);
     skills.forEach(() => habit.skills.push(tf.start));
 
-    let verdict, action;
-    if (noBkb) { verdict = "BKB остался в кармане"; action = "Жми Black King Bar на входе в драку, а не когда уже в контроле."; }
-    else if (first) { verdict = "Ты умер первым"; action = "Вероятно, ты был впереди команды. Входи вторым, после чужого контроля."; }
-    else if (absent) { verdict = "Драка без тебя"; action = "Держи телепорт. Фармишь далеко: дай знак не драться."; }
-    else if (!took) { verdict = "Справились без тебя"; action = "Если в это время ты фармил или бил башню, это хороший обмен."; }
-    else if (skills.length) { verdict = "Не все кнопки нажаты"; action = "Если способности не были на перезарядке, отдавай их в драке."; }
-    else if (died && swing < -500) { verdict = "Неудачный размен"; action = "Вероятно, драку не стоило начинать. Проверь перед входом, кто рядом."; }
-    else if (kills >= 2) { verdict = `Сильная игра: ${kills} ${plural(kills, "убийство", "убийства", "убийств")}`; action = "Так и держи. Сразу забирайте башню или Рошана."; }
-    else if (swing > 500) { verdict = "Драка выиграна"; action = "Превращай перевес в башни, пока соперник мёртв."; }
-    else if (swing < -500) { verdict = "Драка проиграна"; action = lost.length > got.length ? "Ты выжил, но команда потеряла больше. Не затягивай такие драки: отходите вместе." : "Посмотри повтор: стоило ли сюда идти."; }
-    else { verdict = "Равный размен"; action = "Явной ошибки по данным нет."; }
+    const story = readFight(match, tf, npcOf);
+    const judged = judgeFight(story, me, nameOf, { missedItems, skills, abilityName: abilityCatalog ? (k) => abilityCatalog.abilities?.[k]?.dname : null });
+    const verdict = judged.title, action = judged.tip;
 
     const bad = noBkb || first || absent || (died && swing < -500);
     steps.push({
-      time: tf.start, end: tf.end, tf, points, verdict, action, bad, good: !bad && swing > 500,
+      time: tf.start, end: tf.end, tf, points: story.points, story, judged, facts: judged.facts, verdict, action, bad, good: !bad && swing > 500,
       lost, got, swing, took, died, first, kills,
       killer: died ? inside.find((d) => d.victim === myName)?.killer : null,
       damage: f.damage || 0,
@@ -7826,47 +7871,117 @@ function buildSteps(match, me, heroById, abilityCatalog, abilityIds) {
 const DOTA_ART = "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react";
 
 /* Камера над картой: при смене момента отъезжает, затем наезжает на новое место. */
-function DeckMap({ step }) {
-  const norm = (v) => Math.max(2, Math.min(98, ((v - 64) / 128) * 100));
-  const [view, setView] = useState({ points: step?.points || [], zoom: 1, x: 0, y: 0 });
-
+/* Карта матча: игровая мини-карта, строения и варды на этот момент, портреты погибших. */
+function MatchMap({ match, heroById, time, points = [], others = [], order = [], roshan = null, focus = false }) {
+  const [cam, setCam] = useState({ zoom: 1, x: 0, y: 0 });
+  const key = `${time}_${points.length}`;
   useEffect(() => {
-    const points = (step?.points || []).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
-    setView((v) => ({ ...v, zoom: 1, x: 0, y: 0 }));
+    if (!focus) { setCam({ zoom: 1, x: 0, y: 0 }); return undefined; }
+    setCam({ zoom: 1, x: 0, y: 0 });
+    if (!points.length) return undefined;
     const timer = setTimeout(() => {
-      if (!points.length) return setView({ points, zoom: 1, x: 0, y: 0 });
-      const zoom = 2.2;
-      const cx = points.reduce((t, p) => t + norm(p.x), 0) / points.length;
-      const cy = points.reduce((t, p) => t + 100 - norm(p.y), 0) / points.length;
+      const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+      const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+      const zoom = Math.min(2.1, Math.max(1.2, 60 / (span + 16)));
+      const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
       const clamp = (v) => Math.max(100 - 100 * zoom, Math.min(0, v));
-      setView({ points, zoom, x: clamp(50 - cx * zoom), y: clamp(50 - cy * zoom) });
-    }, 450);
+      setCam({ zoom, x: clamp(50 - cx * zoom), y: clamp(50 - cy * zoom) });
+    }, 500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
+  }, [key, focus]);
+  const buildings = useMemo(() => buildingsAt(match, time), [match, time]);
+  const wards = useMemo(() => wardsAt(match, time), [match, time]);
 
-  const fight = { points: view.points };
+  /* Если несколько героев погибли рядом, раздвигаем портреты, чтобы видеть каждого. */
+  const spread = useMemo(() => {
+    const list = points.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y)).map((p) => ({ ...p, px: p.x, py: p.y }));
+    const gap = 9 / (focus ? 1.5 : 1);
+    for (let pass = 0; pass < 24; pass += 1) {
+      list.forEach((a, i) => list.slice(i + 1).forEach((b, n) => {
+        const dx = b.px - a.px || 0.01 * (n + 1), dy = b.py - a.py || 0.01, d = Math.hypot(dx / 1.55, dy);
+        if (d >= gap) return;
+        const push = (gap - d) / 2 / d;
+        a.px -= dx * push; a.py -= dy * push; b.px += dx * push; b.py += dy * push;
+      }));
+    }
+    return list.map((p) => ({ ...p, px: Math.max(7, Math.min(93, p.px)), py: Math.max(5, Math.min(95, p.py)) }));
+  }, [points, focus]);
+  const s = 1 / cam.zoom;
   return (
-    <div className="deck-map">
-      <div className="deck-cam" style={{ transform: `translate(${view.x}%, ${view.y}%) scale(${view.zoom})` }}>
-        <FightMap fights={[fight]} active={fight} bare />
+    <div className="mm" role="img" aria-label="Карта: места смертей, строения и варды в этот момент">
+      <div className="mm-cam" style={{ transform: `translate(${cam.x}%, ${cam.y}%) scale(${cam.zoom})` }}>
+        <img className="mm-img" src="/map-740.webp" alt="" decoding="async" />
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          {wards.map((w, i) => <circle key={`v${i}`} cx={w.x} cy={w.y} r="9.800" fill={w.radiant ? "#35D399" : "#F06B75"} opacity="0.13" />)}
+          {wards.map((w, i) => <g key={`w${i}`} transform={`translate(${w.x} ${w.y}) scale(${s})`}><circle r="1.300" fill="#0B0F14" /><circle r="0.850" fill={w.radiant ? "#35D399" : "#F06B75"} /></g>)}
+          {buildings.map((b, i) => {
+            const c = b.side === "good" ? "#35D399" : "#F06B75", r = b.kind === "fort" ? 2.6 : b.kind.startsWith("tower") ? 1.7 : 1.15;
+            return b.dead
+              ? <path key={i} transform={`translate(${b.x} ${b.y})`} d="M-1-1 1 1M1-1-1 1" stroke="#0B0F14" strokeWidth="0.700" opacity="0.65" />
+              : <path key={i} transform={`translate(${b.x} ${b.y}) scale(${r})`} d="M0-1 .87-.5V.5L0 1-.87.5V-.5Z" fill={c} stroke="#0B0F14" strokeWidth={0.45 / r} />;
+          })}
+          {others.map((p, i) => <circle key={`o${i}`} cx={p.x} cy={p.y} r="0.900" fill={p.radiant ? "#35D399" : "#F06B75"} stroke="#0B0F14" strokeWidth="0.300" opacity="0.7" />)}
+          {spread.map((p, i) => Math.hypot(p.px - p.x, p.py - p.y) > 1.2 && <path key={`l${i}`} d={`M${p.x} ${p.y}L${p.px} ${p.py}`} stroke="#F1F4F7" strokeWidth={0.4 * s} opacity="0.8" />)}
+          {roshan && <g transform="translate(0 0)">{[[31, 35], [66, 66.5]].map(([x, y]) => <circle key={x} cx={x} cy={y} r="5.500" fill="none" stroke={roshan} strokeWidth="0.900" strokeDasharray="1.600 1.200" />)}</g>}
+        </svg>
+        {spread.map((p, i) => {
+          const n = order.indexOf(p.i);
+          return (
+            <div className="mm-dead" key={i} title={heroById(match.players[p.i]?.hero_id)?.localized_name}
+              style={{ left: `${p.px}%`, top: `${p.py}%`, background: p.radiant ? "#35D399" : "#F06B75", transform: `translate(-50%, -50%) scale(${s * (focus ? 1.15 : 1)})` }}>
+              <HeroIcon hero={heroById(match.players[p.i]?.hero_id)} />
+              {n >= 0 && <b className="pf-num">{n + 1}</b>}
+            </div>
+          );
+        })}
       </div>
-      {step?.roshan && (
-        <div className="deck-rosh" key={step.time} style={{ color: step.good ? "#35D399" : "#F06B75" }}>
-          <Crown size={64} />
-        </div>
-      )}
     </div>
   );
 }
 
-function DeckTile({ src, name }) {
+function MapLegend({ others }) {
   return (
-    <figure className="deck-tile">
-      <img src={src} alt="" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+    <div className="mm-legend">
+      <span>Портреты: кто погиб, цифра показывает порядок</span>
+      <span><i style={{ background: "#35D399" }} />Radiant</span><span><i style={{ background: "#F06B75" }} />Dire</span>
+      <span>Большие шестиугольники: целые строения, крестики: снесённые</span><span>Круги: обзор вардов</span>{others && <span>Мелкие точки: смерти в других драках</span>}
+    </div>
+  );
+}
+
+/* Способность квадратная, предмет широкий: показываем каждый в своей форме. */
+function DeckTile({ src, name, used = false }) {
+  const [failed, setFailed] = useState(false);
+  const item = src.includes("/items/");
+  return (
+    <figure className={`deck-tile${item ? " item" : ""}${used ? " used" : ""}`}>
+      {failed ? <span className="deck-none pf-num">{name[0]}</span> : <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />}
       <figcaption>{name}</figcaption>
     </figure>
   );
+}
+
+/* Кто дрался и сколько урона нанёс: две команды рядом. */
+function FightTable({ story, mine, match, heroById, me = -1 }) {
+  const top = Math.max(1, ...[...story.radiant.all, ...story.dire.all].map((r) => r.f.damage || 0));
+  const dead = new Set(story.deaths.map((d) => d.victim));
+  const side = (data, title, color) => (
+    <div>
+      <div className="ft-head" style={{ color }}><b>{title}</b><span>{fmtThousands(data.damage)} урона</span></div>
+      {data.all.map((r) => (
+        <div key={r.i} className={`ft-row${r.took ? "" : " off"}`}>
+          <HeroIcon hero={heroById(match.players[r.i]?.hero_id)} />
+          <div>
+            <span>{r.i === me ? "ты" : r.took ? "" : "не был"}{dead.has(r.i) && <Skull size={14} color="#F06B75" />}{r.kills > 0 && <em>{r.kills}× убил</em>}{r.f.buybacks > 0 && <em style={{ color: "#D9AE55" }}>байбэк</em>}<b className="pf-num">{r.took ? fmtThousands(r.f.damage || 0) : "—"}</b></span>
+            <i><u style={{ width: `${((r.f.damage || 0) / top) * 100}%`, background: color }} /></i>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+  const a = mine === false ? story.dire : story.radiant, b = mine === false ? story.radiant : story.dire;
+  return <div className="ft">{side(a, mine == null ? "Radiant" : "Твоя команда", "#35D399")}{side(b, mine == null ? "Dire" : "Соперник", "#F06B75")}</div>;
 }
 
 function DeckFallen({ label, list, color }) {
@@ -8003,7 +8118,10 @@ function StepReview({ match, draft, accountId, heroById, itemCatalog, onClose })
     ];
     body = (
       <div className="deck-grid">
-        <DeckMap step={step} />
+        <div>
+          <MatchMap match={match} heroById={heroById} time={step.time} points={step.points} order={step.story ? step.story.deaths.map((d) => d.victim) : []} roshan={step.roshan ? tone : null} focus />
+          <MapLegend />
+        </div>
         <div className="deck-in" key={slide}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
             <span className="pf-num" style={{ fontSize: 48, color: tone }}>{fmtClock(step.time)}</span>
@@ -8014,49 +8132,42 @@ function StepReview({ match, draft, accountId, heroById, itemCatalog, onClose })
             )}
           </div>
           <h2 className="pf-num deck-title">{step.verdict}</h2>
-          {events.length > 0 && (
-            <div className="deck-events">
-              {events.map((e, i) => (
-                <span key={i} style={{ borderColor: e.ours ? "#35D399" : "#F06B75" }}>
-                  {fmtClock(e.time)} {e.ours ? "вы" : "они"}: {e.text}
-                </span>
-              ))}
-            </div>
-          )}
+          {step.facts && <ul className="deck-story">{step.facts.map((x) => <li key={x}>{x}</li>)}</ul>}
+          <div className="deck-tip"><Lightbulb size={22} /><p>{step.action}</p></div>
           {stars && (
             <div className="deck-stars">
               {starCard("Вытащил драку", stars.best, "#35D399")}
               {starCard("Подвёл", stars.worst, "#F06B75")}
             </div>
           )}
-          <div style={{ display: "flex", gap: 16 }}>
-            <DeckFallen label={step.roshan ? "Ваши смерти за минуту до" : "Погибли ваши"} list={step.lost} color="#F06B75" />
-            {!step.roshan && <DeckFallen label="Погибли у них" list={step.got} color="#35D399" />}
-          </div>
-          {!step.roshan && (
-            <div className="deck-facts">
-              <span><Swords size={16} /> {step.took ? `урон ${fmtThousands(step.damage)}` : "ты не участвовал"}</span>
-              {step.died && <span style={{ color: "#F06B75" }}><Skull size={16} /> {step.killer ? `убил ${step.killer.localized_name}` : "ты погиб"}</span>}
-            </div>
-          )}
+          {step.story ? <FightTable story={step.story} mine={mine} match={match} heroById={heroById} me={me} />
+            : <DeckFallen label="Ваши смерти за минуту до" list={step.lost} color="#F06B75" />}
           {missed.length > 0 && (
             <>
-              <div className="pf-note">Не нажато</div>
+              <h3 className="deck-h">Ты не нажал</h3>
               <div className="deck-tiles">{missed.map((m) => <DeckTile key={m.key} src={m.src} name={m.name} />)}</div>
             </>
           )}
           {buttons.length > 0 && (
             <>
-              <div className="pf-note">Ключевые кнопки победителей</div>
+              <h3 className="deck-h">Чем победили</h3>
               <div className="deck-tiles deck-used">
                 {buttons.map((b) => (
-                  <DeckTile key={`${b.i}-${b.key}`} src={`${DOTA_ART}/${b.kind}/${b.key}.png`}
+                  <DeckTile used key={`${b.i}-${b.key}`} src={`${DOTA_ART}/${b.kind}/${b.key}.png`}
                     name={`${b.kind === "items" ? itemName(b.key) : abilityName(b.key)}: ${nameOf(b.i)}`} />
                 ))}
               </div>
             </>
           )}
-          <div className="deck-tip"><Lightbulb size={22} /><p>{step.action}</p></div>
+          {events.length > 0 && (
+            <><h3 className="deck-h">{before ? "С прошлого момента" : "До этого момента"}</h3><div className="deck-events">
+              {events.map((e, i) => (
+                <span key={i} style={{ borderColor: e.ours ? "#35D399" : "#F06B75" }}>
+                  {fmtClock(e.time)} {e.ours ? "вы" : "они"}: {e.text}
+                </span>
+              ))}
+            </div></>
+          )}
         </div>
       </div>
     );
@@ -8272,6 +8383,8 @@ function TeamfightsPanel({ match, heroById, itemCatalog }) {
 
   const index = Math.min(openIndex, fights.length - 1);
   const active = fights[index];
+  const story = readFight(match, active.raw, (i) => heroById(match.players[i]?.hero_id)?.name);
+  const facts = fightFacts(story, (i) => heroById(match.players[i]?.hero_id)?.localized_name || "Герой");
   const swing = active.radiantGold - active.direGold;
   const even = Math.abs(swing) < 500;
   const winner = swing > 0 ? "Radiant" : "Dire";
@@ -8282,7 +8395,9 @@ function TeamfightsPanel({ match, heroById, itemCatalog }) {
       <div className="battle">
         <div className="battle-map">
           <h2 style={styles.battleTitle}>Матч на карте</h2>
-          <FightMap fights={fights} active={active} />
+          <MatchMap match={match} heroById={heroById} time={active.start} points={story.points} order={story.deaths.map((d) => d.victim)}
+            others={fights.filter((f) => f !== active).flatMap((f) => f.points).map((p) => ({ x: mapX(p.x), y: mapY(p.y), radiant: p.radiant }))} />
+          <MapLegend others />
           <FightTimeline fights={fights} active={active} duration={match.duration} roshans={roshans} />
           <div className="rank-scroll" style={styles.fightTabs}>
             {fights.map((f, i) => {
@@ -8313,11 +8428,11 @@ function TeamfightsPanel({ match, heroById, itemCatalog }) {
               ? "Здесь перевернулась игра"
               : even ? "Равный размен" : `Драку выиграл ${winner}`}
           </h3>
-          <p style={styles.battleText}>
-            Погибло: Radiant {active.radiantDeaths}, Dire {active.direDeaths}.{" "}
-            {even ? "По золоту почти поровну." : `${winner} получил на ${fmtThousands(Math.abs(swing))} золота больше.`}
-            {index === turningIndex && " После этого перевес больше не возвращался."}
-          </p>
+          <ul className="deck-story">
+            {facts.map((x) => <li key={x}>{x}</li>)}
+            <li>{even ? "По золоту почти поровну." : `${winner} получил на ${fmtThousands(Math.abs(swing))} золота больше.`}{index === turningIndex && " После этого перевес больше не возвращался."}</li>
+          </ul>
+          <FightTable story={story} mine={null} match={match} heroById={heroById} />
           <button
             style={{ ...styles.homeCta, marginTop: 0, marginBottom: 14 }}
             disabled={fights.length < 2}
@@ -8335,65 +8450,16 @@ function TeamfightsPanel({ match, heroById, itemCatalog }) {
               </div>
             );
           })()}
-          <FightDetail
+          <details className="ls"><summary>Кто что нажал</summary><FightDetail
             match={match}
             fight={active}
             heroById={heroById}
             itemCatalog={itemCatalog}
             abilityCatalog={abilityCatalog}
             abilityIds={abilityIds}
-          />
+          /></details>
         </div>
       </div>
-    </div>
-  );
-}
-
-/* Карта нарисована схематично: линии, река и башни служат ориентирами.
-   Места смертей настоящие, они приходят с координатами. */
-function FightMap({ fights, active, bare }) {
-  const norm = (v) => Math.max(2, Math.min(98, ((v - 64) / 128) * 100));
-  const ok = (p) => Number.isFinite(p.x) && Number.isFinite(p.y);
-  const points = active.points.filter(ok);
-  const others = fights.filter((f) => f !== active).flatMap((f) => f.points).filter(ok);
-  const cx = points.length ? points.reduce((s, p) => s + norm(p.x), 0) / points.length : null;
-  const cy = points.length ? points.reduce((s, p) => s + 100 - norm(p.y), 0) / points.length : null;
-  const radius = points.length
-    ? Math.min(30, 6 + Math.max(...points.map((p) => Math.hypot(norm(p.x) - cx, 100 - norm(p.y) - cy))))
-    : 0;
-  const tri = (x, y, r) => `${x},${y - r} ${x + r},${y + r * 0.8} ${x - r},${y + r * 0.8}`;
-
-  return (
-    <div>
-      <svg viewBox="0 0 100 100" style={styles.fightMap} role="img" aria-label="Схема карты с местами смертей в выбранной драке">
-        <path d="M0 5 5 0H95l5 5v90l-5 5H5l-5-5z" fill="#17221F" />
-        <path d="M12 0H95l5 5v83z" fill="#241C21" />
-        <path d="M0 12C14 16 25 27 38 38S66 58 78 72 92 88 100 91V100H93C82 90 72 78 60 67S34 47 24 36 9 25 0 22z" fill="#1F2A35" />
-        <g fill="#1D2E28"><path d="m18 50 7-3 6 4-1 7-8 2-5-4z" /><path d="m28 66 8-3 6 5-3 7-9 0z" /><path d="m14 68 6-2 3 6-4 6-6-3z" /><path d="m46 78 8-2 5 5-4 5-9-1z" /></g>
-        <g fill="#30232A"><path d="m46 18 8-3 7 4-2 7-8 1-5-4z" /><path d="m68 20 7-2 5 6-4 6-8-1z" /><path d="m75 42 7-3 5 5-3 7-8 1z" /><path d="m60 34 6-1 5 5-4 5-7-1z" /></g>
-        <g fill="none" stroke="#4A5663" strokeWidth="1.3" strokeLinejoin="round">
-          <path d="M11 86V15l4-5H82" /><path d="M11 86 88 14" /><path d="M17 91H85l5-5V17" />
-        </g>
-        <path d="m3 87 3-9 10-1 5 6-1 10-13 3z" fill="#20A978" />
-        <path d="m79 5 13-1 5 6-2 11-10 2-7-7z" fill="#8E3D42" />
-        <g fill="#20A978"><path d="M9.700 59h2.600v2.600H9.700zM9.700 38h2.600v2.600H9.700zM27 68.500h2.600v2.600H27zM40 56.500h2.600v2.600H40zM42 89.700h2.600v2.600H42zM76 89.700h2.600v2.600H76z" /></g>
-        <g fill="#8E3D42"><path d="M58 8.700h2.600v2.600H58zM22 8.700h2.600v2.600H22zM70 28.500h2.600v2.600H70zM57 41h2.600v2.600H57zM88.700 38h2.600v2.600h-2.600zM88.700 60h2.600v2.600h-2.600z" /></g>
-
-        {others.map((p, i) => p.radiant
-          ? <circle key={`o${i}`} cx={norm(p.x)} cy={100 - norm(p.y)} r="1" fill="#35D399" opacity="0.35" />
-          : <polygon key={`o${i}`} points={tri(norm(p.x), 100 - norm(p.y), 1.2)} fill="#F06B75" opacity="0.35" />)}
-        {points.length > 0 && (
-          <circle cx={cx} cy={cy} r={radius} fill="none" stroke="#F1F4F7" strokeWidth="0.5" strokeDasharray="1.2 1.4" />
-        )}
-        {points.map((p, i) => p.radiant
-          ? <circle key={i} cx={norm(p.x)} cy={100 - norm(p.y)} r="2.200" fill="#35D399" stroke="#0B0F14" strokeWidth="0.600" />
-          : <polygon key={i} points={tri(norm(p.x), 100 - norm(p.y), 2.5)} fill="#F06B75" stroke="#0B0F14" strokeWidth="0.600" />)}
-      </svg>
-      {!bare && <div style={styles.fightMapLegend}>
-        <span><span style={{ color: "#35D399" }}>●</span> погибшие Radiant</span>
-        <span><span style={{ color: "#F06B75" }}>▲</span> погибшие Dire</span>
-        <span>бледные точки: остальные драки</span>
-      </div>}
     </div>
   );
 }
@@ -8473,7 +8539,8 @@ function learnedActives(player, npcName, level, catalog, abilityIds) {
     const info = catalog.abilities?.[key];
     if (!info || !info.dname || key === "generic_hidden") return false;
     const behavior = [].concat(info.behavior || []);
-    if (behavior.some((b) => b === "Passive" || b === "Hidden")) return false;
+    if (behavior.some((b) => b === "Passive" || b === "Hidden" || b === "Autocast")) return false;
+    if (!(abilityCooldown(info) > 1)) return false; // стрелы и переключатели по нажатиям не проверить
     return taken.has(key);
   });
 }
@@ -8522,7 +8589,7 @@ function FightDetail({ match, fight, heroById, itemCatalog, abilityCatalog, abil
   const abilityName = (key) => abilityCatalog?.abilities?.[key]?.dname || key.replace(/_/g, " ");
   const itemName = (key) => itemCatalog?.items?.[key]?.dname || key.replace(/_/g, " ");
   const uses = (obj, name) =>
-    Object.entries(obj).map(([k, n]) => (n > 1 ? `${name(k)} ×${n}` : name(k))).join(", ");
+    Object.entries(obj).filter(([k]) => isCombatKey(k)).map(([k, n]) => (n > 1 ? `${name(k)} ×${n}` : name(k))).join(", ");
   const victims = (killed) =>
     Object.keys(killed || {})
       .filter((k) => k.startsWith("npc_dota_hero_"))
@@ -8718,7 +8785,7 @@ function MacroPanel({ match, heroById }) {
 
 function fmtThousands(v) {
   if (typeof v !== "number") return "—";
-  return v >= 1000 ? `${(v / 1000).toFixed(1)}к` : String(v);
+  return v >= 1000 ? `${(v / 1000).toFixed(1).replace(".", ",")}к` : String(v);
 }
 
 /* Получено урона есть только у разобранных матчей, поэтому иконку рисуем сами,
@@ -8754,7 +8821,7 @@ function PersonalReview({ match, accountId, isOwn = true, heroById, itemCatalog 
 
   const hero = heroById(me.hero_id);
   const won = (me.player_slot < 128) === match.radiant_win;
-  const kda = me.deaths > 0 ? ((me.kills + me.assists) / me.deaths).toFixed(2) : "∞";
+  const kda = me.deaths > 0 ? ((me.kills + me.assists) / me.deaths).toFixed(2).replace(".", ",") : "∞";
 
   const marks = Object.entries(me.benchmarks || {})
     .map(([key, val]) => {
@@ -9139,7 +9206,7 @@ function MatchTeam({ title, color, players, heroById, onOpenCard, itemCatalog, p
       </div>
       {players.map((p) => {
         const hero = heroById(p.hero_id);
-        const kda = p.deaths > 0 ? ((p.kills + p.assists) / p.deaths).toFixed(1) : "∞";
+        const kda = p.deaths > 0 ? ((p.kills + p.assists) / p.deaths).toFixed(1).replace(".", ",") : "∞";
         return (
           <div key={p.player_slot} style={styles.matchPlayer} onClick={() => hero && onOpenCard(hero.id)}>
             <HeroIcon hero={hero} style={styles.matchupIcon} />
@@ -9809,7 +9876,7 @@ function CompareTab({ heroes }) {
   }
 
   const rows = [
-    { label: "Винрейт (все ранги)", l: publicWr(left), r: publicWr(right), fmt: (v) => (v == null ? "—" : `${v.toFixed(1)}%`), higher: true },
+    { label: "Винрейт (все ранги)", l: publicWr(left), r: publicWr(right), fmt: (v) => (v == null ? "—" : `${v.toFixed(1).replace(".", ",")}%`), higher: true },
     { label: "Матчей", l: publicPicks(left), r: publicPicks(right), fmt: (v) => (v == null ? "—" : v.toLocaleString("ru-RU")), higher: true },
     { label: "Баны в про", l: left?.pro_ban ?? null, r: right?.pro_ban ?? null, fmt: (v) => (v == null ? "—" : v), higher: true },
     { label: "Базовое здоровье", l: left?.base_health ?? null, r: right?.base_health ?? null, fmt: (v) => v ?? "—", higher: true },
@@ -9839,13 +9906,13 @@ function CompareTab({ heroes }) {
         {!leftLoading && headToHead && (
           <div style={styles.h2hRow}>
             <span style={{ ...styles.h2hSide, color: headToHead.winRate >= 0.5 ? "#35D399" : "#9AA6B3" }}>
-              {(headToHead.winRate * 100).toFixed(1)}%
+              {(headToHead.winRate * 100).toFixed(1).replace(".", ",")}%
             </span>
             <div style={styles.h2hBarTrack}>
               <div style={{ ...styles.h2hBarFill, width: `${headToHead.winRate * 100}%` }} />
             </div>
             <span style={{ ...styles.h2hSide, color: headToHead.winRate < 0.5 ? "#35D399" : "#9AA6B3" }}>
-              {((1 - headToHead.winRate) * 100).toFixed(1)}%
+              {((1 - headToHead.winRate) * 100).toFixed(1).replace(".", ",")}%
             </span>
           </div>
         )}

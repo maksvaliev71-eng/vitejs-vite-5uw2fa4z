@@ -140,3 +140,32 @@ export function goalProgress(goal, matches) {
   const after = matches.filter((m) => m.start_time > goal.since && (!goal.pos || !m.pos || m.pos === goal.pos) && metric.value(m) != null).slice(0, 5);
   return { played: after.length, done: after.filter((m) => metric.ok(m, goal.target)).length, results: after.map((m) => metric.ok(m, goal.target)), text: metric.goal(goal.target) };
 }
+
+/* Оценка игры на герое по всем матчам, 1–10. Та же идея, что в разборе матча, но без участия в убийствах:
+   в общей истории нет счёта команды. Каждая игра оценивается отдельно, потом берётся среднее. */
+const mean = (list) => { const x = list.filter((v) => v != null); return x.length ? x.reduce((a, b) => a + b, 0) / x.length : null; };
+export function scoreHero(list, table, supportOnly = false) {
+  if (!table || !list?.length) return null;
+  const games = list.map((m) => {
+    const minutes = (m.duration || 0) / 60;
+    if (minutes < 10) return null;
+    const support = supportOnly || m.pos >= 4;
+    const at = (key, value) => percentileOf(table[key], value);
+    const farm = mean(support ? [at("xp_per_min", m.xp_per_min)] : [at("gold_per_min", m.gold_per_min), at("xp_per_min", m.xp_per_min), at("last_hits_per_min", m.farm)]);
+    const fight = mean([at("hero_damage_per_min", m.damage), at("kills_per_min", (m.kills || 0) / minutes), support ? null : at("tower_damage", m.tower_damage)]);
+    if (farm == null || fight == null) return null;
+    const alive = 1 - Math.min(1, ((m.deaths || 0) / minutes) * 40 / 12);
+    const wards = support && m.purchase_ward_observer != null ? Math.min(1, m.purchase_ward_observer / (minutes * 0.25)) : null;
+    const x = wards != null ? 0.25 * farm + 0.3 * fight + 0.25 * alive + 0.2 * wards : 0.35 * farm + 0.35 * fight + 0.3 * alive;
+    return { won: m.won, farm, fight, alive, wards, score: 1 + 9 * x };
+  }).filter(Boolean);
+  if (games.length < 3) return null;
+  const of = (part, key = "score") => mean(part.map((g) => g[key]));
+  const won = games.filter((g) => g.won), lost = games.filter((g) => !g.won);
+  return {
+    games: games.length, score: of(games),
+    recent: games.length >= 20 ? of(games.slice(-10)) : null, before: games.length >= 20 ? of(games.slice(0, -10)) : null,
+    won: won.length >= 3 ? of(won) : null, lost: lost.length >= 3 ? of(lost) : null,
+    parts: [["Фарм и опыт", of(games, "farm")], ["Урон и убийства", of(games, "fight")], ["Выживание", of(games, "alive")], ["Варды", of(games, "wards")]].filter((x) => x[1] != null),
+  };
+}
