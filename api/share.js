@@ -14,12 +14,12 @@ async function json(url, ms) {
 }
 
 export default async function handler(req, res) {
-  const url = new URL(req.url, "https://draft-hex-dota.ru");
+  const url = new URL(req.url, "https://www.draft-hex-dota.ru");
   const id = (url.pathname.match(/\/m\/(\d{6,12})/) || [])[1] || (/^\d{6,12}$/.test(url.searchParams.get("id") || "") ? url.searchParams.get("id") : null);
   const slot = /^\d{1,3}$/.test(url.searchParams.get("s") || "") ? Number(url.searchParams.get("s")) : null;
   const target = id ? `/?match=${id}${slot != null ? `&s=${slot}` : ""}` : "/";
 
-  let title = "Разбор матча Dota 2", text = "Драки, ошибки, оценки игроков и анализ пиков.", image = "https://draft-hex-dota.ru/icon-192.png", known = false;
+  let title = "Разбор матча Dota 2", text = "Драки, ошибки, оценки игроков и анализ пиков.", image = "https://www.draft-hex-dota.ru/icon-192.png", known = false;
   if (id) {
     try {
       const m = await json(`https://api.opendota.com/api/matches/${id}`, 4000);

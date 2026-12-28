@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://draft-hex-dota.ru/sitemap.xml
+Sitemap: https://www.draft-hex-dota.ru/sitemap.xml
