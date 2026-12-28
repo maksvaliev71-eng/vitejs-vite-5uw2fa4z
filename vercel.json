@@ -1,9 +1,32 @@
 {
   "rewrites": [
-    { "source": "/steam/heroes/:file", "destination": "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/:file" }
+    {
+      "source": "/steam/heroes/:file",
+      "destination": "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/:file"
+    },
+    {
+      "source": "/m/:id(\\d+)",
+      "destination": "/api/share?id=:id"
+    }
   ],
   "headers": [
-    { "source": "/steam/heroes/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800, s-maxage=2592000" }] },
-    { "source": "/fonts/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
+    {
+      "source": "/steam/heroes/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800, s-maxage=2592000"
+        }
+      ]
+    },
+    {
+      "source": "/fonts/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
   ]
 }

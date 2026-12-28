@@ -26,38 +26,53 @@ export function prepareMatches(raw) {
     .sort((a, b) => (a.start_time || 0) - (b.start_time || 0));
 }
 
-/* Насколько меняется винрейт, когда показатель хороший и когда плохой. Порог — медиана игрока. */
-function split(list, value, lowerIsBetter) {
-  const known = list.filter((m) => value(m) != null);
-  if (known.length < 16) return null;
-  const sorted = known.map(value).sort((a, b) => a - b);
-  const mid = sorted[Math.floor((sorted.length - 1) / 2)];
-  const low = known.filter((m) => value(m) <= mid), high = known.filter((m) => value(m) > mid);
-  if (low.length < 8 || high.length < 8) return null;
-  const good = lowerIsBetter ? low : high, bad = lowerIsBetter ? high : low;
-  const gap = rate(good) - rate(bad);
-  // случайный разброс: показываем только то, что заметно больше него
-  const noise = Math.sqrt(0.25 / good.length + 0.25 / bad.length);
-  return { mid, good: rate(good), bad: rate(bad), gap, solid: gap > noise * 2, games: known.length };
-}
-
 export const METRICS = {
   deaths: { value: (m) => m.deaths, lower: true, ok: (m, t) => m.deaths <= t, goal: (t) => `не больше ${t} смертей за игру` },
   farm: { value: (m) => m.farm, lower: false, ok: (m, t) => m.farm >= t, goal: (t) => `не меньше ${t.toFixed(1).replace(".", ",")} крипов в минуту` },
   lane: { value: (m) => m.lane_efficiency_pct, lower: false, ok: (m, t) => m.lane_efficiency_pct >= t, goal: (t) => `забрать не меньше ${t}% золота на линии` },
   wards: { value: (m) => m.purchase_ward_observer, lower: false, ok: (m, t) => m.purchase_ward_observer >= t, goal: (t) => `купить не меньше ${t} обзорных вардов` },
-  fights: { value: (m) => ((m.kills + m.assists) / m.duration) * 60, lower: false, ok: (m, t) => ((m.kills + m.assists) / m.duration) * 60 >= t, goal: (t) => `не меньше ${Math.round(t * 40)} убийств и помощи за 40 минут` },
 };
 
-const pct = (v) => `${Math.round(v * 100)}%`;
 const n1 = (v) => v.toFixed(1).replace(".", ",");
-const TEXT = {
-  deaths: (s) => ({ title: "Лишние смерти", text: `Когда умираешь не больше ${s.mid} раз, побед ${pct(s.good)}. Когда чаще, ${pct(s.bad)}.`, action: "Перед каждым выходом с линии спроси себя, видно ли трёх врагов на карте. Если нет, бей крипов у своей башни.", target: s.mid }),
-  farm: (s) => ({ title: "Мало крипов", text: `При фарме выше ${n1(s.mid)} крипа в минуту побед ${pct(s.good)}, ниже ${pct(s.bad)}.`, action: "Между драками сразу иди к ближайшей волне, потом в лес. Не стой с командой, если драка не начинается за 20 секунд.", target: Math.round((s.mid + 0.1) * 10) / 10 }),
-  lane: (s) => ({ title: "Слабая линия", text: `Когда забираешь больше ${Math.round(s.mid)}% золота на линии, побед ${pct(s.good)}, иначе ${pct(s.bad)}.`, action: "Первые пять минут думай только о добивании. Размен здоровьем начинай, когда у врага потрачены способности.", target: Math.round(s.mid) + 1 }),
-  wards: (s) => ({ title: "Мало обзора", text: `Когда покупаешь больше ${s.mid} вардов, побед ${pct(s.good)}, иначе ${pct(s.bad)}.`, action: "Забирай варды сразу, как они появились в лавке, и ставь туда, куда команда пойдёт через минуту.", target: Math.round(s.mid) + 1 }),
-  fights: (s) => ({ title: "Редко участвуешь в драках", text: `Когда участвуешь в убийствах чаще обычного, побед ${pct(s.good)}, реже ${pct(s.bad)}.`, action: "Держи телепорт всегда. Начинается драка рядом с башней: телепорт сразу, а не через десять секунд.", target: Math.round((s.mid + 0.005) * 100) / 100 }),
+
+/* Ошибка определяется уровнем игры, а не связью с победами. В проигранных матчах умирают чаще
+   и убивают меньше у всех, поэтому такая связь нашлась бы на любом герое и ничего не значила.
+   Для каждой проверки: value(m) — плохой ли матч, null — данных нет. */
+const minutes = (m) => m.duration / 60;
+const CHECKS = {
+  deaths: {
+    // поддержка умирает чаще коров, для неё граница мягче
+    bad: (m) => (m.deaths == null ? null : m.deaths >= minutes(m) / (m.pos >= 4 ? 4 : 5) && m.deaths >= 6),
+    text: (r) => ({ title: "Лишние смерти", text: `Слишком много смертей в ${r.bad} из ${r.known} игр. В среднем ${n1(r.avg((m) => m.deaths))} за игру.`, action: "Перед каждым выходом с линии спроси себя, видно ли трёх врагов на карте. Если нет, бей крипов у своей башни.", target: Math.max(4, Math.round(r.avg(minutes) / 6.5)) }),
+  },
+  lane: {
+    only: (m) => m.pos != null && m.pos <= 3,
+    bad: (m) => (m.lane_efficiency_pct == null ? null : m.lane_efficiency_pct < 50),
+    text: (r) => ({ title: "Слабая линия", text: `В ${r.bad} из ${r.known} игр забрал меньше половины золота на линии.`, action: "Первые пять минут думай только о добивании. Размен здоровьем начинай, когда у врага потрачены способности.", target: 55 }),
+  },
+  wards: {
+    only: (m) => m.pos >= 4,
+    bad: (m) => (m.purchase_ward_observer == null ? null : m.purchase_ward_observer < minutes(m) / 10),
+    text: (r) => ({ title: "Мало обзора", text: `В ${r.bad} из ${r.known} игр куплено меньше одного обзорного варда на десять минут.`, action: "Забирай варды сразу, как они появились в лавке, и ставь туда, куда команда пойдёт через минуту.", target: Math.max(3, Math.round(r.avg(minutes) / 7)) }),
+  },
 };
+
+/* Показываем то, что повторяется: не меньше пяти матчей и чаще, чем в каждом третьем. */
+export function problemsOf(list, keys) {
+  return keys.map((key) => {
+    const c = CHECKS[key];
+    const known = list.filter((m) => (!c.only || c.only(m)) && c.bad(m) != null);
+    const bad = known.filter((m) => c.bad(m)).length;
+    if (known.length < 10 || bad < 5 || bad / known.length < 0.35) return null;
+    return { key, gap: bad / known.length, ...c.text({ bad, known: known.length, avg: (f) => avg(known.map(f)) }) };
+  }).filter(Boolean).sort((a, b) => b.gap - a.gap);
+}
+
+/* Фарм сравниваем с игроками на том же герое: percentile — какую долю из них обгоняешь. */
+export function farmProblem(farm, percentile, sameRank) {
+  if (farm == null || percentile == null || percentile >= 0.35) return null;
+  return { key: "farm", gap: 1 - percentile, title: "Мало крипов", text: `${n1(farm)} крипа в минуту: больше, чем у ${Math.round(percentile * 100)}% ${sameRank ? "игроков твоего ранга" : "игроков"} на этом герое.`, action: "Между драками сразу иди к ближайшей волне, потом в лес. Не стой с командой, если драка не начинается за 20 секунд.", target: Math.round(farm * 1.1 * 10) / 10 };
+}
 
 export function analyzeHero(matches, pos) {
   const list = pos ? matches.filter((m) => m.pos === pos) : matches;
@@ -66,11 +81,7 @@ export function analyzeHero(matches, pos) {
   const support = pos === 4 || pos === 5;
   const sum = (key) => list.reduce((t, m) => t + (m[key] || 0), 0);
 
-  // смерти, участие в драках и фарм смешиваются с длительностью мало, если делить на минуты,
-  // но порог в смертях игроку понятнее в штуках
-  const keys = support ? ["deaths", "wards", "fights"] : ["deaths", "farm", "lane", "fights"];
-  const checks = keys.map((key) => ({ key, s: split(list, METRICS[key].value, METRICS[key].lower) })).filter((x) => x.s);
-  const problems = checks.filter((x) => x.s.solid && x.s.gap >= 0.1).sort((a, b) => b.s.gap - a.s.gap).map((x) => ({ key: x.key, gap: x.s.gap, ...TEXT[x.key](x.s) }));
+  const problems = problemsOf(list, ["deaths", "lane", "wards"]);
 
   const byLength = [["до 30 минут", 0, 1800], ["30–45 минут", 1800, 2700], ["дольше 45 минут", 2700, 1e9]].map(([label, from, to]) => {
     const part = list.filter((m) => m.duration >= from && m.duration < to);

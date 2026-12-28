@@ -470,7 +470,7 @@ export function buildPlan({ allies, enemies, stats, durations = {} }) {
 
   const byRole = (role) => mine.filter((h) => f(h).role === role);
   // первым входит инициатор, который лучше других стоит против этих врагов
-  const first = byRole("i").sort((a, b) => theirs.reduce((t, e) => t + edge(b, e) - edge(a, e), 0))[0] || byRole("f")[0] || mine[0];
+  const first = byRole("i").sort((a, b) => theirs.reduce((t, e) => t + edge(b, e) - edge(a, e), 0))[0] || byRole("f")[0] || at(allies, 3) || mine[0];
   const second = [...byRole("i").filter((h) => h !== first), ...byRole("f").filter((h) => h !== first)].slice(0, 2);
   const damage = allies.filter((x) => (f(x.hero).role === "c" || x.pos <= 2) && x.hero !== first && !second.includes(x.hero)).map((x) => x.hero);
   const back = mine.filter((h) => h !== first && !second.includes(h) && !damage.includes(h));
