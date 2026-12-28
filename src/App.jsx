@@ -981,7 +981,7 @@ function App() {
     <div style={styles.page}>
       <a className="skip-link" href="#main">К содержимому</a>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&family=Sofia+Sans+Extra+Condensed:wght@700;900&display=swap');
         * { box-sizing: border-box; }
         html, body { overflow-x: clip; max-width: 100%; margin: 0; padding: 0; }
         body { display: block !important; place-items: initial !important; min-width: 0 !important; }
@@ -1147,6 +1147,48 @@ function App() {
           .rank-bolt, .rank-avatar { animation: none !important; }
         }
         .home-text-col { text-align: left; }
+
+        .pf-num { font-family: 'Sofia Sans Extra Condensed', 'Onest', sans-serif; font-weight: 900; line-height: 0.95; }
+        .pf-h { font-family: 'Sofia Sans Extra Condensed', 'Onest', sans-serif; font-weight: 900; font-size: 34px; line-height: 1; margin: 0 0 8px; color: #E9EDF2; }
+        .pf-note { color: #89939F; font-size: 12px; margin: 0 0 6px; }
+        .pf-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+        .pf-hero { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 40px; }
+        .pf-big { font-size: clamp(88px, 17vw, 152px); }
+        .pf-totals { display: flex; flex-wrap: wrap; gap: 14px 30px; padding-bottom: 8px; }
+        .pf-totals .pf-num { font-size: 46px; }
+        .pf-totals div > span { display: block; color: #89939F; font-size: 12px; }
+        .pf-form { display: flex; gap: 2px; height: 80px; }
+        .pf-form i { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .pf-form i > span { height: 40px; display: flex; align-items: flex-end; }
+        .pf-form i > span + span { align-items: flex-start; border-top: 1px solid #89939F; }
+        .pf-form b { display: block; width: 100%; }
+        .pf-cols { display: flex; flex-wrap: wrap; gap: 28px 40px; border-top: 2px solid #E9EDF2; padding-top: 20px; }
+        .pf-cols > section { flex: 1 1 300px; min-width: 0; }
+        .pf-cols > section.wide { flex: 3 1 440px; }
+        .pf-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 4px 0; border: 0; border-bottom: 1px solid #1C242C; background: none; color: inherit; font: inherit; text-align: left; }
+        button.pf-row { cursor: pointer; }
+        button.pf-row:hover { background: #141920; }
+        .pf-row img { width: 64px; height: 36px; object-fit: cover; flex-shrink: 0; }
+        .pf-name { flex: 0 1 170px; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .pf-games { flex: 0 0 62px; color: #89939F; font-size: 13px; }
+        .pf-bar { flex: 1; min-width: 24px; height: 6px; background: #F06464; }
+        .pf-bar > span { display: block; height: 100%; background: #35D68A; }
+        .pf-pct { flex: 0 0 52px; text-align: right; font-size: 26px; }
+        .pf-issue { padding: 14px 0; border-bottom: 1px solid #1C242C; }
+        .pf-issue .pf-num { font-size: 48px; color: #F06464; }
+        .pf-issue strong { display: block; margin-top: 4px; }
+        .pf-issue p { margin: 0; color: #89939F; font-size: 13px; }
+        .pf-day { display: flex; justify-content: space-between; align-items: baseline; margin-top: 18px; padding-bottom: 6px; border-bottom: 2px solid #E9EDF2; }
+        .pf-match { min-height: 60px; }
+        .pf-match img { width: 80px; height: 45px; }
+        .pf-filters { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; }
+        .pf-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #89939F; flex: 1 1 140px; }
+        @media (max-width: 560px) {
+          .pf-name { flex: 1 1 0; }
+          .pf-bar, .pf-row img + .pf-name + .pf-games + .pf-bar { display: none; }
+          .pf-row img { width: 52px; height: 30px; }
+          .pf-form i:nth-child(-n+15) { display: none; }
+        }
         .rank-scroll { overflow-x: auto; scrollbar-width: none; }
         .rank-scroll::-webkit-scrollbar { display: none; }
         @media (max-width: 480px) {
@@ -1978,53 +2020,8 @@ function RankMedal({ theme, size = 72 }) {
   );
 }
 
-/* Молнии в цвет ранга: чистый SVG, без картинок и внешних зависимостей. */
-function RankLightning({ color }) {
-  const bolts = [
-    "M 18 6 L 12 26 L 20 24 L 13 46",
-    "M 52 10 L 46 28 L 54 26 L 47 44",
-    "M 34 2 L 28 18 L 36 16 L 30 34",
-  ];
-  return (
-    <svg style={styles.lightningLayer} viewBox="0 0 72 52" preserveAspectRatio="none" aria-hidden="true">
-      {bolts.map((d, i) => (
-        <path
-          key={i}
-          d={d}
-          className="rank-bolt"
-          style={{ animationDelay: `${i * 1.3}s` }}
-          fill="none"
-          stroke={color}
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      ))}
-    </svg>
-  );
-}
 
-/* Панель, окрашенная под ранг. Используется во всей вкладке профиля, чтобы цвет медали
-   задавал вид раздела, а не мелькал точечными акцентами. */
-function profileSurface(theme) {
-  return {
-    background: `radial-gradient(circle at 12% 0%, ${theme.tintStrong}, transparent 55%),
-                 radial-gradient(circle at 88% 8%, ${theme.tint}, transparent 45%)`,
-    borderRadius: 18,
-    padding: 16,
-    // margin здесь задавать нельзя: он перебивает центрирование контейнера
-  };
-}
 
-function themedPanel(theme, extra) {
-  return {
-    ...styles.panel,
-    background: `linear-gradient(160deg, ${theme.tintStrong}, #141920 70%)`,
-    border: `1px solid ${theme.border}`,
-    boxShadow: `0 0 30px ${theme.glowSoft}`,
-    ...extra,
-  };
-}
 
 function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut }) {
   const [premium] = usePremium();
@@ -2054,6 +2051,8 @@ function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut }) {
   }, [steamIdFromUrl]);
 
   const heroById = (id) => heroes.find((h) => h.id === id);
+  const stats = useMemo(() => profileStats(data?.matches), [data]);
+  const total = data ? data.wl.win + data.wl.lose : 0;
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -2100,7 +2099,7 @@ function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut }) {
   }, [data]);
 
   return (
-    <div style={{ ...styles.body, ...profileSurface(theme) }}>
+    <div style={styles.body}>
 
       <form onSubmit={handleSubmit} style={styles.profileForm}>
         <input
@@ -2139,7 +2138,7 @@ function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut }) {
       )}
 
       {loading && (
-        <div style={themedPanel(theme)}>
+        <div style={styles.panel}>
           <SkeletonRows count={5} />
         </div>
       )}
@@ -2147,127 +2146,104 @@ function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut }) {
 
       {!loading && !error && data && (
         <>
-          <div style={{ ...styles.panel, position: "relative", overflow: "hidden", borderTop: `3px solid ${theme.color}`, boxShadow: `0 0 40px ${theme.glow}` }}>
-            <RankLightning color={theme.color} />
-            <div className="profile-header" style={styles.profileHeader}>
-              {data.profile?.profile?.avatarfull && (
-                <div style={styles.avatarWrap}>
-                  <img
-                    src={data.profile.profile.avatarfull}
-                    alt=""
-                    className="rank-avatar"
-                    style={{ ...styles.profileAvatar, borderColor: theme.color, boxShadow: `0 0 18px ${theme.glow}` }}
-                  />
-                </div>
-              )}
-              <div style={{ minWidth: 0 }}>
-                <div style={styles.profileName}>{data.profile?.profile?.personaname || "Игрок"}</div>
-
-                <div style={styles.rankRow}>
-                  {theme.name ? (
-                    <span style={{ ...styles.rankBadge, color: theme.color, borderColor: theme.color }}>
-                      {theme.name}
-                      {theme.stars > 0 ? ` ${theme.stars}` : ""}
-                    </span>
-                  ) : (
-                    <span style={{ ...styles.rankBadge, color: "#89939F", borderColor: "#2E3843" }}>
-                      Ранг скрыт
-                    </span>
-                  )}
-                  {premium && (
-                    <span style={{ ...styles.rankBadge, color: "#E5B33D", borderColor: "#4A3D1E" }}>
-                      <Gem size={11} /> Premium
-                    </span>
-                  )}
-                </div>
-
-                <div style={{ ...styles.mutedText, marginTop: 6 }}>
-                  {data.wl.win + data.wl.lose > 0
-                    ? `${data.wl.win} побед / ${data.wl.lose} поражений (${((data.wl.win / (data.wl.win + data.wl.lose)) * 100).toFixed(1)}%)`
-                    : "Нет данных о матчах"}
-                </div>
-                <div style={{ ...styles.mutedText, fontSize: 11, marginTop: 2 }}>
-                  Всего {data.wl.win + data.wl.lose} матчей по данным OpenDota
-                  {rankedOnly ? " (только рейтинг)" : " (все режимы)"}
-                </div>
+          <div className="pf-head">
+            {data.profile?.profile?.avatarfull && (
+              <img src={data.profile.profile.avatarfull} alt="" style={{ width: 72, height: 72, border: `2px solid ${theme.color}` }} />
+            )}
+            {theme.name && <RankMedal theme={theme} size={72} />}
+            <div style={{ flex: "1 1 160px", minWidth: 0 }}>
+              <div className="pf-num" style={{ fontSize: 38 }}>{data.profile?.profile?.personaname || "Игрок"}</div>
+              <div style={{ color: theme.color, fontWeight: 600 }}>
+                {theme.name ? `${theme.name}${theme.stars > 0 ? `, ${theme.stars} ${plural(theme.stars, "звезда", "звезды", "звёзд")}` : ""}` : "Ранг скрыт"}
+                {premium && <span style={{ color: "#E5B33D" }}> · Premium</span>}
               </div>
-
-              {onSignOut && steamIdFromUrl && (
-                <button style={styles.signOutBtn} onClick={onSignOut} title="Выйти">
-                  Выйти
-                </button>
-              )}
-
-              {theme.name && (
-                <div style={styles.medalWrap}>
-                  <RankMedal theme={theme} />
-                  <div style={{ ...styles.medalName, color: theme.color }}>{theme.name}</div>
-                  {theme.stars > 0 && (
-                    <div style={styles.starRow}>
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <span
-                          key={i}
-                          style={{
-                            ...styles.star,
-                            background: i < theme.stars ? theme.color : "#1C242C",
-                            boxShadow: i < theme.stars ? `0 0 6px ${theme.glow}` : "none",
-                          }}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
+            {onSignOut && steamIdFromUrl && (
+              <button style={{ ...styles.signOutBtn, position: "static" }} onClick={onSignOut} title="Выйти">Выйти</button>
+            )}
           </div>
 
-          <ProfileCharts matches={data.matches} wl={data.wl} heroes={heroes} onOpenCard={onOpenCard} theme={theme} />
-
-          {monthlyTrend.length > 0 && (
-            <div style={themedPanel(theme)}>
-              <div style={styles.panelHeader}>
-                <BarChart3 size={16} color={theme.color} />
-                <span style={{ ...styles.panelTitle, color: theme.color }}>Винрейт по месяцам</span>
-              </div>
-              <div style={{ width: "100%", height: 220 }}>
-                <ResponsiveContainer>
-                  <LineChart data={monthlyTrend} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
-                    <XAxis dataKey="label" tick={{ fill: "#89939F", fontSize: 11 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
-                    <YAxis domain={[0, 100]} tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
-                    <Tooltip isAnimationActive={false}
-                      contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
-                    itemStyle={{ color: "#E9EDF2" }}
-                    cursor={{ fill: theme.tintStrong }}
-                      labelStyle={{ color: "#E9EDF2" }}
-                      formatter={(value, name, props) => [`${value}% (${props.payload.games} игр)`, "Винрейт"]}
-                    />
-                    <Line isAnimationActive={false} type="monotone" dataKey="winRate" stroke="#35D68A" strokeWidth={2} dot={{ fill: "#35D68A", r: 3 }} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
+          <div className="pf-hero">
+            <div>
+              <div className="pf-num pf-big">{total > 0 ? `${((data.wl.win / total) * 100).toFixed(1).replace(".", ",")}%` : "—"}</div>
+              <div>побед за {gamesWord(total)}{rankedOnly ? " в рейтинге" : ""}</div>
+              <div className="pf-note">{data.wl.win} побед, {data.wl.lose} поражений по данным OpenDota</div>
             </div>
+            {stats && (
+              <div className="pf-totals">
+                <div><div className="pf-num">{stats.kda}</div><span>KDA</span></div>
+                <div><div className="pf-num">{stats.gpm}</div><span>золота в минуту</span></div>
+                <div><div className="pf-num">{stats.deaths}</div><span>смертей за игру</span></div>
+              </div>
+            )}
+          </div>
+
+          {stats && (
+            <>
+              <div>
+                <div className="pf-form" role="img" aria-label="Последние матчи: вверх победы, вниз поражения">
+                  {stats.recent.map((m) => {
+                    const kda = ((m.kills || 0) + (m.assists || 0)) / Math.max(1, m.deaths || 0);
+                    const bar = <b style={{ height: 8 + Math.min(kda, 8) * 4, background: m.won ? "#35D68A" : "#F06464" }} />;
+                    return (
+                      <i key={m.match_id} title={`${heroById(m.hero_id)?.localized_name || "Герой"} ${m.kills}/${m.deaths}/${m.assists}`}>
+                        <span>{m.won && bar}</span><span>{!m.won && bar}</span>
+                      </i>
+                    );
+                  })}
+                </div>
+                <div className="pf-note" style={{ marginTop: 6 }}>Последние игры, справа самые свежие. Высота показывает KDA.</div>
+                <div className="pf-note">
+                  В среднем {stats.kills} / {stats.deaths} / {stats.assists} · опыт в минуту {stats.xpm} · добито {stats.lastHits} · игра {stats.minutes} мин · лучшая серия побед {stats.bestWin}, поражений {stats.bestLose}. Посчитано по {stats.n} последним играм.
+                </div>
+              </div>
+
+              <div className="pf-cols">
+                <section className="wide">
+                  <h2 className="pf-h">На ком ты играешь</h2>
+                  {topHeroes.length === 0 && <div style={styles.mutedText}>Недостаточно данных.</div>}
+                  {topHeroes.map((h) => (
+                    <WinRow key={h.hero_id} label={h.hero.localized_name} games={h.games} wins={h.win}
+                      lead={<HeroIcon hero={h.hero} field="img" />} onClick={() => onOpenCard(h.hero.id)} />
+                  ))}
+                </section>
+                <section>
+                  <h2 className="pf-h">Что мешает побеждать</h2>
+                  {stats.issues.length === 0 && <p className="pf-note">Явных провалов по последним играм не видно.</p>}
+                  {stats.issues.map((i) => (
+                    <div className="pf-issue" key={i.title || i.heroId}>
+                      <div className="pf-num">{i.num}</div>
+                      <strong>{i.title || `побед на ${heroById(i.heroId)?.localized_name || "этом герое"}`}</strong>
+                      <p>{i.text}</p>
+                    </div>
+                  ))}
+                </section>
+              </div>
+
+              <div className="pf-cols">
+                {[["День недели", stats.weekdays], ["Время суток", stats.hours], ["Длина игры", stats.lengths], ["С кем в группе", stats.parties]]
+                  .filter(([, rows]) => rows.length > 0)
+                  .map(([title, rows]) => (
+                    <section key={title}>
+                      <h2 className="pf-h">{title}</h2>
+                      {rows.map((r) => <WinRow key={r.label} {...r} />)}
+                    </section>
+                  ))}
+              </div>
+            </>
           )}
 
-          <div style={themedPanel(theme)}>
-            <div style={styles.panelHeader}>
-              <Crown size={16} color={theme.color} />
-              <span style={{ ...styles.panelTitle, color: theme.color }}>Топ героев по количеству игр</span>
-            </div>
-            {topHeroes.length === 0 && <div style={styles.mutedText}>Недостаточно данных.</div>}
-            {topHeroes.map((h) => (
-              <div key={h.hero_id} className="role-row" style={styles.roleRow} onClick={() => onOpenCard(h.hero.id)}>
-                <HeroIcon hero={h.hero} style={styles.matchupIcon} />
-                <span style={styles.matchupName}>{h.hero.localized_name}</span>
-                <span style={styles.mutedText}>{h.games} игр</span>
-                <span style={{ ...styles.rolePct, color: h.winRate >= 0.5 ? "#35D68A" : "#F06464" }}>
-                  {(h.winRate * 100).toFixed(0)}%
-                </span>
-              </div>
-            ))}
+          <div className="pf-cols">
+            {monthlyTrend.length > 0 && (
+              <section>
+                <h2 className="pf-h">По месяцам</h2>
+                {monthlyTrend.slice(-8).map((m) => (
+                  <WinRow key={m.label} label={m.label} games={m.games} wins={Math.round((m.winRate / 100) * m.games)} />
+                ))}
+              </section>
+            )}
+            <PeersPanel peers={data.peers} />
           </div>
-
-          <PeersPanel peers={data.peers} theme={theme} />
 
           {premium ? (
             <PremiumProfilePanels matches={data.matches} accountId={accountId} heroes={heroes} />
@@ -2285,524 +2261,117 @@ function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut }) {
 
 const WEEKDAY_RU = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 
-/* Оттенки одного цвета ранга: диаграмма читается как единое целое, а не как радуга. */
-function mixShades(base) {
-  return [1, 0.82, 0.66, 0.52, 0.4, 0.3].map((a) => hexToRgba(base, a));
+function plural(n, one, few, many) {
+  const a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b === 1) return one;
+  if (b > 1 && b < 5) return few;
+  return many;
 }
+const gamesWord = (n) => `${n} ${plural(n, "игра", "игры", "игр")}`;
 
-/* Иконка героя ставится снаружи своего сегмента кольца. Мелкие сегменты пропускаем —
-   иначе картинки налезают друг на друга. */
-function renderHeroSliceIcon(props) {
-  const { cx, cy, midAngle, outerRadius, payload, percent } = props;
-  if (!payload || !payload.icon || percent < 0.06) return null;
-  const RAD = Math.PI / 180;
-  const r = outerRadius + 20;
-  const x = cx + r * Math.cos(-midAngle * RAD);
-  const y = cy + r * Math.sin(-midAngle * RAD);
-  const size = 26;
+function WinRow({ label, games, wins, lead, onClick }) {
+  const wr = games ? wins / games : 0;
+  const Tag = onClick ? "button" : "div";
   return (
-    <g>
-      <circle cx={x} cy={y} r={size / 2 + 2} fill="#141920" stroke={payload.color} strokeWidth={1.5} />
-      <clipPath id={`mix-clip-${payload.heroId}`}>
-        <circle cx={x} cy={y} r={size / 2} />
-      </clipPath>
-      <image
-        href={payload.icon}
-        x={x - size / 2}
-        y={y - size / 2}
-        width={size}
-        height={size}
-        clipPath={`url(#mix-clip-${payload.heroId})`}
-      />
-    </g>
+    <Tag className="pf-row" onClick={onClick}>
+      {lead}
+      <span className="pf-name">{label}</span>
+      <span className="pf-games">{gamesWord(games)}</span>
+      <span className="pf-bar" aria-hidden="true"><span style={{ width: `${wr * 100}%` }} /></span>
+      <span className="pf-num pf-pct" style={{ color: wr >= 0.5 ? "#35D68A" : "#F06464" }}>{Math.round(wr * 100)}%</span>
+    </Tag>
   );
 }
 
-function HeroMixPanel({ heroCount, heroes, onOpenCard, theme = DEFAULT_RANK_THEME }) {
-  const shades = useMemo(() => mixShades(theme ? theme.color : "#35D68A"), [theme]);
+/* Всё считается из последних матчей игрока. Выводы показываются только там,
+   где набирается достаточно игр, чтобы разница не была случайностью одной-двух. */
+function profileStats(matches) {
+  const list = (Array.isArray(matches) ? matches : [])
+    .filter((m) => m.player_slot != null && m.radiant_win != null)
+    .map((m) => ({ ...m, won: (m.player_slot < 128) === m.radiant_win }))
+    .sort((a, b) => (a.start_time || 0) - (b.start_time || 0));
+  const n = list.length;
+  if (!n) return null;
 
-  const data = useMemo(() => {
-    const rows = Object.entries(heroCount || {})
-      .map(([id, v]) => ({ hero: heroes.find((h) => h.id === Number(id)), games: v.games, wins: v.wins }))
-      .filter((r) => r.hero)
-      .sort((a, b) => b.games - a.games);
+  const sum = (rows, key) => rows.reduce((t, m) => t + (m[key] || 0), 0);
+  const group = (labels, pick) => {
+    const rows = labels.map((label) => ({ label, games: 0, wins: 0 }));
+    list.forEach((m) => {
+      const i = pick(m);
+      if (i == null) return;
+      rows[i].games += 1;
+      if (m.won) rows[i].wins += 1;
+    });
+    return rows.filter((r) => r.games >= 3);
+  };
 
-    const top = rows.slice(0, 6);
-    const restGames = rows.slice(6).reduce((s, r) => s + r.games, 0);
-    const out = top.map((r, i) => ({
-      name: r.hero.localized_name,
-      value: r.games,
-      winRate: r.games ? r.wins / r.games : 0,
-      heroId: r.hero.id,
-      icon: img(r.hero.icon),
-      color: shades[i % shades.length],
-    }));
-    if (restGames > 0) out.push({ name: "Прочие", value: restGames, color: "#2E3843", heroId: null });
-    return out;
-  }, [heroCount, heroes, shades]);
+  let bestWin = 0, bestLose = 0, curWin = 0, curLose = 0;
+  list.forEach((m) => {
+    curWin = m.won ? curWin + 1 : 0;
+    curLose = m.won ? 0 : curLose + 1;
+    bestWin = Math.max(bestWin, curWin);
+    bestLose = Math.max(bestLose, curLose);
+  });
 
-  if (data.length === 0) return null;
+  const deaths = sum(list, "deaths");
+  const hours = group(["Ночь 0–6", "Утро 6–12", "День 12–18", "Вечер 18–24"],
+    (m) => (m.start_time ? Math.floor(new Date(m.start_time * 1000).getHours() / 6) : null));
 
-  return (
-    <div style={themedPanel(theme)}>
-      <div style={styles.panelHeader}>
-        <Crown size={16} color={theme.color} />
-        <span style={{ ...styles.panelTitle, color: theme.color }}>На ком играешь</span>
-      </div>
-      <div style={{ width: "100%", height: 230 }}>
-        <ResponsiveContainer>
-          <PieChart>
-            <Pie isAnimationActive={false}
-              data={data}
-              dataKey="value"
-              innerRadius={46}
-              outerRadius={72}
-              paddingAngle={2}
-              stroke="none"
-              labelLine={false}
-              label={renderHeroSliceIcon}
-            >
-              {data.map((d) => <Cell key={d.name} fill={d.color} />)}
-            </Pie>
-            <Tooltip isAnimationActive={false}
-              contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
-              itemStyle={{ color: "#E9EDF2" }}
-              cursor={false}
-              formatter={(v, n) => [`${v} игр`, n]}
-            />
-          </PieChart>
-        </ResponsiveContainer>
-      </div>
-      {data.filter((d) => d.heroId).map((d) => (
-        <div key={d.name} className="role-row" style={styles.roleRow} onClick={() => onOpenCard(d.heroId)}>
-          <span style={{ ...styles.mixDot, background: d.color }} />
-          <HeroIcon hero={heroes.find((h) => h.id === d.heroId)} style={styles.matchupIcon} />
-          <span style={styles.matchupName}>{d.name}</span>
-          <span style={styles.mutedText}>{d.value} игр</span>
-          <span style={{ ...styles.rolePct, color: d.winRate >= 0.5 ? "#35D68A" : "#F06464" }}>
-            {(d.winRate * 100).toFixed(0)}%
-          </span>
-        </div>
-      ))}
-    </div>
-  );
+  const issues = [];
+  const wonList = list.filter((m) => m.won), lostList = list.filter((m) => !m.won);
+  if (wonList.length >= 10 && lostList.length >= 10) {
+    const dw = sum(wonList, "deaths") / wonList.length, dl = sum(lostList, "deaths") / lostList.length;
+    if (dl - dw >= 1.5) issues.push({ num: dl.toFixed(1), title: "смертей в проигранных играх", text: `В победных ${dw.toFixed(1)}.` });
+  }
+  const byHero = {};
+  list.forEach((m) => {
+    if (!m.hero_id) return;
+    const h = (byHero[m.hero_id] ||= { id: m.hero_id, games: 0, wins: 0 });
+    h.games += 1;
+    if (m.won) h.wins += 1;
+  });
+  const weak = Object.values(byHero).filter((h) => h.games >= 8 && h.wins / h.games < 0.45)
+    .sort((a, b) => a.wins / a.games - b.wins / b.games)[0];
+  if (weak) issues.push({ num: `${Math.round((weak.wins / weak.games) * 100)}%`, heroId: weak.id, text: `${gamesWord(weak.games)}. Самый слабый из частых героев.` });
+  const slot = hours.filter((h) => h.games >= 15 && h.wins / h.games < 0.45).sort((a, b) => a.wins / a.games - b.wins / b.games)[0];
+  if (slot) issues.push({ num: `${Math.round((slot.wins / slot.games) * 100)}%`, title: `побед: ${slot.label.toLowerCase()}`, text: `${gamesWord(slot.games)} в это время.` });
+
+  return {
+    n, issues, hours, bestWin, bestLose,
+    kda: deaths > 0 ? ((sum(list, "kills") + sum(list, "assists")) / deaths).toFixed(2) : "—",
+    kills: (sum(list, "kills") / n).toFixed(1),
+    deaths: (deaths / n).toFixed(1),
+    assists: (sum(list, "assists") / n).toFixed(1),
+    gpm: Math.round(sum(list, "gold_per_min") / n),
+    xpm: Math.round(sum(list, "xp_per_min") / n),
+    lastHits: Math.round(sum(list, "last_hits") / n),
+    minutes: Math.round(sum(list, "duration") / n / 60),
+    recent: list.slice(-40),
+    weekdays: group(WEEKDAY_RU, (m) => (m.start_time ? new Date(m.start_time * 1000).getDay() : null)),
+    lengths: group(["Меньше 25 мин", "25–35 мин", "35–45 мин", "Дольше 45 мин"],
+      (m) => { const d = (m.duration || 0) / 60; return d < 25 ? 0 : d < 35 ? 1 : d < 45 ? 2 : 3; }),
+    parties: group(["Один", "Вдвоём", "Втроём-вчетвером", "Пятёркой"],
+      (m) => (!m.party_size ? null : m.party_size >= 5 ? 3 : m.party_size >= 3 ? 2 : m.party_size === 2 ? 1 : 0)),
+  };
 }
 
-function RecentMatchesPanel({ recent, heroes, onOpenCard, theme = DEFAULT_RANK_THEME }) {
-  if (!recent || recent.length === 0) return null;
-  return (
-    <div style={themedPanel(theme)}>
-      <div style={styles.panelHeader}>
-        <History size={16} color={theme.color} />
-        <span style={{ ...styles.panelTitle, color: theme.color }}>Последние матчи</span>
-      </div>
-      {recent.map((m) => {
-        const hero = heroes.find((h) => h.id === m.heroId);
-        if (!hero) return null;
-        const kda = m.deaths > 0 ? ((m.kills + m.assists) / m.deaths).toFixed(1) : "∞";
-        return (
-          <div
-            key={m.matchId}
-            className="role-row"
-            style={{ ...styles.roleRow, borderLeft: `3px solid ${m.won ? "#35D68A" : "#F06464"}`, paddingLeft: 8 }}
-            onClick={() => onOpenCard(hero.id)}
-          >
-            <HeroIcon hero={hero} style={styles.matchupIcon} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={styles.matchupName}>{hero.localized_name}</div>
-              <div style={{ ...styles.mutedText, fontSize: 11 }}>
-                {m.kills}/{m.deaths}/{m.assists} · KDA {kda} · {Math.round(m.duration / 60)} мин
-              </div>
-            </div>
-            <span style={{ ...styles.rolePct, color: m.won ? "#35D68A" : "#F06464" }}>
-              {m.won ? "Победа" : "Пораж."}
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function ProfileCharts({ matches, wl, heroes, onOpenCard, theme = DEFAULT_RANK_THEME }) {
-  const stats = useMemo(() => {
-    const list = Array.isArray(matches) ? matches.filter((m) => m.player_slot != null && m.radiant_win != null) : [];
-    if (list.length === 0) return null;
-
-    const won = (m) => (m.player_slot < 128) === m.radiant_win;
-
-    let kills = 0, deaths = 0, assists = 0, gpm = 0, xpm = 0, lh = 0, durationSum = 0;
-    const byWeekday = WEEKDAY_RU.map((d) => ({ day: d, games: 0, wins: 0 }));
-    const buckets = [
-      { label: "<25 мин", max: 25 * 60, games: 0, wins: 0 },
-      { label: "25–35", max: 35 * 60, games: 0, wins: 0 },
-      { label: "35–45", max: 45 * 60, games: 0, wins: 0 },
-      { label: "45+", max: Infinity, games: 0, wins: 0 },
-    ];
-
-    list.forEach((m) => {
-      const w = won(m);
-      kills += m.kills || 0;
-      deaths += m.deaths || 0;
-      assists += m.assists || 0;
-      gpm += m.gold_per_min || 0;
-      xpm += m.xp_per_min || 0;
-      lh += m.last_hits || 0;
-      durationSum += m.duration || 0;
-
-      if (m.start_time) {
-        const d = new Date(m.start_time * 1000).getDay();
-        byWeekday[d].games += 1;
-        if (w) byWeekday[d].wins += 1;
-      }
-      const b = buckets.find((x) => (m.duration || 0) < x.max);
-      if (b) {
-        b.games += 1;
-        if (w) b.wins += 1;
-      }
-    });
-
-    // longest streaks, oldest match first
-    const chrono = [...list].sort((a, b) => (a.start_time || 0) - (b.start_time || 0));
-    let bestWin = 0, bestLose = 0, curWin = 0, curLose = 0;
-    chrono.forEach((m) => {
-      if (won(m)) {
-        curWin += 1; curLose = 0;
-        if (curWin > bestWin) bestWin = curWin;
-      } else {
-        curLose += 1; curWin = 0;
-        if (curLose > bestLose) bestLose = curLose;
-      }
-    });
-
-    // распределение по героям
-    const heroCount = {};
-    list.forEach((m) => {
-      if (!m.hero_id) return;
-      if (!heroCount[m.hero_id]) heroCount[m.hero_id] = { games: 0, wins: 0 };
-      heroCount[m.hero_id].games += 1;
-      if (won(m)) heroCount[m.hero_id].wins += 1;
-    });
-
-    // винрейт по времени суток
-    const dayParts = [
-      { key: "night", label: "Ночь 0–6", from: 0, to: 6, games: 0, wins: 0 },
-      { key: "morning", label: "Утро 6–12", from: 6, to: 12, games: 0, wins: 0 },
-      { key: "day", label: "День 12–18", from: 12, to: 18, games: 0, wins: 0 },
-      { key: "evening", label: "Вечер 18–24", from: 18, to: 24, games: 0, wins: 0 },
-    ];
-    list.forEach((m) => {
-      if (!m.start_time) return;
-      const h = new Date(m.start_time * 1000).getHours();
-      const part = dayParts.find((x) => h >= x.from && h < x.to);
-      if (!part) return;
-      part.games += 1;
-      if (won(m)) part.wins += 1;
-    });
-
-    // статистика по размеру группы: играешь один или полной пятёркой
-    const parties = { solo: { games: 0, wins: 0 }, duo: { games: 0, wins: 0 }, trio: { games: 0, wins: 0 }, five: { games: 0, wins: 0 } };
-    list.forEach((m) => {
-      const size = m.party_size;
-      if (!size) return;
-      const key = size >= 5 ? "five" : size >= 3 ? "trio" : size === 2 ? "duo" : "solo";
-      parties[key].games += 1;
-      if (won(m)) parties[key].wins += 1;
-    });
-
-    const recent = [...list]
-      .filter((m) => m.start_time)
-      .sort((a, b) => b.start_time - a.start_time)
-      .slice(0, 10)
-      .map((m) => ({
-        matchId: m.match_id,
-        heroId: m.hero_id,
-        won: won(m),
-        kills: m.kills || 0,
-        deaths: m.deaths || 0,
-        assists: m.assists || 0,
-        gpm: m.gold_per_min || 0,
-        duration: m.duration || 0,
-        startTime: m.start_time,
-      }));
-
-    const n = list.length;
-    return {
-      n,
-      heroCount,
-      parties: [
-        { label: "Один", ...parties.solo },
-        { label: "Вдвоём", ...parties.duo },
-        { label: "Втроём-вчетвером", ...parties.trio },
-        { label: "Пятёркой", ...parties.five },
-      ].filter((p) => p.games >= 3),
-      recent,
-      dayParts: dayParts
-        .filter((x) => x.games >= 2)
-        .map((x) => ({ label: x.label, winRate: Math.round((x.wins / x.games) * 1000) / 10, games: x.games })),
-      kda: deaths > 0 ? ((kills + assists) / deaths).toFixed(2) : "—",
-      avgKills: (kills / n).toFixed(1),
-      avgDeaths: (deaths / n).toFixed(1),
-      avgAssists: (assists / n).toFixed(1),
-      avgGpm: Math.round(gpm / n),
-      avgXpm: Math.round(xpm / n),
-      avgLh: Math.round(lh / n),
-      avgDuration: Math.round(durationSum / n / 60),
-      bestWin,
-      bestLose,
-      weekday: byWeekday
-        .filter((d) => d.games >= 2)
-        .map((d) => ({ day: d.day, winRate: Math.round((d.wins / d.games) * 1000) / 10, games: d.games })),
-      duration: buckets
-        .filter((b) => b.games >= 2)
-        .map((b) => ({ label: b.label, winRate: Math.round((b.wins / b.games) * 1000) / 10, games: b.games })),
-    };
-  }, [matches]);
-
-  if (!stats) return null;
-
-  const wins = wl?.win || 0;
-  const losses = wl?.lose || 0;
-  const pie = [
-    { name: "Победы", value: wins, color: "#35D68A" },
-    { name: "Поражения", value: losses, color: "#F06464" },
-  ];
-  const total = wins + losses;
-
-  return (
-    <>
-      <div className="two-col" style={styles.twoCol}>
-        <div style={{ ...styles.panel, borderTop: `2px solid ${theme.color}` }}>
-          <div style={styles.panelHeader}>
-            <BarChart3 size={16} color={theme.color} />
-            <span style={{ ...styles.panelTitle, color: theme.color }}>Победы и поражения</span>
-          </div>
-          {total > 0 ? (
-            <div style={{ position: "relative", width: "100%", height: 200 }}>
-              <ResponsiveContainer>
-                <PieChart>
-                  <Pie isAnimationActive={false}
-                    data={pie}
-                    dataKey="value"
-                    innerRadius={58}
-                    outerRadius={82}
-                    paddingAngle={2}
-                    stroke="none"
-                  >
-                    {pie.map((p) => <Cell key={p.name} fill={p.color} />)}
-                  </Pie>
-                  <Tooltip isAnimationActive={false}
-                    contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
-                    itemStyle={{ color: "#E9EDF2" }}
-                    cursor={false}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-              <div style={styles.donutCenter}>
-                <div
-                  style={{
-                    ...styles.donutValue,
-                    color: wins / total >= 0.5 ? "#35D68A" : "#F06464",
-                  }}
-                >
-                  {((wins / total) * 100).toFixed(1)}%
-                </div>
-                <div style={styles.donutSub}>{wins} побед · {losses} поражений</div>
-              </div>
-            </div>
-          ) : (
-            <div style={styles.emptyState}>Нет данных о матчах.</div>
-          )}
-        </div>
-
-        <div style={{ ...styles.panel, borderTop: `2px solid ${theme.color}` }}>
-          <div style={styles.panelHeader}>
-            <Gem size={16} color={theme.color} />
-            <span style={{ ...styles.panelTitle, color: theme.color }}>Средние показатели</span>
-          </div>
-          <div className="stats-grid" style={styles.statsGrid}>
-            <Stat label="KDA" value={stats.kda} />
-            <Stat label="Убийства" value={stats.avgKills} />
-            <Stat label="Смерти" value={stats.avgDeaths} />
-            <Stat label="Помощь" value={stats.avgAssists} />
-            <Stat label="Золото/мин" value={stats.avgGpm} />
-            <Stat label="Опыт/мин" value={stats.avgXpm} />
-            <Stat label="Добито" value={stats.avgLh} />
-            <Stat label="Длина игры" value={`${stats.avgDuration} мин`} />
-          </div>
-          <div style={styles.streakRow}>
-            <span style={{ ...styles.streakChip, borderColor: "#35D68A", color: "#35D68A" }}>
-              Серия побед: {stats.bestWin}
-            </span>
-            <span style={{ ...styles.streakChip, borderColor: "#F06464", color: "#F06464" }}>
-              Серия поражений: {stats.bestLose}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div className="two-col" style={styles.twoCol}>
-        <div style={themedPanel(theme)}>
-          <div style={styles.panelHeader}>
-            <BarChart3 size={16} color={theme.color} />
-            <span style={{ ...styles.panelTitle, color: theme.color }}>Винрейт по дням недели</span>
-          </div>
-          {stats.weekday.length === 0 ? (
-            <div style={styles.emptyState}>Мало данных.</div>
-          ) : (
-            <div style={{ width: "100%", height: 200 }}>
-              <ResponsiveContainer>
-                <BarChart data={stats.weekday} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
-                  <XAxis dataKey="day" tick={{ fill: "#89939F", fontSize: 11 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
-                  <YAxis domain={[0, 100]} tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
-                  <Tooltip isAnimationActive={false}
-                    contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
-                    itemStyle={{ color: "#E9EDF2" }}
-                    cursor={{ fill: theme.tintStrong }}
-                    labelStyle={{ color: "#E9EDF2" }}
-                    formatter={(v, n, p) => [`${v}% (${p.payload.games} игр)`, "Винрейт"]}
-                  />
-                  <Bar isAnimationActive={false} dataKey="winRate" radius={[4, 4, 0, 0]}>
-                    {stats.weekday.map((d) => (
-                      <Cell key={d.day} fill={d.winRate >= 50 ? "#35D68A" : "#F06464"} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </div>
-
-        <div style={themedPanel(theme)}>
-          <div style={styles.panelHeader}>
-            <BarChart3 size={16} color={theme.color} />
-            <span style={{ ...styles.panelTitle, color: theme.color }}>Винрейт по времени суток</span>
-          </div>
-          {stats.dayParts.length === 0 ? (
-            <div style={styles.emptyState}>Мало данных.</div>
-          ) : (
-            <div style={{ width: "100%", height: 200 }}>
-              <ResponsiveContainer>
-                <BarChart data={stats.dayParts} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fill: "#89939F", fontSize: 10 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
-                  <YAxis domain={[0, 100]} tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
-                  <Tooltip isAnimationActive={false}
-                    contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
-                    itemStyle={{ color: "#E9EDF2" }}
-                    cursor={{ fill: theme.tintStrong }}
-                    labelStyle={{ color: "#E9EDF2" }}
-                    formatter={(v, n, p) => [`${v}% (${p.payload.games} игр)`, "Винрейт"]}
-                  />
-                  <Bar isAnimationActive={false} dataKey="winRate" radius={[4, 4, 0, 0]}>
-                    {stats.dayParts.map((d) => (
-                      <Cell key={d.label} fill={d.winRate >= 50 ? "#35D68A" : "#F06464"} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {stats.parties.length > 0 && (
-        <div style={themedPanel(theme)}>
-          <div style={styles.panelHeader}>
-            <Users size={16} color={theme.color} />
-            <span style={{ ...styles.panelTitle, color: theme.color }}>Винрейт по составу группы</span>
-          </div>
-          {stats.parties.map((pt) => {
-            const wr = pt.wins / pt.games;
-            return (
-              <div key={pt.label} style={styles.roleRow}>
-                <span style={styles.matchupName}>{pt.label}</span>
-                <span style={styles.mutedText}>{pt.games} игр</span>
-                <span style={{ ...styles.rolePct, color: wr >= 0.5 ? "#35D68A" : "#F06464" }}>
-                  {(wr * 100).toFixed(0)}%
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      <div className="two-col" style={styles.twoCol}>
-        <HeroMixPanel heroCount={stats.heroCount} heroes={heroes} onOpenCard={onOpenCard} theme={theme} />
-        <RecentMatchesPanel recent={stats.recent} heroes={heroes} onOpenCard={onOpenCard} theme={theme} />
-      </div>
-
-      <div className="two-col" style={styles.twoCol}>
-        <div style={themedPanel(theme)}>
-          <div style={styles.panelHeader}>
-            <BarChart3 size={16} color={theme.color} />
-            <span style={{ ...styles.panelTitle, color: theme.color }}>Винрейт по длине игры</span>
-          </div>
-          {stats.duration.length === 0 ? (
-            <div style={styles.emptyState}>Мало данных.</div>
-          ) : (
-            <div style={{ width: "100%", height: 200 }}>
-              <ResponsiveContainer>
-                <BarChart data={stats.duration} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fill: "#89939F", fontSize: 11 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
-                  <YAxis domain={[0, 100]} tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
-                  <Tooltip isAnimationActive={false}
-                    contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
-                    itemStyle={{ color: "#E9EDF2" }}
-                    cursor={{ fill: theme.tintStrong }}
-                    labelStyle={{ color: "#E9EDF2" }}
-                    formatter={(v, n, p) => [`${v}% (${p.payload.games} игр)`, "Винрейт"]}
-                  />
-                  <Bar isAnimationActive={false} dataKey="winRate" radius={[4, 4, 0, 0]}>
-                    {stats.duration.map((d) => (
-                      <Cell key={d.label} fill={d.winRate >= 50 ? "#35D68A" : "#F06464"} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </div>
-      </div>
-    </>
-  );
-}
-
-function PeersPanel({ peers, theme = DEFAULT_RANK_THEME }) {
+function PeersPanel({ peers }) {
   const top = useMemo(() => {
     if (!Array.isArray(peers)) return [];
-    return peers
-      .filter((p) => p.games >= 5 && p.personaname)
-      .map((p) => ({ ...p, winRate: p.win / p.games }))
-      .sort((a, b) => b.games - a.games)
-      .slice(0, 10);
+    return peers.filter((p) => p.games >= 5 && p.personaname).sort((a, b) => b.games - a.games).slice(0, 10);
   }, [peers]);
 
   if (top.length === 0) return null;
 
   return (
-    <div style={themedPanel(theme)}>
-      <div style={styles.panelHeader}>
-        <Handshake size={16} color={theme.color} />
-        <span style={{ ...styles.panelTitle, color: theme.color }}>Синергия с союзниками</span>
-      </div>
+    <section>
+      <h2 className="pf-h">С кем ты играешь</h2>
       {top.map((p) => (
-        <div key={p.account_id} style={styles.roleRow}>
-          {p.avatar ? (
-            <img src={p.avatar} alt="" style={styles.matchupIcon} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
-          ) : (
-            <div style={{ ...styles.matchupIcon, background: "#1C242C" }} />
-          )}
-          <span style={styles.matchupName}>{p.personaname}</span>
-          <span style={styles.mutedText}>{p.games} игр</span>
-          <span style={{ ...styles.rolePct, color: p.winRate >= 0.5 ? "#35D68A" : "#F06464" }}>
-            {(p.winRate * 100).toFixed(0)}%
-          </span>
-        </div>
+        <WinRow key={p.account_id} label={p.personaname} games={p.games} wins={p.win}
+          lead={p.avatar ? <img src={p.avatar} alt="" style={{ width: 36 }} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} /> : null} />
       ))}
-    </div>
+    </section>
   );
 }
 
@@ -6070,6 +5639,9 @@ function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null }) {
     });
   }, [state.list, heroFilter, dateFrom, dateTo]);
 
+  const wins = filtered.filter((m) => (m.player_slot < 128) === m.radiant_win).length;
+  const dayLabel = (m) => (m.start_time ? new Date(m.start_time * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) : "Без даты");
+
   if (!accountId) {
     return (
       <div style={styles.body}>
@@ -6119,92 +5691,68 @@ function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null }) {
         <MatchDetail matchId={openMatch} heroes={heroes} accountId={accountId} onClose={() => setOpenMatch(null)} onOpenCard={onOpenCard} />
       ) : (
         <>
-          <div style={styles.panel}>
-            <div style={styles.panelHeader}>
-              <span style={styles.panelTitle}>Фильтры</span>
+          <div className="pf-hero">
+            <div>
+              <div className="pf-num pf-big">
+                <span style={{ color: "#35D68A" }}>{wins}</span>:<span style={{ color: "#F06464" }}>{filtered.length - wins}</span>
+              </div>
+              <div>побед и поражений в {filtered.length} {plural(filtered.length, "матче", "матчах", "матчах")} из списка</div>
             </div>
+          </div>
 
-            <div style={styles.filterRow}>
-              <label style={styles.filterLabel}>Герой</label>
-              <select
-                style={styles.filterInput}
-                value={heroFilter}
-                onChange={(e) => setHeroFilter(e.target.value)}
-              >
+          <div className="pf-filters">
+            <label>Герой
+              <select style={styles.filterInput} value={heroFilter} onChange={(e) => setHeroFilter(e.target.value)}>
                 <option value="all">Все герои</option>
                 {playedHeroes.map((h) => (
                   <option key={h.id} value={String(h.id)}>{h.localized_name}</option>
                 ))}
               </select>
-            </div>
-
-            <div style={styles.filterRow}>
-              <label style={styles.filterLabel}>С даты</label>
+            </label>
+            <label>С даты
               <input type="date" style={styles.filterInput} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-            </div>
-
-            <div style={styles.filterRow}>
-              <label style={styles.filterLabel}>По дату</label>
+            </label>
+            <label>По дату
               <input type="date" style={styles.filterInput} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-            </div>
-
+            </label>
             {(heroFilter !== "all" || dateFrom || dateTo) && (
-              <button
-                style={{ ...styles.tourGo, marginTop: 10 }}
-                onClick={() => { setHeroFilter("all"); setDateFrom(""); setDateTo(""); }}
-              >
-                Сбросить фильтры
+              <button style={styles.tourGo} onClick={() => { setHeroFilter("all"); setDateFrom(""); setDateTo(""); }}>
+                Сбросить
               </button>
             )}
           </div>
 
-          <div style={styles.panel}>
-            <div style={styles.panelHeader}>
-              <span style={styles.panelTitle}>
-                История матчей {state.list ? `(${filtered.length})` : ""}
-              </span>
-            </div>
-
+          <div>
             {state.loading && !state.list && <SkeletonRows count={6} />}
             {state.error && <div style={styles.emptyState}>{state.error}</div>}
             {!state.loading && !state.error && state.list && filtered.length === 0 && (
               <div style={styles.emptyState}>Матчей по этим фильтрам нет.</div>
             )}
 
-            {filtered.map((m) => {
+            {filtered.map((m, index) => {
               const hero = heroById(m.hero_id);
               const won = (m.player_slot < 128) === m.radiant_win;
-              const d = m.start_time ? new Date(m.start_time * 1000) : null;
+              const day = dayLabel(m);
+              const newDay = index === 0 || dayLabel(filtered[index - 1]) !== day;
+              const tag = tags[m.match_id];
               return (
-                <div
-                  key={m.match_id}
-                  className="role-row"
-                  style={{ ...styles.roleRow, borderLeft: `3px solid ${won ? "#35D68A" : "#F06464"}`, paddingLeft: 8 }}
-                  onClick={() => setOpenMatch(String(m.match_id))}
-                >
-                  <HeroIcon hero={hero} style={styles.matchupIcon} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={styles.matchupName}>{hero ? hero.localized_name : "Герой"}</div>
-                    <div style={{ ...styles.mutedText, fontSize: 11 }}>
-                      {m.kills}/{m.deaths}/{m.assists} · {Math.round((m.duration || 0) / 60)} мин
-                      {d ? ` · ${d.toLocaleDateString("ru-RU")}` : ""}
-                    </div>
-                    {tags[m.match_id] && (
-                      <span
-                        style={{
-                          ...styles.matchTag,
-                          color: tags[m.match_id].color,
-                          borderColor: tags[m.match_id].color,
-                        }}
-                      >
-                        {tags[m.match_id].label}
+                <React.Fragment key={m.match_id}>
+                  {newDay && <div className="pf-day"><span className="pf-num" style={{ fontSize: 26 }}>{day}</span></div>}
+                  <button className="pf-row pf-match" onClick={() => setOpenMatch(String(m.match_id))}>
+                    <HeroIcon hero={hero} field="img" />
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: "block", fontWeight: 600 }}>{hero ? hero.localized_name : "Герой"}</span>
+                      <span style={{ display: "block", color: "#89939F", fontSize: 12 }}>
+                        {Math.round((m.duration || 0) / 60)} мин
+                        {tag && <span style={{ color: tag.color }}> · {tag.label}</span>}
                       </span>
-                    )}
-                  </div>
-                  <span style={{ ...styles.rolePct, color: won ? "#35D68A" : "#F06464" }}>
-                    {won ? "Победа" : "Пораж."}
-                  </span>
-                </div>
+                    </span>
+                    <span className="pf-num" style={{ fontSize: 24, whiteSpace: "nowrap" }}>{m.kills} / {m.deaths} / {m.assists}</span>
+                    <span className="pf-num" style={{ flex: "0 0 74px", textAlign: "right", fontSize: 22, color: won ? "#35D68A" : "#F06464" }} title={won ? "Победа" : "Поражение"}>
+                      {won ? "Победа" : "Пораж."}
+                    </span>
+                  </button>
+                </React.Fragment>
               );
             })}
 
