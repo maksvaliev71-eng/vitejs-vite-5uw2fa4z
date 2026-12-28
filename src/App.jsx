@@ -5940,6 +5940,8 @@ function ParseRequestBlock({ matchId, startTime, onCheck }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.status, state.at]);
 
+  const bigButton = { ...styles.homeCta, width: "100%", minHeight: 52, marginTop: 14, justifyContent: "center", fontSize: 17 };
+
   /* Valve удаляет реплеи примерно через две недели — для старых матчей разбор
      невозможен в принципе, и предлагать его бессмысленно. */
   const REPLAY_LIFETIME_DAYS = 14;
@@ -5959,39 +5961,42 @@ function ParseRequestBlock({ matchId, startTime, onCheck }) {
   }
 
   return (
-    <div style={styles.parseBlock}>
-      <div style={{ ...styles.mutedText, fontSize: 12 }}>
-        Реплей этого матча ещё не разобран, поэтому нет драк, полученного урона и кривой
-        преимущества. Разбор можно запросить — он занимает несколько минут.
-      </div>
-      {state.status === "idle" && (
-        <button style={{ ...styles.tourGo, marginTop: 8 }} onClick={run}>Запросить разбор</button>
+    <div style={{ background: "#141920", borderTop: "3px solid #35D68A", padding: 20 }}>
+      <h2 className="pf-h">{state.status === "queued" ? "Реплей разбирается" : "Открой полный разбор"}</h2>
+      {state.status !== "queued" && (
+        <div style={{ ...styles.mutedText, fontSize: 14 }}>
+          Реплей ещё не разобран, поэтому драк, оценок и перевеса по золоту пока нет.
+          Запроси разбор, обычно он занимает несколько минут.
+        </div>
+      )}
+      {(state.status === "idle" || state.status === "error") && (
+        <button style={bigButton} onClick={run}>Запросить разбор</button>
       )}
       {state.status === "loading" && (
-        <div style={{ ...styles.mutedText, fontSize: 12, marginTop: 8 }}>Отправляю запрос…</div>
+        <div style={{ ...styles.mutedText, fontSize: 14, marginTop: 8 }}>Отправляю запрос…</div>
       )}
       {state.status === "queued" && (
         <>
-          <div style={{ ...styles.mutedText, fontSize: 12, marginTop: 8, color: "#35D68A" }}>
+          <div style={{ ...styles.mutedText, fontSize: 14, marginTop: 8, color: "#35D68A" }}>
             Матч в очереди на разбор
             {state.at ? ` с ${new Date(state.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}` : ""}.
             Страница проверяет готовность сама и покажет разбор, как только он появится.
           </div>
-          <button style={{ ...styles.tourGo, marginTop: 8 }} onClick={recheck} disabled={checking}>
+          <button style={bigButton} onClick={recheck} disabled={checking}>
             {checking ? "Проверяю…" : "Проверить готовность"}
           </button>
           {checkedAt && !checking && (
-            <div role="status" style={{ ...styles.mutedText, fontSize: 12, marginTop: 6 }}>
+            <div role="status" style={{ ...styles.mutedText, fontSize: 14, marginTop: 6 }}>
               Пока не готов. Проверено в {new Date(checkedAt).toLocaleTimeString("ru-RU")}.
             </div>
           )}
           {Date.now() - (state.at || 0) > 15 * 60 * 1000 && (
-            <button style={{ ...styles.tourGo, marginTop: 8 }} onClick={run}>Запросить ещё раз</button>
+            <button style={{ ...styles.tourGo, marginTop: 10 }} onClick={run}>Запросить ещё раз</button>
           )}
         </>
       )}
       {state.status === "error" && (
-        <div style={{ ...styles.mutedText, fontSize: 12, marginTop: 8, color: "#F06464" }}>{state.error}</div>
+        <div style={{ ...styles.mutedText, fontSize: 14, marginTop: 8, color: "#F06464" }}>{state.error}</div>
       )}
     </div>
   );
@@ -6112,7 +6117,11 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
             </button>
           )}
 
-          <TeamfightsPanel key={matchId} match={m} heroById={heroById} itemCatalog={itemCatalog} />
+          {!Array.isArray(m.radiant_gold_adv) && <ParseRequestBlock key={matchId} matchId={matchId} startTime={m.start_time} onCheck={refresh} />}
+
+          {Array.isArray(m.radiant_gold_adv) && (
+            <TeamfightsPanel key={matchId} match={m} heroById={heroById} itemCatalog={itemCatalog} />
+          )}
 
           {checkpoints.length > 0 && (
             <div style={styles.panel}>
@@ -6223,8 +6232,6 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
           )}
 
           <PersonalReview match={m} accountId={accountId} heroById={heroById} itemCatalog={itemCatalog} />
-
-          {!Array.isArray(m.radiant_gold_adv) && <ParseRequestBlock key={matchId} matchId={matchId} startTime={m.start_time} onCheck={refresh} />}
 
           <LaneOutcomes match={m} heroById={heroById} />
 
