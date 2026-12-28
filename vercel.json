@@ -28,5 +28,22 @@
         }
       ]
     }
-  ]
+  ],
+  "images": {
+    "sizes": [
+      256,
+      640
+    ],
+    "remotePatterns": [
+      {
+        "protocol": "https",
+        "hostname": "cdn.cloudflare.steamstatic.com",
+        "pathname": "^/apps/dota2/(images|videos)/dota_react/heroes/.*$"
+      }
+    ],
+    "minimumCacheTTL": 2678400,
+    "formats": [
+      "image/webp"
+    ]
+  }
 }

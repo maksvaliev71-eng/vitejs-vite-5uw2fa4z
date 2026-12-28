@@ -81,38 +81,39 @@ function Toast({ message, onClose }) {
   );
 }
 
-function HeroIcon({ hero, field = "icon", style, alt }) {
-  const [failed, setFailed] = useState(false);
+/* Портреты берём у Valve и просим Vercel отдать их сжатыми: 256 точек для списков, 640 для больших.
+   Если сжатие не ответило несколько раз подряд, до перезагрузки берём картинки напрямую. */
+let resizeFails = 0;
+const resized = (url, width) => `/_vercel/image?url=${encodeURIComponent(url.split("?")[0])}&w=${width}&q=80`;
+
+/* Портрет героя. Маленькие иконки мини-карты не используем: на телефоне они мылятся. */
+function HeroIcon({ hero, style, alt }) {
+  const [step, setStep] = useState(() => (resizeFails > 2 ? 1 : 0));
   if (!hero) return <span style={{ ...style, background: "#2A3744", display: "inline-block" }} />;
-  const a = ATTR[hero.primary_attr] || ATTR.all;
-  if (failed) {
+  if (step > 1) {
     return (
-      <div
-        style={{
-          ...style,
-          background: a.color,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: "#0B0F14",
-          fontFamily: "'Onest', sans-serif",
-          fontWeight: 700,
-          fontSize: (parseInt(style?.width, 10) || 24) * 0.5,
-          flexShrink: 0,
-        }}
-      >
+      <div style={{ ...style, background: "#2A3744", display: "flex", alignItems: "center", justifyContent: "center", color: "#F1F4F7", fontWeight: 700, fontSize: 15, flexShrink: 0 }}>
         {hero.localized_name.charAt(0)}
       </div>
     );
   }
   return (
-    <img
-      src={img(hero[field])}
-      alt={alt || ""}
-      style={style}
-      loading="lazy"
-      onError={() => setFailed(true)}
-    />
+    <img src={step ? img(hero.img) : resized(img(hero.img), 256)} alt={alt || ""} style={{ objectFit: "cover", ...style }} loading="lazy" decoding="async"
+      onError={() => { if (!step) resizeFails += 1; setStep(step + 1); }} />
+  );
+}
+
+/* Большая картинка: герой в полный рост поверх размытого портрета. Пока он грузится или если его нет, видно сам портрет. */
+function HeroArt({ hero }) {
+  const [ready, setReady] = useState(false);
+  const [step, setStep] = useState(() => (resizeFails > 2 ? 1 : 0)); // 0 сжатая, 1 напрямую, 2 нет картинки
+  if (!hero) return <span className="ha" />;
+  const full = img(hero.img).split("?")[0].replace("/images/dota_react/heroes/", "/videos/dota_react/heroes/renders/");
+  return (
+    <div className={`ha${ready ? " on" : ""}`} role="img" aria-label={hero.localized_name}>
+      <HeroIcon hero={hero} />
+      {step < 2 && <img className="ha-full" src={step ? full : resized(full, 640)} alt="" loading="lazy" decoding="async" onLoad={() => setReady(true)} onError={() => { if (!step) resizeFails += 1; setStep(step + 1); }} />}
+    </div>
   );
 }
 
@@ -1029,6 +1030,11 @@ function App() {
         .nav-sub .on::before { content: ""; position: absolute; left: -8px; width: 14px; height: 16px; background: #35D399; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
         .nav-patch { margin: 22px 12px 0; font-size: 14px; color: #9AA6B3; }
         .nav-patch button { display: block; min-height: 32px; padding: 0; border: 0; background: transparent; color: #35D399; font-size: 14px; cursor: pointer; }
+        .ha { display: block; position: relative; overflow: hidden; width: 100%; height: 100%; background: #202B36; }
+        .ha > :first-child { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+        .ha.on > :first-child { filter: blur(16px) brightness(.62) saturate(1.25); transform: scale(1.3); }
+        .ha-full { position: absolute; left: 50%; top: -5%; width: auto; max-width: none; height: 160%; transform: translateX(-50%); opacity: 0; transition: opacity .35s; }
+        .ha.on .ha-full { opacity: 1; }
         .hx { clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
         .sec-tabs { display: none; }
         .all-sec { display: none; }
@@ -1250,7 +1256,7 @@ function App() {
         .deck-tile figcaption { font-size: 13px; line-height: 1.2; color: #9AA6B3; }
         .deck-tip { display: flex; gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 2px solid #35D399; color: #35D399; }
         .deck-tip p { margin: 0; color: #F1F4F7; font-size: 17px; font-weight: 500; line-height: 1.4; }
-        .deck-portrait img, .deck-portrait > span { width: 100% !important; max-width: 360px; height: auto !important; aspect-ratio: 16 / 9; object-fit: cover; }
+        .deck-portrait > * { width: 100%; max-width: 420px; height: auto; margin: 0 auto; aspect-ratio: 16 / 10; }
         .deck-counts { display: flex; justify-content: center; gap: 28px; margin-top: 22px; }
         .deck-counts div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
         .deck-counts b { font-size: 52px; }
@@ -1285,7 +1291,7 @@ function App() {
         .deck-events span { font-size: 13px; padding: 3px 8px; border-left: 3px solid; background: #202B36; }
         .deck-stars { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
         .deck-star { border-top: 3px solid; padding-top: 6px; min-width: 0; }
-        .deck-star img { width: 28px; height: 28px; }
+        .deck-star img { width: 50px; height: 28px; }
         .deck-used .deck-tile { width: 76px; }
         .deck-used .deck-tile img { filter: none; border-color: #35D399; }
         .sb-stars { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; text-align: center; }
@@ -1307,7 +1313,7 @@ function App() {
         .dr-point b { display: block; font-weight: 600; }
         .dr-point small { color: #9AA6B3; font-size: 14px; }
         .dr-icons { display: flex; gap: 3px; flex-shrink: 0; }
-        .dr-icons img, .dr-better img { width: 28px; height: 28px; }
+        .dr-icons img, .dr-better img { width: 44px; height: 28px; }
         .dr-better { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-bottom: 8px; }
         .dr-better > span { display: inline-flex; align-items: center; gap: 8px; }
         .dr-better b { color: #35D399; font-size: 20px; }
@@ -1358,13 +1364,13 @@ function App() {
         .ld-input { display: flex; gap: 8px; }
         .ld-mic { width: 52px; flex-shrink: 0; border: 0; border-radius: 6px; background: #2A3744; color: #35D399; cursor: pointer; }
         .ld-mic[aria-pressed="true"] { background: #F06B75; color: #0B0F14; }
-        .ld-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 4px; }
-        .ld-hero { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; aspect-ratio: 1; }
+        .ld-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 5px; }
+        .ld-hero { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; aspect-ratio: 16 / 10; }
         .ld-hero > :first-child { display: block; width: 100% !important; height: 100% !important; object-fit: cover; background: #202B36; }
         .ld-hero:disabled { opacity: 0.2; }
         .ld-found { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
         .ld-found .ld-hero { display: flex; align-items: center; gap: 10px; aspect-ratio: auto; min-height: 52px; background: #202B36; text-align: left; font-weight: 600; font-size: 15px; }
-        .ld-found .ld-hero > :first-child { width: 52px !important; height: 52px !important; flex-shrink: 0; }
+        .ld-found .ld-hero > :first-child { width: 84px !important; height: 52px !important; flex-shrink: 0; }
 
         .ld-stage { font-size: 15px; line-height: 1.45; color: #9AA6B3; }
         .ld-stage b { color: #F1F4F7; }
@@ -1475,7 +1481,7 @@ function App() {
         @media (min-width: 760px) { .hb-strip { grid-template-columns: repeat(20, minmax(0, 1fr)); max-width: 860px; } }
         .hb-strip button { padding: 0 0 4px; border: 0; border-bottom: 5px solid #20A978; background: none; opacity: 0.55; cursor: pointer; aspect-ratio: auto; }
         .hb-strip button.hit { border-bottom-color: #F06B75; opacity: 1; }
-        .hb-strip button > * { display: block; width: 100% !important; height: auto !important; aspect-ratio: 1; object-fit: contain; }
+        .hb-strip button > * { display: block; width: 100% !important; height: auto !important; aspect-ratio: 1; }
         .hb-row { padding: 16px 0; border-bottom: 1px solid #2A3744; }
         .hb-row h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 6px; font-size: 18px; }
         .hb-row h3 .pf-num { font-size: 26px; white-space: nowrap; }
@@ -1494,7 +1500,7 @@ function App() {
         .pt-man .pt-line { color: #9AA6B3; } .pt-man .pt-line b { color: #F1F4F7; }
         .pt-best { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; color: #9AA6B3; font-size: 14px; }
         .pt-best i { display: flex; align-items: center; gap: 6px; font-style: normal; color: #F1F4F7; }
-        .pt-best i > :first-child { width: 28px !important; height: 28px !important; }
+        .pt-best i > :first-child { width: 50px !important; height: 28px !important; }
         .nc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 118px; align-items: center; gap: 12px; min-height: 52px; border-bottom: 1px solid #2A3744; }
         .nc-row span { font-size: 15px; } .nc-row small { display: block; color: #9AA6B3; font-size: 14px; }
         .nc-row b { font-size: 26px; } .nc-row em { font-style: normal; font-size: 14px; text-align: right; }
@@ -1543,7 +1549,7 @@ function App() {
         .db-cands small { display: block; margin-top: 7px; font-size: 15px; line-height: 1.4; color: #C9D2DB; }
         .db-point { display: flex; align-items: center; gap: 14px; min-height: 60px; }
         .db-point > span { display: flex; flex-shrink: 0; }
-        .db-point > span > * { width: 38px !important; height: 38px !important; }
+        .db-point > span > * { width: 60px !important; height: 38px !important; margin-right: 3px; }
         .db-point p { flex: 1; margin: 0; line-height: 1.4; }
         .db-point > b { font-size: 26px; }
         .db-pick { display: flex; align-items: center; gap: 12px; flex: 1; width: 100%; min-height: 46px; padding: 0; border: 0; background: none; color: #F1F4F7; font: inherit; text-align: left; cursor: pointer; }
@@ -1627,8 +1633,9 @@ function App() {
         .hm-cards small { display: block; margin-top: 7px; font-size: 15px; line-height: 1.4; color: #9AA6B3; }
         @media (max-width: 1240px) { .hm-prog { grid-template-columns: 1fr; } .hm-cols { grid-template-columns: 1fr; } }
         @media (max-width: 700px) {
-          .hero-band-pic { position: relative; width: 100%; height: 190px; margin-top: 14px; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
-          .hero-band-pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 40%, #171F28); }
+          .hero-band-pic { position: relative; width: 100%; height: 236px; clip-path: polygon(32% 0, 100% 0, 100% 100%, 5% 100%); }
+          .hero-band-pic ~ .hero-band-text { padding-top: 0; margin-top: -24px; }
+          .hero-band:has(.hero-band-pic) .hero-band-bg { height: 236px; }
           .hm-title { font-size: 56px; }
           .hero-band-text > div > div:last-child > * { flex: 1 1 140px; padding: 0 12px !important; }
           .hm-nums { grid-template-columns: 1fr 1fr; } .hm-strip { grid-template-columns: repeat(10, minmax(0, 1fr)); }
@@ -1648,7 +1655,7 @@ function App() {
         .ct-val b { font-size: 36px; } .ct-val i { display: block; height: 10px; margin-top: 5px; background: #2A3744; } .ct-val u { display: block; height: 100%; }
         @media (max-width: 860px) {
           .ct-head { grid-template-columns: 1fr; gap: 12px; padding: 0 0 16px; background: #171F28; } .ct-head > :first-child { height: 150px !important; }
-          .ct-head > div:not(.ct-pick), .ct-head > button { margin: 0 16px !important; } .ct-pick { top: auto; bottom: auto; margin-top: 260px; }
+          .ct-head > div:not(.ct-pick, .ha), .ct-head > button { margin: 0 16px !important; } .ct-pick { top: auto; bottom: auto; margin-top: 260px; }
           .ct-row { grid-template-columns: 86px minmax(0, 1fr) auto; gap: 4px 12px; padding: 0 12px 0 0; } .ct-n { display: none; }
           .ct-row > :nth-child(2) { grid-row: 1 / 3; width: 86px !important; height: 100% !important; min-height: 104px; }
           .ct-name { grid-area: 1 / 2; align-self: end; padding-top: 10px; } .ct-why { grid-area: 2 / 2 / 3 / 4; align-self: start; padding-bottom: 12px; } .ct-why b { font-size: 15px; } .ct-why small { font-size: 14px; } .ct-name small { font-size: 13px; }
@@ -2195,7 +2202,7 @@ function HomeTab({ heroes, setTab, onOpenHero, steamId, onOpenMatch }) {
           <path d="M620 0h520v440H366z" fill="#20A978" />
           <path d="M960 0h180v440H706z" fill="#17795A" />
         </svg>
-        {axe ? !artFailed && <img className="hero-band-art" src="/axe.svg" alt="" onError={() => setArtFailed(true)} /> : hero && <div className="hero-band-pic"><HeroIcon hero={hero} field="img" /></div>}
+        {axe ? !artFailed && <img className="hero-band-art" src="/axe.svg" alt="" onError={() => setArtFailed(true)} /> : hero && <div className="hero-band-pic"><HeroArt key={hero.id} hero={hero} /></div>}
 
         <div className="hero-band-text">
           <div style={{ position: "relative", maxWidth: 400 }}>
@@ -2251,7 +2258,7 @@ function HomeTab({ heroes, setTab, onOpenHero, steamId, onOpenMatch }) {
             <div className="hm-cards">
               {cards.map((x) => (
                 <button key={x.hero.id} onClick={() => onOpenHero(x.hero.id)}>
-                  <HeroIcon hero={x.hero} field="img" />
+                  <HeroArt key={x.hero.id} hero={x.hero} />
                   <span><span className="pf-num"><b>{x.hero.localized_name}</b><b style={{ color: "#35D399" }}>{x.own != null ? `${Math.round(x.own * 100)}%` : pct(x.winRate)}</b></span>
                     <small>{x.own != null ? `Твои ${gamesWord(x.games)}. ${x.meta >= 0.515 ? "И в патче он силён" : x.meta <= 0.485 ? "Но в патче он слаб" : "В патче он средний"}: ${pct(x.meta)}.` : `${Math.round(x.picks / 1000)} тыс. игр у всех рангов.`}</small></span>
                 </button>
@@ -2262,7 +2269,7 @@ function HomeTab({ heroes, setTab, onOpenHero, steamId, onOpenMatch }) {
             <div style={styles.homeCardHead}><h2 className="pf-h" style={{ margin: 0 }}>{mine.length ? "Сильны сейчас" : "Тоже сильны"}</h2><button style={styles.linkBtn} onClick={() => setTab("roles")}>Все</button></div>
             {topMeta.slice(mine.length ? 0 : 3, mine.length ? 5 : 8).map(({ hero: h, winRate }) => (
               <button key={h.id} style={styles.metaRow} onClick={() => onOpenHero(h.id)}>
-                <HeroIcon hero={h} field="img" style={styles.metaImg} /><span style={{ flex: 1, minWidth: 0 }}>{h.localized_name}</span><b className="pf-num" style={{ fontSize: 26, color: "#35D399" }}>{pct(winRate)}</b>
+                <HeroIcon hero={h} style={styles.metaImg} /><span style={{ flex: 1, minWidth: 0 }}>{h.localized_name}</span><b className="pf-num" style={{ fontSize: 26, color: "#35D399" }}>{pct(winRate)}</b>
               </button>
             ))}
             <button style={{ ...styles.linkBtn, marginTop: 10 }} onClick={() => setTab("patches")}>Что изменилось в патче</button>
@@ -2285,7 +2292,7 @@ function DashCard({ title, rows, onOpenHero }) {
       {rows.length === 0 && <SkeletonRows count={4} />}
       {rows.map(({ hero, value }) => (
         <button key={hero.id} style={styles.metaRow} onClick={() => onOpenHero(hero.id)}>
-          <HeroIcon hero={hero} field="img" style={styles.metaImg} />
+          <HeroIcon hero={hero} style={styles.metaImg} />
           <span style={{ flex: 1, minWidth: 0 }}>{hero.localized_name}</span>
           <b style={{ color: "#9AA6B3" }}>{value}</b>
         </button>
@@ -2591,7 +2598,7 @@ function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut, onOpenMyHer
                   {topHeroes.length === 0 && <div style={styles.mutedText}>Недостаточно данных.</div>}
                   {topHeroes.map((h) => (
                     <WinRow key={h.hero_id} label={h.hero.localized_name} games={h.games} wins={h.win}
-                      lead={<HeroIcon hero={h.hero} field="img" />} onClick={() => (accountId === parseSteamAccountId(steamIdFromUrl || "") ? onOpenMyHero(h.hero.id) : onOpenCard(h.hero.id))} />
+                      lead={<HeroIcon hero={h.hero} />} onClick={() => (accountId === parseSteamAccountId(steamIdFromUrl || "") ? onOpenMyHero(h.hero.id) : onOpenCard(h.hero.id))} />
                   ))}
                   <p className="pf-note" style={{ marginTop: 8 }}>Нажми на героя, чтобы разобрать свои игры на нём.</p>
                 </section>
@@ -2836,7 +2843,7 @@ function HeroCardTab({ heroes, selected, selectedId, setSelectedId }) {
       <div style={styles.detail}>
         <div>
           <div className="hc-top">
-            <div className="hc-art"><HeroIcon hero={selected} field="img" alt={selected.localized_name} /></div>
+            <div className="hc-art"><HeroArt key={selected.id} hero={selected} /></div>
             <div style={{ flex: "1 1 260px", minWidth: 0 }}>
               <h1 className="pf-num hc-name">{selected.localized_name}</h1>
               <div style={{ color: "#9AA6B3" }}>
@@ -3492,7 +3499,7 @@ function DraftTab({ heroes, onOpenCard }) {
     }
     return (
       <div key={index} className="db-hero">
-        <button onClick={() => onOpenCard(h.id)} aria-label={`Карточка: ${h.localized_name}`}><HeroIcon hero={h} field="img" /></button>
+        <button onClick={() => onOpenCard(h.id)} aria-label={`Карточка: ${h.localized_name}`}><HeroIcon hero={h} /></button>
         <i className="hx pf-num">{index + 1}</i>
         <b>{h.localized_name}</b>
         <button className="db-x" onClick={() => clear(side, index)} aria-label={`Убрать ${h.localized_name}`}><X size={16} /></button>
@@ -3580,7 +3587,7 @@ function DraftTab({ heroes, onOpenCard }) {
                 const why = pickReasons(x, heroById);
                 return (
                   <button key={x.hero.id} className={i === 0 ? "best" : ""} onClick={() => put(x.hero.id)} aria-label={`Взять: ${x.hero.localized_name}`}>
-                    <HeroIcon hero={x.hero} field="img" />
+                    <HeroIcon hero={x.hero} />
                     <span><span className="pf-num"><b>{x.hero.localized_name}</b><b style={{ color: x.score >= 0 ? "#35D399" : "#F06B75" }}>{pp(x.score)}</b></span>
                       <small>{why.length ? why.join(" ") : "Просто силён в обычных матчах сейчас."}</small></span>
                   </button>
@@ -3644,7 +3651,7 @@ function DraftTab({ heroes, onOpenCard }) {
             <div style={styles.pickerList}>
               {found.map((h) => (
                 <div key={h.id} style={styles.pickerItem}>
-                  <button className="db-pick" onClick={() => put(h.id)}><HeroIcon hero={h} field="img" />{h.localized_name}</button>
+                  <button className="db-pick" onClick={() => put(h.id)}><HeroIcon hero={h} />{h.localized_name}</button>
                   <button style={styles.starBtn} onClick={() => togglePool(h.id)} aria-label={pool.includes(h.id) ? "Убрать из моих героев" : "В мои герои"}>
                     <Star size={18} fill={pool.includes(h.id) ? "#35D399" : "none"} color="#35D399" />
                   </button>
@@ -3975,7 +3982,7 @@ function CounterTableTab({ heroes, selected, selectedId, setSelectedId }) {
   return (
     <div style={styles.body}>
       <section className="ct-head">
-        <HeroIcon hero={selected} field="img" />
+        <HeroArt key={selected.id} hero={selected} />
         <div>
           <h1 className="pf-num">{selected.localized_name}</h1>
           <p>{!loading && mode === "counters" && rows.length > 0 && !search && !pos ? `Хуже всего ему против ${rows.slice(0, 3).map((r) => r.enemy.localized_name).join(", ")}` : "Кто его контрит, кого контрит он и с кем он хорош"}</p>
@@ -3988,7 +3995,7 @@ function CounterTableTab({ heroes, selected, selectedId, setSelectedId }) {
               <input autoFocus style={styles.dropdownInput} placeholder="Найти героя…" value={heroQuery} onChange={(e) => setHeroQuery(e.target.value)} />
             </div>
             <div style={styles.dropdownList}>
-              {filteredHeroList.map((h) => <button key={h.id} className="db-pick" onClick={() => { setSelectedId(h.id); setPickerOpen(false); setHeroQuery(""); setFull(false); }}><HeroIcon hero={h} field="img" />{h.localized_name}</button>)}
+              {filteredHeroList.map((h) => <button key={h.id} className="db-pick" onClick={() => { setSelectedId(h.id); setPickerOpen(false); setHeroQuery(""); setFull(false); }}><HeroIcon hero={h} />{h.localized_name}</button>)}
             </div>
           </div>
         )}
@@ -4030,7 +4037,7 @@ function CounterTableTab({ heroes, selected, selectedId, setSelectedId }) {
           return (
             <button className="ct-row" key={r.enemy.id} onClick={() => { setSelectedId(r.enemy.id); setFull(false); window.scrollTo(0, 0); }} aria-label={`Открыть: ${r.enemy.localized_name}`}>
               <span className="pf-num ct-n">{i + 1}</span>
-              <HeroIcon hero={r.enemy} field="img" />
+              <HeroIcon hero={r.enemy} />
               <span className="ct-name"><b>{r.enemy.localized_name}</b><small>{r.games.toLocaleString("ru-RU")} {plural(r.games, "игра", "игры", "игр")}</small></span>
               <span className="ct-why"><b style={{ color: c }}>{mode === "beaten" ? ["Немного легче", "Заметно легче", "Удобный соперник"][e.level] : e.tag}</b><small>{e.why}</small></span>
               <span className="ct-val"><b className="pf-num" style={{ color: c }}>{(r.rate * 100).toFixed(1).replace(".", ",")}%</b><i><u style={{ width: `${Math.min(100, Math.max(4, (r.power - 0.5) * 1100))}%`, background: c }} /></i></span>
@@ -4180,7 +4187,7 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
           {playerLoading && <SkeletonRows count={6} />}
           {playerError && <div style={styles.emptyState}>{playerError}</div>}
           {player && list.length === 0 && <div style={styles.emptyState}>Игр на этом герое не нашлось.</div>}
-          {list.slice(0, 40).map((x) => <WinRow key={x.hero.id} label={x.hero.localized_name} games={x.games} wins={x.wins} lead={<HeroIcon hero={x.hero} field="img" />} onClick={() => { setHeroId(x.hero.id); window.scrollTo(0, 0); }} />)}
+          {list.slice(0, 40).map((x) => <WinRow key={x.hero.id} label={x.hero.localized_name} games={x.games} wins={x.wins} lead={<HeroIcon hero={x.hero} />} onClick={() => { setHeroId(x.hero.id); window.scrollTo(0, 0); }} />)}
         </div>
       </div>
     );
@@ -4189,13 +4196,13 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
   const farmRank = result?.games >= 10 && pos != null && pos <= 3 && bench.key === benchKey && bench.data ? percentileOf(bench.data.last_hits_per_min, result.farm) : null;
   const problems = [...(result?.problems || []), farmProblem(result?.farm, farmRank, bench.own)].filter(Boolean).sort((a, b) => b.gap - a.gap);
   const main = problems[0];
-  const heroRows = (rows) => rows.map((r) => { const h = heroById(r.id); return h ? <WinRow key={r.id} label={h.localized_name} games={r.games} wins={r.wins} lead={<HeroIcon hero={h} style={{ width: 32, height: 32 }} />} onClick={() => onOpenCard(h.id)} /> : null; });
+  const heroRows = (rows) => rows.map((r) => { const h = heroById(r.id); return h ? <WinRow key={r.id} label={h.localized_name} games={r.games} wins={r.wins} lead={<HeroIcon hero={h} style={{ width: 57, height: 32 }} />} onClick={() => onOpenCard(h.id)} /> : null; });
 
   return (
     <div style={styles.body}>
       <button style={{ ...styles.tourGo, alignSelf: "flex-start" }} onClick={() => setHeroId(null)}>← Другой герой</button>
       <div className="hc-top" style={{ margin: 0 }}>
-        <div className="hc-art"><HeroIcon hero={hero} field="img" alt={hero.localized_name} /></div>
+        <div className="hc-art"><HeroArt key={hero.id} hero={hero} /></div>
         <div style={{ flex: "1 1 260px", minWidth: 0 }}>
           <h1 className="pf-num hc-name">{hero.localized_name}</h1>
           {friendId && <div style={{ color: "#9AA6B3" }}>{player?.profile?.profile?.personaname || "Тиммейт"}</div>}
@@ -4657,7 +4664,7 @@ function PartyTab({ heroes, steamId }) {
             <section style={styles.panel}>
               <h2 className="pf-h">Удачные связки</h2>
               {r.duos.map((x) => <WinRow key={`${x.mine}_${x.theirs}_${x.name}`} label={`Ты и ${x.name}`} games={x.games} wins={x.wins}
-                lead={<span style={{ display: "flex", gap: 4 }}><HeroIcon hero={heroById(x.mine)} style={{ width: 32, height: 32 }} /><HeroIcon hero={heroById(x.theirs)} style={{ width: 32, height: 32 }} /></span>} />)}
+                lead={<span style={{ display: "flex", gap: 4 }}><HeroIcon hero={heroById(x.mine)} style={{ width: 57, height: 32 }} /><HeroIcon hero={heroById(x.theirs)} style={{ width: 57, height: 32 }} /></span>} />)}
             </section>
           )}
           <p className="pf-note">Берутся последние 300 общих матчей с каждым другом. Если игр меньше двадцати, на процент сильно влияет удача.</p>
@@ -5028,7 +5035,7 @@ function GamePlan({ heroes, draft, stats, role, onBack, onPositions }) {
     setFixed(next);
     onPositions(next);
   }
-  const face = (h) => <span className="gp-face" key={h.id}><HeroIcon hero={h} field="img" /><b>{h.localized_name}</b></span>;
+  const face = (h) => <span className="gp-face" key={h.id}><HeroIcon hero={h} /><b>{h.localized_name}</b></span>;
   const step = (n, title, list) => list.length > 0 && <li><span className="pf-num">{n}</span><div><small>{title}</small><div className="gp-faces">{list.map(face)}</div></div></li>;
   const order = [["Входит первым", [plan.first]], ["Сразу за ним", plan.second], ["Урон, когда враг потратил контроль", plan.damage], ["Сзади: контроль и спасение", plan.back]].filter(([, l]) => l.length > 0);
   const active = plan.scenarios.find((x) => x.key === scene);
@@ -5081,7 +5088,7 @@ function GamePlan({ heroes, draft, stats, role, onBack, onPositions }) {
           return (
             <article className="gp-card" key={c.hero.id} style={role && c.pos === role ? { background: "#202B36" } : undefined}>
               <header>
-                <HeroIcon hero={c.hero} field="img" />
+                <HeroIcon hero={c.hero} />
                 <div>
                   <h3 className="pf-num">{c.hero.localized_name}</h3>
                   <label>Позиция
@@ -5138,7 +5145,7 @@ function LaneBoard({ heroes, draft, positions, stats, role }) {
       {LANES.map(({ key, name, us, them }) => {
         const a = us.map((p) => at(draft.ally, p)).filter(Boolean), b = them.map((p) => at(draft.enemy, p)).filter(Boolean);
         const m = laneMatch(a, b, stats);
-        const cell = (p, list) => { const h = at(list, p); return h ? <HeroIcon key={p} hero={h} field="img" /> : <i key={p}>{list === draft.ally && p === role ? "ты" : p}</i>; };
+        const cell = (p, list) => { const h = at(list, p); return h ? <HeroIcon key={p} hero={h} /> : <i key={p}>{list === draft.ally && p === role ? "ты" : p}</i>; };
         return (
           <div className="lb-row" key={key}>
             <div>{us.map((p) => cell(p, draft.ally))}</div>
@@ -5352,7 +5359,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
         {[0, 1, 2, 3, 4].map((i) => {
           const h = heroById(draft[target][i]);
           return h
-            ? <div key={i}><button onClick={() => drop(target, h.id)} aria-label={`Убрать ${h.localized_name}`} title={`Убрать ${h.localized_name}`}><HeroIcon hero={h} field="img" /></button>
+            ? <div key={i}><button onClick={() => drop(target, h.id)} aria-label={`Убрать ${h.localized_name}`} title={`Убрать ${h.localized_name}`}><HeroIcon hero={h} /></button>
               <select value={positions[h.id] || ""} aria-label={`Позиция: ${h.localized_name}`} onChange={(e) => setPosition(target, h.id, Number(e.target.value))}>
                 {!positions[h.id] && <option value="">?</option>}
                 {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
@@ -5371,7 +5378,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
           <div className="ld-tiles">
             {picks.map((x) => (
               <button key={x.hero.id} aria-pressed={shown?.hero.id === x.hero.id} aria-label={x.hero.localized_name} onClick={() => setChosen(x.hero.id)}>
-                <HeroIcon hero={x.hero} field="img" />
+                <HeroIcon hero={x.hero} />
                 <b className="pf-num" style={{ color: x.score >= 0 ? "#35D399" : "#F06B75" }}>{points(x.score)}</b>
               </button>
             ))}
@@ -6671,7 +6678,7 @@ function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null, shared =
                 <React.Fragment key={m.match_id}>
                   {newDay && <div className="pf-day"><span className="pf-num" style={{ fontSize: 26 }}>{day}</span></div>}
                   <button className="pf-row pf-match" onClick={() => setOpenMatch(String(m.match_id))}>
-                    <HeroIcon hero={hero} field="img" />
+                    <HeroIcon hero={hero} />
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: "block", fontWeight: 600 }}>{hero ? hero.localized_name : "Герой"}</span>
                       <span style={{ display: "block", color: "#9AA6B3", fontSize: 14 }}>
@@ -7057,7 +7064,7 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
         {m.players.map((p, i) => ((p.player_slot < 128) !== radiant ? null : (
           <button key={p.player_slot} aria-pressed={viewer?.player_slot === p.player_slot} title={heroById(p.hero_id)?.localized_name}
             aria-label={`Разобрать игру: ${heroById(p.hero_id)?.localized_name || i + 1}`} onClick={() => setPicked(p.player_slot)}>
-            <span className="hx"><HeroIcon hero={heroById(p.hero_id)} field="img" /></span>
+            <span className="hx"><HeroIcon hero={heroById(p.hero_id)} /></span>
             {scores && <b className="pf-num" style={{ color: scores[i] >= 7 ? "#35D399" : scores[i] < 4.5 ? "#F06B75" : "#F1F4F7" }}>{scores[i].toFixed(1).replace(".", ",")}</b>}
           </button>
         )))}
@@ -7079,7 +7086,7 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
       {m && (
         <>
           <section className={`md-head${hero ? "" : " bare"}`}>
-            {hero && <div className="md-art"><HeroIcon hero={hero} field="img" /></div>}
+            {hero && <div className="md-art"><HeroArt key={hero.id} hero={hero} /></div>}
             <div className="md-text">
               <div className="md-title">
                 <div>
@@ -7630,7 +7637,7 @@ function DraftReview({ draft, match }) {
             <div className="dr-team">
               {side.team.map((x) => (
                 <figure key={x.id} style={x.me ? { outline: "2px solid #F1F4F7" } : undefined} title={x.hero.localized_name}>
-                  <HeroIcon hero={x.hero} field="img" />
+                  <HeroIcon hero={x.hero} />
                   <figcaption className="pf-num" style={{ color: tone(x.edge) }}>{x.edge == null ? "—" : share(x.edge)}</figcaption>
                 </figure>
               ))}
@@ -7672,7 +7679,7 @@ function ScoreBoard({ match, heroById, accountId }) {
   const hero = (label, r, tone, why) => (
     <div className="sb-star">
       <div style={{ color: tone, fontWeight: 600 }}>{label}</div>
-      <HeroIcon hero={heroById(r.p.hero_id)} field="img" />
+      <HeroIcon hero={heroById(r.p.hero_id)} />
       <div className="pf-num" style={{ fontSize: 40, color: tone }}>{r.score.toFixed(1)}</div>
       <div style={{ fontWeight: 600 }}>{name(r)}</div>
       <div className="pf-note">{(why.length ? why : ["ровные показатели"]).join(", ")}</div>
@@ -7692,7 +7699,7 @@ function ScoreBoard({ match, heroById, accountId }) {
           </div>
           {rows.filter((r) => r.radiant === radiant).sort((a, b) => a.position - b.position).map((r) => (
             <div className="pf-row" key={r.i}>
-              <HeroIcon hero={heroById(r.p.hero_id)} field="img" />
+              <HeroIcon hero={heroById(r.p.hero_id)} />
               <span style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
                 <b style={{ display: "block" }}>{name(r)}{accountId && String(r.p.account_id) === String(accountId) ? " (ты)" : ""}</b>
                 <span className="pf-note">{POSITION_NAMES[r.position]} · {r.p.kills}/{r.p.deaths}/{r.p.assists}</span>
@@ -7959,7 +7966,7 @@ function StepReview({ match, draft, accountId, heroById, itemCatalog, onClose })
         <h2 className="pf-h">За кого разбирать?</h2>
         {players.map((p, i) => (
           <button key={p.player_slot} className="pf-row" onClick={() => setMe(i)}>
-            <HeroIcon hero={heroById(p.hero_id)} field="img" />
+            <HeroIcon hero={heroById(p.hero_id)} />
             <span style={{ flex: 1 }}>{heroById(p.hero_id)?.localized_name || "Герой"}</span>
             <span style={{ color: p.player_slot < 128 ? "#35D399" : "#F06B75" }}>{p.player_slot < 128 ? "Radiant" : "Dire"}</span>
           </button>
@@ -7973,7 +7980,7 @@ function StepReview({ match, draft, accountId, heroById, itemCatalog, onClose })
     const good = steps.filter((x) => x.good).length;
     body = (
       <div className="deck-center deck-in" key="intro">
-        <div className="deck-portrait"><HeroIcon hero={hero} field="img" /></div>
+        <div className="deck-portrait"><HeroArt key={hero.id} hero={hero} /></div>
         <div className="pf-num" style={{ fontSize: 64, color: won ? "#35D399" : "#F06B75" }}>{won ? "Победа" : "Поражение"}</div>
         <div className="pf-note" style={{ fontSize: 15 }}>{hero?.localized_name}, {Math.round((match.duration || 0) / 60)} минут</div>
         <div className="deck-counts">
@@ -8770,7 +8777,7 @@ function PersonalReview({ match, accountId, isOwn = true, heroById, itemCatalog 
       </div>
 
       <div style={styles.personalTop}>
-        <HeroIcon hero={hero} field="img" style={styles.personalPortrait} />
+        <HeroIcon hero={hero} style={styles.personalPortrait} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={styles.personalHero}>{hero ? hero.localized_name : "Герой"}</div>
           <div style={styles.personalKda}>
@@ -10012,7 +10019,7 @@ function ComparePicker({ heroes, selectedId, onSelect, align }) {
         style={{ ...styles.compareCard, borderColor: attr.color, alignItems: align === "right" ? "flex-end" : "flex-start" }}
         onClick={() => setOpen((v) => !v)}
       >
-        <HeroIcon hero={hero} field="img" style={styles.comparePortrait} alt={hero.localized_name} />
+        <div style={styles.comparePortrait}><HeroArt key={hero.id} hero={hero} /></div>
         <span style={styles.compareName}>{hero.localized_name}</span>
         <span style={{ ...styles.tag, color: attr.color, borderColor: attr.color }}>{attr.label}</span>
       </button>
@@ -10163,7 +10170,7 @@ const styles = {
   premiumLockHead: { display: "flex", alignItems: "center", gap: 8, marginBottom: 8 },
   savedDraftRow: { display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #2A3744" },
   savedDraftIcons: { display: "flex", alignItems: "center", gap: 3, flex: 1, flexWrap: "wrap", minWidth: 0 },
-  savedDraftIcon: { width: 20, height: 20, borderRadius: 4 },
+  savedDraftIcon: { width: 39, height: 22, flexShrink: 0 },
   savedVs: { fontSize: 13, color: "#9AA6B3", margin: "0 4px" },
 
   /* patches (legacy row, kept for spacing) */
@@ -10209,7 +10216,7 @@ const styles = {
   sidebar: { display: "flex", flexDirection: "column", gap: 8, minWidth: 0 },
   chipList: { display: "flex", flexDirection: "column", maxHeight: "min(640px, calc(100vh - 160px))", overflowY: "auto" },
   heroChip: { display: "flex", alignItems: "center", gap: 10, minHeight: 42, padding: "4px 8px", border: "none", borderBottom: "1px solid #2A3744", borderLeft: "3px solid transparent", borderRadius: 0, cursor: "pointer", textAlign: "left", color: "#F1F4F7", flexShrink: 0 },
-  heroChipIcon: { width: 28, height: 28, flexShrink: 0 },
+  heroChipIcon: { width: 50, height: 28, flexShrink: 0 },
   heroChipName: { fontSize: 15, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   attrBadge: { width: 8, height: 8, borderRadius: "50%", flexShrink: 0 },
   detail: { display: "flex", flexDirection: "column", gap: 28, minWidth: 0 },
@@ -10224,7 +10231,7 @@ const styles = {
   panelTitle: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 32, lineHeight: 1, color: "#F1F4F7" },
   mutedText: { fontSize: 14, color: "#9AA6B3" },
   matchupRow: { display: "flex", alignItems: "center", gap: 12, minHeight: 46, padding: "4px 0", borderBottom: "1px solid #2A3744" },
-  matchupIcon: { width: 32, height: 32, objectFit: "cover", flexShrink: 0 },
+  matchupIcon: { width: 64, height: 36, flexShrink: 0 },
   itemCatGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 16, marginTop: 4 },
   itemCatCol: { display: "flex", flexDirection: "column", gap: 6 },
   itemCatLabel: { fontSize: 13, color: "#9AA6B3", letterSpacing: "0.03em", marginBottom: 4 },
@@ -10236,7 +10243,7 @@ const styles = {
   body: { maxWidth: 1180, margin: "0 auto", display: "flex", flexDirection: "column", gap: 22, minWidth: 0, width: "100%" },
   heroSelectWrap: { position: "relative", display: "flex", alignItems: "center", gap: 10 },
   heroSelectBtn: { display: "flex", alignItems: "center", gap: 12, background: "transparent", border: "none", padding: 0, cursor: "pointer", color: "#F1F4F7" },
-  heroSelectIcon: { width: 40, height: 40 },
+  heroSelectIcon: { width: 71, height: 40, flexShrink: 0 },
   heroSelectName: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 40, lineHeight: 1 },
   dropdown: {
     position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 45, width: "min(280px, 90vw)", background: "#202B36",
@@ -10246,7 +10253,7 @@ const styles = {
   dropdownInput: { background: "transparent", border: "none", outline: "none", color: "#F1F4F7", fontSize: 14, width: "100%" },
   dropdownList: { maxHeight: 260, overflowY: "auto" },
   dropdownItem: { display: "flex", alignItems: "center", gap: 8, padding: "7px 12px", cursor: "pointer" },
-  dropdownIcon: { width: 22, height: 22, borderRadius: 4 },
+  dropdownIcon: { width: 50, height: 28, flexShrink: 0 },
   toolbar: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" },
   sourceBar: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 14, color: "#9AA6B3" },
   sourceDot: { width: 7, height: 7, borderRadius: "50%", background: "#35D399", flexShrink: 0 },
@@ -10269,7 +10276,7 @@ const styles = {
   colScoreHeader: { textAlign: "right", background: "transparent", border: "none", color: "#9AA6B3", fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4, padding: 0, flexShrink: 0 },
   row: { display: "flex", alignItems: "center", gap: 10, minHeight: 50, borderBottom: "1px solid #2A3744" },
   enemyCell: { flex: 1, display: "flex", alignItems: "center", gap: 12, minWidth: 0 },
-  enemyIcon: { width: 32, height: 32, flexShrink: 0 },
+  enemyIcon: { width: 64, height: 36, flexShrink: 0 },
   enemyName: { fontSize: 15, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   colScore: { display: "flex", alignItems: "center", gap: 10, justifyContent: "flex-end", flexShrink: 0 },
   scoreBarTrack: { flex: 1, height: 6, background: "#2A3744" },
@@ -10352,7 +10359,7 @@ const styles = {
     borderRadius: 6, background: "transparent", color: "#F1F4F7", fontSize: 15, textAlign: "left", cursor: "pointer",
   },
   deepHead: { display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" },
-  deepIcon: { width: 32, height: 32 },
+  deepIcon: { width: 57, height: 32, flexShrink: 0 },
   deepName: { fontWeight: 600, fontSize: 16, color: "#F1F4F7" },
   deepBadge: { fontSize: 14, marginLeft: 4 },
   deepLine: { fontSize: 14, lineHeight: 1.5, color: "#F1F4F7" },
@@ -10378,7 +10385,7 @@ const styles = {
   laneMatchTitle: { fontSize: 14, color: "#9AA6B3", width: "100%" },
   laneRow: { padding: "12px 0", borderBottom: "1px solid #2A3744", textAlign: "center" },
   laneHeroes: { display: "flex", alignItems: "center", justifyContent: "center", gap: 5, flexWrap: "wrap" },
-  laneIcon: { width: 30, height: 30, borderRadius: 6 },
+  laneIcon: { width: 50, height: 28, flexShrink: 0 },
   laneVs: { fontSize: 14, color: "#9AA6B3", margin: "0 6px" },
   laneVerdict: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1, marginTop: 8 },
   laneDiff: { fontFamily: "'Onest', sans-serif", fontSize: 14, color: "#9AA6B3", marginLeft: 8, fontWeight: 400 },
@@ -10405,7 +10412,7 @@ const styles = {
   killCorner: { width: 38 },
   killHeadCell: { padding: 0, textAlign: "center" },
   killRowHead: { padding: 0 },
-  killIcon: { width: 30, height: 30, borderRadius: 6, display: "block" },
+  killIcon: { width: 40, height: 40, display: "block" },
   killCell: { background: "#202B36", padding: "6px 10px", textAlign: "center", minWidth: 38 },
   killValue: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 20, color: "#F1F4F7" },
   killTotalLabel: { fontSize: 13, color: "#9AA6B3" },
@@ -10450,7 +10457,7 @@ const styles = {
     gap: 8, marginTop: 12, maxHeight: 340, overflowY: "auto",
   },
   cmCell: { display: "flex", flexDirection: "column", alignItems: "center", gap: 5, padding: "8px 4px", background: "transparent", border: "none", borderRadius: 0, cursor: "pointer", color: "#F1F4F7" },
-  cmCellIcon: { width: 44, height: 44 },
+  cmCellIcon: { width: 78, height: 44, flexShrink: 0 },
   cmCellName: {
     fontSize: 13, textAlign: "center", lineHeight: 1.2, overflow: "hidden",
     display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
