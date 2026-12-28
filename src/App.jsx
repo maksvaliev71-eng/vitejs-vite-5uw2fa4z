@@ -1243,6 +1243,23 @@ function App() {
           .deck-cam { transition: none; }
           .deck-in > *, .deck-rosh { animation: none; }
         }
+
+        .deck-lead { width: 100%; max-width: 1040px; margin: 0 auto; padding: 0 16px 4px; }
+        .deck-lead-text { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 13px; color: #89939F; }
+        .deck-lead-bar { position: relative; height: 6px; margin-top: 4px; background: #1C242C; }
+        .deck-lead-bar i { position: absolute; top: 0; bottom: 0; transition: left .6s, width .6s, background .6s; }
+        .deck-lead-bar::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: #E9EDF2; }
+        .deck-events { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+        .deck-events span { font-size: 12px; padding: 3px 8px; border-left: 3px solid; background: #141920; }
+        .deck-stars { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+        .deck-star { border-top: 3px solid; padding-top: 6px; min-width: 0; }
+        .deck-star img { width: 28px; height: 28px; }
+        .deck-used .deck-tile { width: 76px; }
+        .deck-used .deck-tile img { filter: none; border-color: #35D68A; }
+        .sb-stars { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; text-align: center; }
+        .sb-star { min-width: 0; }
+        .sb-star img { width: 100%; max-width: 180px; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+        @media (max-width: 860px) { .deck-map { max-width: min(100%, 27vh); } }
         .rank-scroll { overflow-x: auto; scrollbar-width: none; }
         .rank-scroll::-webkit-scrollbar { display: none; }
         @media (max-width: 480px) {
@@ -2303,8 +2320,8 @@ function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut }) {
             <PremiumProfilePanels matches={data.matches} accountId={accountId} heroes={heroes} />
           ) : (
             <PremiumLock
-              title="Разбор по позициям и форма"
-              text="Винрейт и KDA по каждой позиции, графики золота и опыта за минуту по последним матчам. Входит в Premium — включить демо можно на вкладке «Тарифы»."
+              title="Разбор по линиям и форма"
+              text="Винрейт и KDA по каждой линии, графики золота и опыта за минуту по последним матчам. Входит в Premium — включить демо можно на вкладке «Тарифы»."
             />
           )}
         </>
@@ -4881,7 +4898,7 @@ function PremiumProfilePanels({ matches, accountId, heroes }) {
     <>
       <div style={{ ...styles.panel, border: "1px solid #4A3D1E" }}>
         <div style={styles.panelHeader}>
-          <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>Разбор по позициям</span>
+          <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>Разбор по линиям</span>
         </div>
         {byLane.length === 0 && <div style={styles.emptyState}>Недостаточно матчей с определённой позицией.</div>}
         {byLane.map((l) => (
@@ -5972,6 +5989,9 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
       });
   }, [advantage]);
 
+  const slotPositions = m && Array.isArray(m.radiant_gold_adv)
+    ? Object.fromEntries(positionsOf(m).map((pos, i) => [m.players[i].player_slot, pos]))
+    : {};
   const parsed = Array.isArray(m?.teamfights) && m.teamfights.length > 0;
   return (
     <>
@@ -6125,6 +6145,10 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
             <StepReview match={m} accountId={accountId} heroById={heroById} itemCatalog={itemCatalog} onClose={() => setStepMode(false)} />
           )}
 
+          {Array.isArray(m.radiant_gold_adv) && (
+            <div style={styles.panel}><h2 className="pf-h">Оценки за матч</h2><ScoreBoard match={m} heroById={heroById} accountId={accountId} /></div>
+          )}
+
           <PersonalReview match={m} accountId={accountId} heroById={heroById} itemCatalog={itemCatalog} />
 
           {!Array.isArray(m.radiant_gold_adv) && <ParseRequestBlock matchId={matchId} startTime={m.start_time} />}
@@ -6138,12 +6162,184 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
           <MacroPanel match={m} heroById={heroById} />
 
           <div className="two-col" style={styles.twoCol}>
-            <MatchTeam title="Radiant" color="#35D68A" players={(m.players || []).filter((p) => p.player_slot < 128)} heroById={heroById} onOpenCard={onOpenCard} itemCatalog={itemCatalog} />
-            <MatchTeam title="Dire" color="#F06464" players={(m.players || []).filter((p) => p.player_slot >= 128)} heroById={heroById} onOpenCard={onOpenCard} itemCatalog={itemCatalog} />
+            <MatchTeam title="Radiant" color="#35D68A" positions={slotPositions} players={(m.players || []).filter((p) => p.player_slot < 128)} heroById={heroById} onOpenCard={onOpenCard} itemCatalog={itemCatalog} />
+            <MatchTeam title="Dire" color="#F06464" positions={slotPositions} players={(m.players || []).filter((p) => p.player_slot >= 128)} heroById={heroById} onOpenCard={onOpenCard} itemCatalog={itemCatalog} />
           </div>
         </>
       )}
     </>
+  );
+}
+
+/* ===== Позиции, оценки и роли в драках ===== */
+const POSITION_NAMES = { 1: "Керри", 2: "Мид", 3: "Оффлейн", 4: "Поддержка 4", 5: "Поддержка 5" };
+
+/* lane_role говорит только о линии (лёгкая, мид, сложная). Позицию внутри команды
+   определяем по фарму: на линии с двумя героями кор тот, у кого золота больше. */
+function positionsOf(match) {
+  const players = match.players || [];
+  const farm = (p) => p.gold_t?.[10] ?? (p.lh_t?.[10] != null ? p.lh_t[10] * 40 : p.gold_per_min || 0);
+  const result = players.map(() => null);
+  [true, false].forEach((radiant) => {
+    const team = players.map((p, i) => ({ p, i })).filter(({ p }) => (p.player_slot < 128) === radiant)
+      .sort((a, b) => (farm(b.p) || b.p.gold_per_min || 0) - (farm(a.p) || a.p.gold_per_min || 0));
+    const free = new Set(team);
+    const take = (pos, entry) => { if (entry) { result[entry.i] = pos; free.delete(entry); } };
+    [[2, 2], [1, 1], [3, 3]].forEach(([pos, lane]) => take(pos, team.find((e) => free.has(e) && e.p.lane_role === lane)));
+    [1, 2, 3].forEach((pos) => {
+      if (!team.some((e) => result[e.i] === pos)) take(pos, team.find((e) => free.has(e)));
+    });
+    const rest = team.filter((e) => free.has(e));
+    const safe = rest.find((e) => e.p.lane_role === 1);
+    const off = rest.find((e) => e.p.lane_role === 3 && e !== safe);
+    const four = off || rest.find((e) => e !== safe);
+    take(4, four);
+    take(5, rest.find((e) => free.has(e)));
+  });
+  return result;
+}
+
+/* Оценка 1–10: сравнение с другими играми на этом герое, участие в убийствах,
+   смерти, а для поддержки ещё и варды. Это формула сайта, а не официальный рейтинг. */
+function rateMatch(match) {
+  const players = match.players || [];
+  const positions = positionsOf(match);
+  const minutes = Math.max(1, (match.duration || 0) / 60);
+  return players.map((p, i) => {
+    const radiant = p.player_slot < 128;
+    const teamKills = players.filter((x) => (x.player_slot < 128) === radiant).reduce((t, x) => t + (x.kills || 0), 0);
+    const support = positions[i] >= 4;
+    const pct = (key) => p.benchmarks?.[key]?.pct;
+    const keys = support
+      ? ["hero_damage_per_min", "xp_per_min", "kills_per_min"]
+      : ["gold_per_min", "xp_per_min", "hero_damage_per_min", "last_hits_per_min", "tower_damage"];
+    const known = keys.map(pct).filter((v) => typeof v === "number");
+    const bench = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 0.5;
+    const part = teamKills ? ((p.kills || 0) + (p.assists || 0)) / teamKills : 0;
+    const partScore = Math.min(1, part / 0.75);
+    const alive = 1 - Math.min(1, ((p.deaths || 0) / minutes) * 40 / 12);
+    const wards = (p.obs_placed || 0) + (p.sen_placed || 0);
+    const wardScore = Math.min(1, wards / (minutes * 0.5));
+    const x = support
+      ? 0.25 * bench + 0.35 * partScore + 0.2 * alive + 0.2 * wardScore
+      : 0.5 * bench + 0.25 * partScore + 0.25 * alive;
+    const facts = [
+      { good: part >= 0.6, bad: part < 0.4, text: `участие в убийствах ${Math.round(part * 100)}%` },
+      { good: (p.deaths || 0) <= minutes / 10, bad: (p.deaths || 0) >= minutes / 5, text: `смертей ${p.deaths || 0}` },
+      support
+        ? { good: wardScore >= 0.8, bad: wardScore < 0.35, text: `вардов ${wards}` }
+        : { good: bench >= 0.65, bad: bench < 0.35, text: `фарм и урон лучше ${Math.round(bench * 100)}% игр` },
+    ];
+    return {
+      i, p, radiant, position: positions[i],
+      score: Math.round((1 + 9 * x) * 10) / 10,
+      plus: facts.filter((f) => f.good).map((f) => f.text),
+      minus: facts.filter((f) => f.bad).map((f) => f.text),
+    };
+  });
+}
+
+/* Кто вытащил драку и кто подвёл: по убийствам, смертям, урону и лечению в ней. */
+function fightStars(match, tf) {
+  const rows = (tf.players || []).map((f, i) => {
+    const kills = Object.entries(f.killed || {}).filter(([k]) => k.startsWith("npc_dota_hero_")).reduce((t, [, n]) => t + n, 0);
+    const took = (f.damage || 0) > 0 || (f.healing || 0) > 0 || (f.deaths || 0) > 0 || Object.keys(f.ability_uses || {}).length > 0;
+    const value = kills * 3 + (f.damage || 0) * 0.0006 + (f.healing || 0) * 0.0006 - (f.deaths || 0) * 3 + (f.gold_delta || 0) / 500;
+    const note = took
+      ? [kills && `убийств ${kills}`, f.deaths && "погиб", `урон ${fmtThousands(f.damage || 0)}`, f.healing > 300 && `лечение ${fmtThousands(f.healing)}`].filter(Boolean).join(", ")
+      : "не участвовал";
+    return { i, radiant: i < 5, value, note, took };
+  });
+  const swing = fightGoldSwing(tf);
+  const even = Math.abs(swing) < 500;
+  const winners = even ? rows : rows.filter((r) => r.radiant === swing > 0);
+  const losers = even ? rows : rows.filter((r) => r.radiant !== swing > 0);
+  const best = [...winners].filter((r) => r.took).sort((a, b) => b.value - a.value)[0];
+  const worst = [...losers].sort((a, b) => a.value - b.value).find((r) => r !== best);
+  return { best, worst, winnerRadiant: even ? null : swing > 0 };
+}
+
+/* Крупные кнопки выигравшей стороны: способности с долгой перезарядкой и важные
+   предметы. Данные показывают, что их нажали, но не измеряют их вклад. */
+function winningButtons(tf, winnerRadiant, abilityCatalog) {
+  if (winnerRadiant == null) return [];
+  const out = [];
+  (tf.players || []).forEach((f, i) => {
+    if ((i < 5) !== winnerRadiant) return;
+    Object.keys(f.ability_uses || {}).forEach((key) => {
+      const info = abilityCatalog?.abilities?.[key];
+      const cd = abilityCooldown(info);
+      if (info?.dname && cd >= 60) out.push({ i, key, kind: "abilities", weight: cd + 100 });
+    });
+    Object.keys(f.item_uses || {}).forEach((key) => {
+      if (FIGHT_ITEMS.includes(key)) out.push({ i, key, kind: "items", weight: key === "black_king_bar" || key === "refresher" || key === "sheepstick" ? 150 : 50 });
+    });
+  });
+  return out.sort((a, b) => b.weight - a.weight).slice(0, 5);
+}
+
+/* Важные события из хронологии между двумя моментами, с твоей стороны. */
+function eventsBetween(match, from, to, mine) {
+  const out = [];
+  (match.objectives || []).forEach((o) => {
+    if (o.time <= from || o.time > to) return;
+    if (o.type === "CHAT_MESSAGE_FIRSTBLOOD") out.push({ time: o.time, ours: (o.player_slot < 128) === mine, text: "первая кровь", weight: 2 });
+    else if (o.type === "CHAT_MESSAGE_MINIBOSS_KILL") out.push({ time: o.time, ours: (o.team === 2) === mine, text: "Терзатель", weight: 3 });
+    else if (o.type === "building_kill" && typeof o.key === "string") {
+      const m = o.key.match(/(goodguys|badguys)_(tower(\d)|melee_rax|range_rax|fort)_?(top|mid|bot)?/);
+      if (!m) return;
+      const ours = (m[1] === "badguys") === mine;
+      const lane = { top: " верх", mid: " мид", bot: " низ" }[m[4]] || "";
+      const what = m[3] ? `башня T${m[3]}${lane}` : m[2] === "fort" ? "трон" : `казармы${lane}`;
+      out.push({ time: o.time, ours, text: what, weight: m[3] ? Number(m[3]) : 6 });
+    }
+  });
+  return out.sort((a, b) => b.weight - a.weight).slice(0, 5).sort((a, b) => a.time - b.time);
+}
+
+function ScoreBoard({ match, heroById, accountId }) {
+  const rows = useMemo(() => rateMatch(match), [match]);
+  if (!Array.isArray(match.radiant_gold_adv) || rows.length < 10) return null;
+  const winners = rows.filter((r) => r.radiant === match.radiant_win).sort((a, b) => b.score - a.score);
+  const losers = rows.filter((r) => r.radiant !== match.radiant_win).sort((a, b) => a.score - b.score);
+  const star = winners[0], weak = losers[0];
+  const name = (r) => heroById(r.p.hero_id)?.localized_name || "Герой";
+  const color = (v) => (v >= 7 ? "#35D68A" : v >= 4.5 ? "#E9EDF2" : "#F06464");
+  const hero = (label, r, tone, why) => (
+    <div className="sb-star">
+      <div style={{ color: tone, fontWeight: 600 }}>{label}</div>
+      <HeroIcon hero={heroById(r.p.hero_id)} field="img" />
+      <div className="pf-num" style={{ fontSize: 40, color: tone }}>{r.score.toFixed(1)}</div>
+      <div style={{ fontWeight: 600 }}>{name(r)}</div>
+      <div className="pf-note">{(why.length ? why : ["ровные показатели"]).join(", ")}</div>
+    </div>
+  );
+  return (
+    <div>
+      <div className="sb-stars">
+        {hero("Вытащил игру", star, "#35D68A", star.plus)}
+        {hero(weak.score < 4.5 ? "Заруинил" : "Слабее всех у проигравших", weak, "#F06464", weak.minus)}
+      </div>
+      {[true, false].map((radiant) => (
+        <div key={String(radiant)}>
+          <div className="pf-day" style={{ color: radiant ? "#35D68A" : "#F06464" }}>
+            <span className="pf-num" style={{ fontSize: 24 }}>{radiant ? "Radiant" : "Dire"}</span>
+            <span className="pf-note">{match.radiant_win === radiant ? "победа" : "поражение"}</span>
+          </div>
+          {rows.filter((r) => r.radiant === radiant).sort((a, b) => a.position - b.position).map((r) => (
+            <div className="pf-row" key={r.i}>
+              <HeroIcon hero={heroById(r.p.hero_id)} field="img" />
+              <span style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
+                <b style={{ display: "block" }}>{name(r)}{accountId && String(r.p.account_id) === String(accountId) ? " (ты)" : ""}</b>
+                <span className="pf-note">{POSITION_NAMES[r.position]} · {r.p.kills}/{r.p.deaths}/{r.p.assists}</span>
+              </span>
+              <span className="pf-num" style={{ fontSize: 28, color: color(r.score) }}>{r.score.toFixed(1)}</span>
+            </div>
+          ))}
+        </div>
+      ))}
+      <p className="pf-note" style={{ marginTop: 10 }}>Оценка DraftHex из 10: сравнение с другими играми на этом герое, участие в убийствах, смерти, у поддержки ещё варды.</p>
+    </div>
   );
 }
 
@@ -6216,7 +6412,7 @@ function buildSteps(match, me, heroById, abilityCatalog, abilityIds) {
 
     const bad = noBkb || first || absent || (died && swing < -500);
     steps.push({
-      time: tf.start, points, verdict, action, bad, good: !bad && swing > 500,
+      time: tf.start, end: tf.end, tf, points, verdict, action, bad, good: !bad && swing > 500,
       lost, got, swing, took, died, first, kills,
       killer: died ? inside.find((d) => d.victim === myName)?.killer : null,
       damage: f.damage || 0,
@@ -6230,7 +6426,7 @@ function buildSteps(match, me, heroById, abilityCatalog, abilityIds) {
     const ours = (o.team === 2) === mine;
     const before = deaths.filter((d) => d.time >= o.time - 60 && d.time <= o.time && sideByNpc[d.victim] === mine);
     steps.push({
-      time: o.time, roshan: true, points: [], good: ours, bad: !ours,
+      time: o.time, end: o.time, roshan: true, points: [], good: ours, bad: !ours,
       verdict: ours ? "Ваш Рошан" : "Рошана отдали",
       action: ours
         ? "С Аегисом идите на башню или хайграунд, пока он не пропал."
@@ -6333,7 +6529,7 @@ function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [match, me, abilities]
   );
-  const total = steps.length + 2; // вступление, моменты, итог
+  const total = steps.length + 3; // вступление, моменты, оценки, привычки
   const go = (n) => setSlide(Math.max(0, Math.min(total - 1, n)));
 
   useEffect(() => {
@@ -6358,6 +6554,32 @@ function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
   const won = me >= 0 && (players[me].player_slot < 128) === match.radiant_win;
   const step = slide > 0 && slide <= steps.length ? steps[slide - 1] : null;
   const last = slide === total - 1;
+  const scores = slide === steps.length + 1;
+  const mine = me >= 0 && players[me].player_slot < 128;
+
+  /* Перевес по золоту с твоей стороны на текущем моменте и его изменение с прошлого. */
+  const goldAt = (time) => {
+    const adv = match.radiant_gold_adv || [];
+    const i = Math.max(0, Math.min(adv.length - 1, Math.ceil(time / 60)));
+    return (adv[i] || 0) * (mine ? 1 : -1);
+  };
+  const lead = step ? goldAt(step.end) : slide > 0 ? goldAt(match.duration || 0) : 0;
+  const previousLead = step && slide > 1 ? goldAt(steps[slide - 2].end) : null;
+  const leadScale = Math.max(1000, ...(match.radiant_gold_adv || []).map(Math.abs));
+  const events = step ? eventsBetween(match, slide > 1 ? steps[slide - 2].end : 0, step.end, mine) : [];
+  const stars = step?.tf ? fightStars(match, step.tf) : null;
+  const buttons = stars ? winningButtons(step.tf, stars.winnerRadiant, abilities.catalog) : [];
+  const nameOf = (i) => heroById(players[i]?.hero_id)?.localized_name || "Герой";
+  const starCard = (label, r, color) => r && (
+    <div className="deck-star" style={{ borderColor: color }}>
+      <div style={{ color, fontWeight: 600, fontSize: 13 }}>{label}</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <HeroIcon hero={heroById(players[r.i]?.hero_id)} />
+        <b>{nameOf(r.i)}{r.i === me ? " (ты)" : ""}</b>
+      </div>
+      <div className="pf-note">{r.note}</div>
+    </div>
+  );
   const tone = step ? (step.good ? "#35D68A" : step.bad ? "#F06464" : "#E9EDF2") : "#35D68A";
   const abilityName = (k) => abilities.catalog?.abilities?.[k]?.dname || k.replace(/_/g, " ");
   const itemName = (k) => itemCatalog?.items?.[k]?.dname || k.replace(/_/g, " ");
@@ -6411,6 +6633,21 @@ function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
             )}
           </div>
           <h2 className="pf-num deck-title">{step.verdict}</h2>
+          {events.length > 0 && (
+            <div className="deck-events">
+              {events.map((e, i) => (
+                <span key={i} style={{ borderColor: e.ours ? "#35D68A" : "#F06464" }}>
+                  {fmtClock(e.time)} {e.ours ? "вы" : "они"}: {e.text}
+                </span>
+              ))}
+            </div>
+          )}
+          {stars && (
+            <div className="deck-stars">
+              {starCard("Вытащил драку", stars.best, "#35D68A")}
+              {starCard("Подвёл", stars.worst, "#F06464")}
+            </div>
+          )}
           <div style={{ display: "flex", gap: 16 }}>
             <DeckFallen label={step.roshan ? "Ваши смерти за минуту до" : "Погибли ваши"} list={step.lost} color="#F06464" />
             {!step.roshan && <DeckFallen label="Погибли у них" list={step.got} color="#35D68A" />}
@@ -6427,8 +6664,25 @@ function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
               <div className="deck-tiles">{missed.map((m) => <DeckTile key={m.key} src={m.src} name={m.name} />)}</div>
             </>
           )}
+          {buttons.length > 0 && (
+            <>
+              <div className="pf-note">Ключевые кнопки победителей</div>
+              <div className="deck-tiles deck-used">
+                {buttons.map((b) => (
+                  <DeckTile key={`${b.i}-${b.key}`} src={`${DOTA_ART}/${b.kind}/${b.key}.png`}
+                    name={`${b.kind === "items" ? itemName(b.key) : abilityName(b.key)}: ${nameOf(b.i)}`} />
+                ))}
+              </div>
+            </>
+          )}
           <div className="deck-tip"><Lightbulb size={22} /><p>{step.action}</p></div>
         </div>
+      </div>
+    );
+  } else if (scores) {
+    body = (
+      <div className="deck-center deck-in" key="scores">
+        <ScoreBoard match={match} heroById={heroById} accountId={accountId} />
       </div>
     );
   } else {
@@ -6467,6 +6721,24 @@ function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
         </div>
         <button className="deck-close" onClick={onClose} aria-label="Закрыть разбор"><X size={22} /></button>
       </div>
+      {me >= 0 && slide > 0 && Array.isArray(match.radiant_gold_adv) && (
+        <div className="deck-lead">
+          <div className="deck-lead-text">
+            <span>{step ? "Золото после момента" : "Золото в конце"}</span>
+            <b style={{ color: lead >= 0 ? "#35D68A" : "#F06464" }}>
+              {Math.abs(lead) < 300 ? "поровну" : `${lead > 0 ? "ведёт твоя команда" : "ведёт соперник"} +${fmtThousands(Math.abs(lead))}`}
+            </b>
+            {previousLead != null && Math.abs(lead - previousLead) >= 300 && (
+              <span style={{ color: lead > previousLead ? "#35D68A" : "#F06464" }}>
+                {lead > previousLead ? "▲" : "▼"} {fmtThousands(Math.abs(lead - previousLead))}
+              </span>
+            )}
+          </div>
+          <div className="deck-lead-bar">
+            <i style={{ left: lead >= 0 ? "50%" : `${50 - (Math.abs(lead) / leadScale) * 50}%`, width: `${(Math.abs(lead) / leadScale) * 50}%`, background: lead >= 0 ? "#35D68A" : "#F06464" }} />
+          </div>
+        </div>
+      )}
       <div className="deck-body" ref={root}>{body}</div>
       {me >= 0 && abilities.done && (
         <div className="deck-nav">
@@ -6481,7 +6753,6 @@ function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
   );
 }
 
-const LANE_NAMES = { 1: "Сейф", 2: "Мид", 3: "Оффлейн", 4: "Джунгли" };
 
 /* Предметы игрока: OpenDota отдаёт их номерами, названия и картинки берём из каталога. */
 function PlayerItems({ player, catalog }) {
@@ -6672,6 +6943,16 @@ function TeamfightsPanel({ match, heroById, itemCatalog }) {
           >
             Следующая драка
           </button>
+          {(() => {
+            const st = fightStars(match, active.raw);
+            const who = (i) => heroById(match.players?.[i]?.hero_id)?.localized_name || "Герой";
+            return (
+              <div style={{ marginBottom: 14 }}>
+                {st.best && <div><b style={{ color: "#35D68A" }}>Вытащил: {who(st.best.i)}</b> <span className="pf-note">{st.best.note}</span></div>}
+                {st.worst && <div><b style={{ color: "#F06464" }}>Подвёл: {who(st.worst.i)}</b> <span className="pf-note">{st.worst.note}</span></div>}
+              </div>
+            );
+          })()}
           <FightDetail
             match={match}
             fight={active}
@@ -7240,8 +7521,11 @@ function LaneOutcomes({ match, heroById }) {
 
     const byLane = {};
     players.forEach((p) => {
-      const lane = p.lane_role;
-      if (!lane || lane === 4) return; // джунгли не сравниваем
+      /* lane — сторона карты (1 низ, 2 мид, 3 верх). lane_role у каждой команды свой:
+         «лёгкая» Radiant снизу, а «лёгкая» Dire сверху, по нему пары получались неверными. */
+      const radiant = p.player_slot < 128;
+      const lane = p.lane || (p.lane_role === 1 ? (radiant ? 1 : 3) : p.lane_role === 3 ? (radiant ? 3 : 1) : p.lane_role);
+      if (!lane || lane > 3 || p.lane_role === 4) return; // джунгли не сравниваем
       if (!byLane[lane]) byLane[lane] = { radiant: [], dire: [] };
       const side = p.player_slot < 128 ? "radiant" : "dire";
       byLane[lane][side].push(p);
@@ -7466,7 +7750,7 @@ function SkillBuild({ player, heroById }) {
   );
 }
 
-function MatchTeam({ title, color, players, heroById, onOpenCard, itemCatalog }) {
+function MatchTeam({ title, color, players, heroById, onOpenCard, itemCatalog, positions }) {
   return (
     <div style={{ ...styles.panel, borderTop: `3px solid ${color}` }}>
       <div style={styles.panelHeader}>
@@ -7481,8 +7765,8 @@ function MatchTeam({ title, color, players, heroById, onOpenCard, itemCatalog })
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={styles.matchupName}>
                 {hero ? hero.localized_name : "Герой"}
-                {p.lane_role && LANE_NAMES[p.lane_role] && (
-                  <span style={styles.laneTag}>{LANE_NAMES[p.lane_role]}</span>
+                {positions?.[p.player_slot] && (
+                  <span style={styles.laneTag}>{POSITION_NAMES[positions[p.player_slot]]}</span>
                 )}
               </div>
 
