@@ -7,7 +7,7 @@ import {
   Search, Swords, TrendingUp, TrendingDown, Loader2, Info, ChevronDown, ArrowUpDown, IdCard, Network, Table2, Crown, Star, X, Plus, Users, Sparkles, Home, Menu, ArrowRight, User, Lock, GitCompare, BookOpen, History, Gem, Check, Skull, Coins, Lightbulb, Mic, Camera, Monitor,
 } from "lucide-react";
 import {
-  LANES, STAGES, assignPositions, buildPlan, cleanFixed, laneMatch, comboOf, currentStats, durationProfile, itemPlan, loadStats, makeStats, onStats, recommend, winChance,
+  LANES, STAGES, lanePower, roleShare, assignPositions, buildPlan, cleanFixed, laneMatch, comboOf, currentStats, durationProfile, itemPlan, loadStats, makeStats, onStats, recommend, winChance,
 } from "./draftBrain.js";
 import { CAMERA_SPAN, CAMERA_TOP, canReadScreen, canUseCamera, useDraftReader } from "./useDraftReader.js";
 import { createPortal } from "react-dom";
@@ -18,10 +18,10 @@ import { HERO_FIELDS, analyzeHero, farmProblem, goalProgress, percentileOf, prep
 /* ---------- shared design tokens ---------- */
 
 const ATTR = {
-  str: { label: "Сила", color: "#F06464" },
-  agi: { label: "Ловкость", color: "#35D68A" },
+  str: { label: "Сила", color: "#F06B75" },
+  agi: { label: "Ловкость", color: "#35D399" },
   int: { label: "Интеллект", color: "#5B9FE0" },
-  all: { label: "Универсал", color: "#E5B33D" },
+  all: { label: "Универсал", color: "#D9AE55" },
 };
 
 const ROLE_RU = {
@@ -74,7 +74,7 @@ function Toast({ message, onClose }) {
   if (!message) return null;
   return (
     <div className="toast-box" style={styles.toast} role="status">
-      <Info size={15} color="#F06464" style={{ flexShrink: 0 }} />
+      <Info size={15} color="#F06B75" style={{ flexShrink: 0 }} />
       <span style={{ flex: 1 }}>{message}</span>
       <button style={styles.toastClose} onClick={onClose} aria-label="Закрыть"><X size={14} /></button>
     </div>
@@ -83,7 +83,7 @@ function Toast({ message, onClose }) {
 
 function HeroIcon({ hero, field = "icon", style, alt }) {
   const [failed, setFailed] = useState(false);
-  if (!hero) return <span style={{ ...style, background: "#1C242C", display: "inline-block" }} />;
+  if (!hero) return <span style={{ ...style, background: "#2A3744", display: "inline-block" }} />;
   const a = ATTR[hero.primary_attr] || ATTR.all;
   if (failed) {
     return (
@@ -94,7 +94,7 @@ function HeroIcon({ hero, field = "icon", style, alt }) {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          color: "#0B0E12",
+          color: "#0B0F14",
           fontFamily: "'Onest', sans-serif",
           fontWeight: 700,
           fontSize: (parseInt(style?.width, 10) || 24) * 0.5,
@@ -116,10 +116,6 @@ function HeroIcon({ hero, field = "icon", style, alt }) {
   );
 }
 
-function counterScore(winRate) {
-  const deviation = Math.abs(winRate - 0.5);
-  return Math.min(100, Math.round(deviation * 500));
-}
 
 /* ---------- localStorage-backed cache (survives page reloads, TTL-based) ---------- */
 
@@ -784,20 +780,20 @@ function usePlayerBundle(accountId, rankedOnly = true) {
 
 const TABS = [
   { key: "home", label: "Главная", icon: Home },
-  { key: "card", label: "Карточка героя", icon: IdCard },
-  { key: "table", label: "Таблица контрпиков", icon: Table2 },
-  { key: "roles", label: "Топ по ролям", icon: Crown },
   { key: "live", label: "Драфт онлайн", icon: Lightbulb },
   { key: "draft", label: "Драфт 5×5", icon: Users },
-  { key: "captains", label: "Тренажёр драфта", icon: Swords },
-  { key: "compare", label: "Сравнить героев", icon: GitCompare },
-  { key: "reference", label: "Справочник", icon: BookOpen },
-  { key: "patches", label: "Патчи", icon: History },
-  { key: "matches", label: "Разбор матчей", icon: History },
+  { key: "captains", label: "Тренажёр", icon: Swords },
+  { key: "card", label: "Карточка", icon: IdCard },
+  { key: "table", label: "Контрпики", icon: Table2 },
+  { key: "compare", label: "Сравнение", icon: GitCompare },
+  { key: "roles", label: "Топ по ролям", icon: Crown },
+  { key: "matches", label: "Матчи", icon: History },
   { key: "habits", label: "Мои ошибки", icon: Lightbulb },
-  { key: "myhero", label: "Мои игры на герое", icon: Star },
-  { key: "party", label: "Отчёт по пати", icon: Users },
-  { key: "profile", label: "Мой профиль", icon: User },
+  { key: "myhero", label: "На герое", icon: Star },
+  { key: "party", label: "Пати", icon: Users },
+  { key: "profile", label: "Профиль", icon: User },
+  { key: "reference", label: "Способности и предметы", icon: BookOpen },
+  { key: "patches", label: "Патчи", icon: History },
   { key: "pricing", label: "Тарифы", icon: Gem },
 ];
 
@@ -935,6 +931,7 @@ function App() {
   const [selectedId, setSelectedId] = useState(null);
   const [matchToOpen, setMatchToOpen] = useState(() => shared?.id || null);
   const [myHero, setMyHero] = useState(null);
+  const [more, setMore] = useState(false);
   const [toast, setToast] = useState(null);
   const [showTour, setShowTour] = useState(() => {
     if (shared) return false; // пришли по ссылке смотреть матч, а не знакомиться с сайтом
@@ -1002,37 +999,45 @@ function App() {
         body { display: block !important; place-items: initial !important; min-width: 0 !important; }
         #root { max-width: none !important; width: 100% !important; margin: 0 !important; padding: 0 !important; border: 0 !important; text-align: left !important; }
         ::-webkit-scrollbar { width: 8px; height: 8px; }
-        ::-webkit-scrollbar-thumb { background: #2E3843; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: #3A4857; border-radius: 4px; }
         button { font-family: inherit; }
         :root { color-scheme: dark; }
-        body { background: #0B0E12; color: #E9EDF2; font-size: 16px; line-height: 1.45; letter-spacing: 0; }
-        h1, h2, h3 { color: #E9EDF2; font-family: inherit; }
+        body { background: #0B0F14; color: #F1F4F7; font-size: 16px; line-height: 1.45; letter-spacing: 0; }
+        h1, h2, h3 { color: #F1F4F7; font-family: inherit; }
         p { margin-top: 0; }
         .skip-link { position: absolute; left: -9999px; }
-        .skip-link:focus { left: 12px; top: 12px; z-index: 300; padding: 10px 14px; background: #35D68A; color: #0B0E12; }
+        .skip-link:focus { left: 12px; top: 12px; z-index: 300; padding: 10px 14px; background: #35D399; color: #0B0F14; }
         .side-nav {
-          position: fixed; inset: 0 auto 0 0; width: 216px; z-index: 50; overflow-y: auto; scrollbar-width: none;
-          display: flex; flex-direction: column; gap: 16px; padding: 24px 14px; background: #141920;
+          position: fixed; inset: 0 auto 0 0; width: 232px; z-index: 50; overflow-y: auto; scrollbar-width: none;
+          display: flex; flex-direction: column; gap: 2px; padding: 24px 16px; background: #111820;
         }
         .nav-brand {
           display: flex; align-items: center; gap: 11px; padding: 0 12px; min-height: 40px; border: 0;
-          background: transparent; color: #E9EDF2; font-size: 19px; font-weight: 800; cursor: pointer;
+          background: transparent; color: #F1F4F7; font-size: 20px; font-weight: 800; cursor: pointer;
         }
-        .nav-group { display: flex; flex-direction: column; gap: 1px; }
-        .nav-title { padding: 0 12px 4px; font-size: 13px; color: #89939F; }
+        .side-nav .nav-brand { margin-bottom: 20px; }
         .nav-item {
-          min-height: 38px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent;
-          color: #89939F; font-size: 15px; text-align: left; cursor: pointer;
+          display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0 12px; border: 0; background: transparent;
+          color: #9AA6B3; font-size: 16px; font-weight: 600; text-align: left; cursor: pointer;
         }
-        .nav-item:hover { color: #E9EDF2; }
-        .nav-item.active { background: #1C242C; color: #E9EDF2; font-weight: 600; }
-        .nav-patch { margin: 0 12px; padding-top: 14px; border-top: 1px solid #1C242C; font-size: 14px; color: #89939F; }
-        .nav-patch button { display: block; min-height: 32px; padding: 0; border: 0; background: transparent; color: #35D68A; font-size: 14px; cursor: pointer; }
+        .nav-item:hover, .nav-item.active { color: #F1F4F7; }
+        .nav-item.active svg { color: #35D399; }
+        .nav-sub { margin: 0 0 8px 21px; border-left: 2px solid #202B36; }
+        .nav-sub button { position: relative; display: flex; align-items: center; width: 100%; min-height: 38px; padding: 0 0 0 22px; border: 0; background: none; color: #9AA6B3; font-size: 15px; text-align: left; cursor: pointer; }
+        .nav-sub button:hover, .nav-sub .on { color: #F1F4F7; }
+        .nav-sub .on { font-weight: 600; }
+        .nav-sub .on::before { content: ""; position: absolute; left: -8px; width: 14px; height: 16px; background: #35D399; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+        .nav-patch { margin: 22px 12px 0; font-size: 14px; color: #9AA6B3; }
+        .nav-patch button { display: block; min-height: 32px; padding: 0; border: 0; background: transparent; color: #35D399; font-size: 14px; cursor: pointer; }
+        .hx { clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+        .sec-tabs { display: none; }
+        .all-sec { display: none; }
+        .top-user { display: flex; align-items: center; justify-content: center; width: 40px; height: 44px; padding: 0; border: 0; background: #202B36; color: #F1F4F7; cursor: pointer; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
         .top-bar, .bottom-nav { display: none; }
-        .main { margin-left: 216px; padding: 28px; }
+        .main { margin-left: 232px; padding: 28px 32px; }
         .main-bleed { padding: 0; }
         .main-bleed > footer { padding-bottom: 28px; }
-        .hero-band { position: relative; overflow: hidden; min-height: 440px; display: flex; background: #141920; }
+        .hero-band { position: relative; overflow: hidden; min-height: 470px; display: flex; background: #171F28; }
         .hero-band-bg { position: absolute; inset: 0; width: 100%; height: 100%; }
         .hero-band-art { position: absolute; right: -40px; bottom: -34px; width: min(690px, 58%); height: auto; }
         .hero-band-text {
@@ -1050,21 +1055,31 @@ function App() {
           .side-nav { display: none; }
           .top-bar {
             position: sticky; top: 0; z-index: 60; display: flex; align-items: center; justify-content: space-between;
-            height: 60px; padding: 0 14px; background: #141920;
+            height: 60px; padding: 0 14px; background: #111820;
           }
           .top-bar .nav-brand { padding: 0; }
           .bottom-nav {
             position: fixed; inset: auto 0 0 0; z-index: 55; display: grid; grid-template-columns: repeat(5, 1fr);
-            background: #141920; border-top: 1px solid #1C242C; padding-bottom: env(safe-area-inset-bottom);
+            background: #111820; padding-bottom: env(safe-area-inset-bottom);
           }
           .bottom-nav button {
             display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-            min-height: 58px; padding: 0; border: 0; background: transparent; color: #89939F; font-size: 12px; cursor: pointer;
+            min-height: 58px; padding: 0; border: 0; background: transparent; color: #9AA6B3; font-size: 13px; cursor: pointer;
           }
-          .bottom-nav button.active { color: #35D68A; }
+          .bottom-nav button.active { color: #35D399; }
           .main { margin-left: 0; padding: 16px 14px calc(80px + env(safe-area-inset-bottom)); }
           .main-bleed { padding: 0 0 calc(80px + env(safe-area-inset-bottom)); }
           .home-inner { padding: 14px 14px 0; }
+          .sec-tabs { display: flex; gap: 6px; margin: -2px -14px 18px; padding: 0 14px; }
+          .sec-tabs button { flex-shrink: 0; min-height: 42px; padding: 0 14px; border: 0; background: #171F28; color: #9AA6B3; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+          .sec-tabs [aria-current] { background: #F1F4F7; color: #0B0F14; }
+          .all-sec { position: fixed; inset: 60px 0 0; z-index: 54; display: grid; align-content: start; gap: 12px; overflow-y: auto; padding: 18px 14px calc(90px + env(safe-area-inset-bottom)); background: #0B0F14; }
+          .all-sec h2 { margin: 0 0 4px; font-size: 44px; }
+          .all-sec section { padding: 14px 18px; background: linear-gradient(240deg, transparent 21px, #171F28 21.5px); }
+          .all-sec h3 { margin: 0 0 6px; font-size: 27px; }
+          .all-sec section div { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+          .all-sec button { min-height: 44px; padding: 0; border: 0; background: none; color: #F1F4F7; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+          .all-sec .on { color: #35D399; }
           .toast-box { bottom: calc(74px + env(safe-area-inset-bottom)) !important; }
         }
         @media (max-width: 700px) {
@@ -1074,12 +1089,12 @@ function App() {
           .hero-band-art { position: relative; display: block; right: auto; bottom: auto; width: 104%; max-width: none; margin: 4px 0 -36px 4%; }
           .battle-map, .battle-side { flex-basis: 100%; }
         }
-        input:focus-visible, button:focus-visible { outline: 2px solid #35D68A; outline-offset: 2px; }
+        input:focus-visible, button:focus-visible { outline: 2px solid #35D399; outline-offset: 2px; }
         .row, .role-row, .matchup-row, .side-row, .hero-chip, .suggestion-item {
           transition: background-color 0.18s ease-out, border-color 0.18s ease-out;
         }
-        .row:hover { background: #1C242C !important; }
-        .hero-chip:hover { background: #1C242C !important; border-color: #2E3843 !important; }
+        .row:hover { background: #2A3744 !important; }
+        .hero-chip:hover { background: #2A3744 !important; border-color: #3A4857 !important; }
         .node-btn {
           cursor: pointer;
           transition: transform 0.15s ease;
@@ -1092,7 +1107,7 @@ function App() {
         .spin { animation: spin 1s linear infinite; }
         @keyframes spin { to { transform: rotate(360deg); } }
         @keyframes fadeInUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-        .role-row:hover, .side-row:hover { background: #1C242C; }
+        .role-row:hover, .side-row:hover { background: #2A3744; }
         .panel, .card { transition: border-color 0.18s ease-out; }
         @keyframes floatHero {
           0%, 100% { transform: translateY(0); }
@@ -1112,13 +1127,13 @@ function App() {
         }
         .hex-node { animation: nodePulse 2.4s ease-in-out infinite; transform-box: fill-box; }
         .home-card { transition: transform 0.18s ease-out, border-color 0.18s ease-out; will-change: transform; }
-        .home-card:hover { transform: translateY(-3px); border-color: #35D68A !important; }
+        .home-card:hover { transform: translateY(-3px); border-color: #35D399 !important; }
         .stat-box { transition: border-color 0.18s ease-out; }
-        .stat-box:hover { border-color: #35D68A !important; }
+        .stat-box:hover { border-color: #35D399 !important; }
         .btn-lift { transition: transform 0.15s ease-out; }
         .btn-lift:hover { transform: translateY(-1px); }
         .skeleton {
-          background: linear-gradient(90deg, #141920 25%, #1C242C 50%, #141920 75%);
+          background: linear-gradient(90deg, #202B36 25%, #2A3744 50%, #202B36 75%);
           background-size: 200% 100%;
           animation: shimmer 1.4s ease-in-out infinite;
         }
@@ -1163,54 +1178,56 @@ function App() {
         .home-text-col { text-align: left; }
 
         .pf-num { font-family: 'Sofia Sans Extra Condensed', 'Onest', sans-serif; font-weight: 900; line-height: 0.95; }
-        .pf-h { font-family: 'Sofia Sans Extra Condensed', 'Onest', sans-serif; font-weight: 900; font-size: 34px; line-height: 1; margin: 0 0 8px; color: #E9EDF2; }
-        .pf-note { color: #89939F; font-size: 12px; margin: 0 0 6px; }
+        .pf-h { font-family: 'Sofia Sans Extra Condensed', 'Onest', sans-serif; font-weight: 900; font-size: 34px; line-height: 1; margin: 0 0 8px; color: #F1F4F7; }
+        .pf-note { color: #9AA6B3; font-size: 13px; margin: 0 0 6px; }
         .pf-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
         .pf-hero { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 40px; }
         .pf-big { font-size: clamp(88px, 17vw, 152px); }
         .pf-totals { display: flex; flex-wrap: wrap; gap: 14px 30px; padding-bottom: 8px; }
         .pf-totals .pf-num { font-size: 46px; }
         @media (max-width: 480px) { .pf-totals { display: grid; grid-template-columns: 1fr 1fr; } }
-        .pf-totals div > span { display: block; color: #89939F; font-size: 12px; }
+        .pf-totals div > span { display: block; color: #9AA6B3; font-size: 13px; }
         .pf-form { display: flex; gap: 2px; height: 80px; }
         .pf-form i { flex: 1; min-width: 0; display: flex; flex-direction: column; }
         .pf-form i > span { height: 40px; display: flex; align-items: flex-end; }
-        .pf-form i > span + span { align-items: flex-start; border-top: 1px solid #89939F; }
+        .pf-form i > span + span { align-items: flex-start; border-top: 1px solid #9AA6B3; }
         .pf-form b { display: block; width: 100%; }
-        .pf-cols { display: flex; flex-wrap: wrap; gap: 28px 40px; border-top: 2px solid #E9EDF2; padding-top: 20px; }
-        .pf-cols > section { flex: 1 1 300px; min-width: 0; }
+        .pf-cols { display: flex; flex-wrap: wrap; gap: 20px; }
+        .pf-cols > section { flex: 1 1 300px; min-width: 0; padding: clamp(18px, 2.2vw, 26px) clamp(16px, 2.4vw, 28px); background: linear-gradient(240deg, transparent 21px, #171F28 21.5px); }
         .pf-cols > section.wide { flex: 3 1 440px; }
-        .pf-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 4px 0; border: 0; border-bottom: 1px solid #1C242C; background: none; color: inherit; font: inherit; text-align: left; }
+        .pf-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 4px 0; border: 0; border-bottom: 1px solid #2A3744; background: none; color: inherit; font: inherit; text-align: left; }
         button.pf-row { cursor: pointer; }
-        button.pf-row:hover { background: #141920; }
+        button.pf-row:hover { background: #202B36; }
         .pf-row img { width: 64px; height: 36px; object-fit: cover; flex-shrink: 0; }
         .pf-name { flex: 0 1 170px; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .pf-games { flex: 0 0 62px; color: #89939F; font-size: 13px; }
-        .pf-bar { flex: 1; min-width: 24px; height: 6px; background: #F06464; }
-        .pf-bar > span { display: block; height: 100%; background: #35D68A; }
+        .pf-games { flex: 0 0 62px; color: #9AA6B3; font-size: 14px; }
+        .pf-bar { flex: 1; min-width: 24px; height: 6px; background: #F06B75; }
+        .pf-bar > span { display: block; height: 100%; background: #35D399; }
         .pf-pct { flex: 0 0 52px; text-align: right; font-size: 26px; }
-        .pf-issue { padding: 14px 0; border-bottom: 1px solid #1C242C; }
-        .pf-issue .pf-num { font-size: 48px; color: #F06464; }
+        .pf-issue { padding: 14px 0; border-bottom: 1px solid #2A3744; }
+        .pf-issue .pf-num { font-size: 48px; color: #F06B75; }
         .pf-issue strong { display: block; margin-top: 4px; }
-        .pf-issue p { margin: 0; color: #89939F; font-size: 13px; }
-        .pf-day { display: flex; justify-content: space-between; align-items: baseline; margin-top: 18px; padding-bottom: 6px; border-bottom: 2px solid #E9EDF2; }
-        .pf-match { min-height: 60px; }
-        .pf-match img { width: 80px; height: 45px; }
+        .pf-issue p { margin: 0; color: #9AA6B3; font-size: 14px; }
+        .pf-day { display: flex; justify-content: space-between; align-items: baseline; margin-top: 18px; padding-bottom: 6px; }
+        .pf-match { min-height: 64px; margin-bottom: 5px; padding: 0 14px 0 0; border: 0; background: #171F28; }
+        .pf-match:hover { background: #202B36 !important; }
+        .pf-match img { width: 106px; height: 64px; }
         .pf-filters { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; }
-        .pf-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #89939F; flex: 1 1 140px; }
+        .pf-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #9AA6B3; flex: 1 1 140px; }
         @media (max-width: 560px) {
           .pf-name { flex: 1 1 0; }
           .pf-bar, .pf-row img + .pf-name + .pf-games + .pf-bar { display: none; }
           .pf-row img { width: 52px; height: 30px; }
+          .pf-match img { width: 84px; height: 64px; }
           .pf-form i:nth-child(-n+15) { display: none; }
         }
 
-        .deck { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: #0B0E12; color: #E9EDF2; }
+        .deck { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: #0B0F14; color: #F1F4F7; }
         .deck-top { display: flex; align-items: center; gap: 12px; padding: max(10px, env(safe-area-inset-top)) 14px 6px; }
         .deck-bars { flex: 1; display: flex; gap: 4px; }
-        .deck-bars button { flex: 1; height: 5px; padding: 0; border: 0; cursor: pointer; background: #1C242C; transition: background .3s; }
-        .deck-bars button.on { background: #35D68A; }
-        .deck-close { background: none; border: 0; color: #89939F; cursor: pointer; padding: 6px; }
+        .deck-bars button { flex: 1; height: 5px; padding: 0; border: 0; cursor: pointer; background: #2A3744; transition: background .3s; }
+        .deck-bars button.on { background: #35D399; }
+        .deck-close { background: none; border: 0; color: #9AA6B3; cursor: pointer; padding: 6px; }
         .deck-body { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 8px 16px 16px; }
         .deck-nav { display: flex; gap: 10px; width: 100%; max-width: 1040px; margin: 0 auto; padding: 10px 16px max(12px, env(safe-area-inset-bottom)); }
         .deck-center { width: 100%; max-width: 520px; margin: auto; text-align: center; }
@@ -1229,19 +1246,19 @@ function App() {
         .deck-facts span { display: inline-flex; align-items: center; gap: 6px; }
         .deck-tiles { display: flex; flex-wrap: wrap; gap: 10px; }
         .deck-tile { margin: 0; width: 64px; text-align: center; }
-        .deck-tile img { width: 48px; height: 48px; object-fit: cover; filter: grayscale(1); border: 2px solid #F06464; }
-        .deck-tile figcaption { font-size: 11px; line-height: 1.2; color: #89939F; }
-        .deck-tip { display: flex; gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 2px solid #35D68A; color: #35D68A; }
-        .deck-tip p { margin: 0; color: #E9EDF2; font-size: 17px; font-weight: 500; line-height: 1.4; }
+        .deck-tile img { width: 48px; height: 48px; object-fit: cover; filter: grayscale(1); border: 2px solid #F06B75; }
+        .deck-tile figcaption { font-size: 13px; line-height: 1.2; color: #9AA6B3; }
+        .deck-tip { display: flex; gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 2px solid #35D399; color: #35D399; }
+        .deck-tip p { margin: 0; color: #F1F4F7; font-size: 17px; font-weight: 500; line-height: 1.4; }
         .deck-portrait img, .deck-portrait > span { width: 100% !important; max-width: 360px; height: auto !important; aspect-ratio: 16 / 9; object-fit: cover; }
         .deck-counts { display: flex; justify-content: center; gap: 28px; margin-top: 22px; }
         .deck-counts div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
         .deck-counts b { font-size: 52px; }
-        .deck-counts span { font-size: 12px; color: #89939F; }
-        .deck-habit { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid #1C242C; text-align: left; }
-        .deck-habit b { font-size: 46px; color: #F06464; flex: 0 0 64px; }
+        .deck-counts span { font-size: 13px; color: #9AA6B3; }
+        .deck-habit { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid #2A3744; text-align: left; }
+        .deck-habit b { font-size: 46px; color: #F06B75; flex: 0 0 64px; }
         .deck-habit span { font-weight: 600; }
-        .deck-habit small { display: block; font-weight: 400; color: #89939F; }
+        .deck-habit small { display: block; font-weight: 400; color: #9AA6B3; }
         .deck-in > * { animation: deckIn .45s cubic-bezier(.2, .7, .2, 1) both; }
         .deck-in > :nth-child(2) { animation-delay: .08s; }
         .deck-in > :nth-child(3) { animation-delay: .16s; }
@@ -1260,17 +1277,17 @@ function App() {
         }
 
         .deck-lead { width: 100%; max-width: 1040px; margin: 0 auto; padding: 0 16px 4px; }
-        .deck-lead-text { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 13px; color: #89939F; }
-        .deck-lead-bar { position: relative; height: 6px; margin-top: 4px; background: #1C242C; }
+        .deck-lead-text { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 14px; color: #9AA6B3; }
+        .deck-lead-bar { position: relative; height: 6px; margin-top: 4px; background: #2A3744; }
         .deck-lead-bar i { position: absolute; top: 0; bottom: 0; transition: left .6s, width .6s, background .6s; }
-        .deck-lead-bar::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: #E9EDF2; }
+        .deck-lead-bar::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: #F1F4F7; }
         .deck-events { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-        .deck-events span { font-size: 12px; padding: 3px 8px; border-left: 3px solid; background: #141920; }
+        .deck-events span { font-size: 13px; padding: 3px 8px; border-left: 3px solid; background: #202B36; }
         .deck-stars { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
         .deck-star { border-top: 3px solid; padding-top: 6px; min-width: 0; }
         .deck-star img { width: 28px; height: 28px; }
         .deck-used .deck-tile { width: 76px; }
-        .deck-used .deck-tile img { filter: none; border-color: #35D68A; }
+        .deck-used .deck-tile img { filter: none; border-color: #35D399; }
         .sb-stars { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; text-align: center; }
         .sb-star { min-width: 0; }
         .sb-star img { width: 100%; max-width: 180px; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
@@ -1288,12 +1305,12 @@ function App() {
         .dr-point { display: flex; align-items: center; gap: 10px; padding: 7px 0 7px 10px; margin-bottom: 6px; border-left: 3px solid; }
         .dr-point > span:last-child { min-width: 0; }
         .dr-point b { display: block; font-weight: 600; }
-        .dr-point small { color: #89939F; font-size: 13px; }
+        .dr-point small { color: #9AA6B3; font-size: 14px; }
         .dr-icons { display: flex; gap: 3px; flex-shrink: 0; }
         .dr-icons img, .dr-better img { width: 28px; height: 28px; }
         .dr-better { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-bottom: 8px; }
         .dr-better > span { display: inline-flex; align-items: center; gap: 8px; }
-        .dr-better b { color: #35D68A; font-size: 20px; }
+        .dr-better b { color: #35D399; font-size: 20px; }
 
         .hc-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 18px 32px; margin-bottom: 14px; }
         .hc-art { flex: 1 1 280px; max-width: 460px; }
@@ -1306,196 +1323,343 @@ function App() {
         .ref-pick > div > button { flex-direction: row !important; align-items: center !important; gap: 14px !important; }
         .ref-pick > div > button > :first-child { width: 128px !important; flex-shrink: 0; }
 
-        .pn-sec summary { display: flex; align-items: baseline; justify-content: space-between; min-height: 48px; padding-top: 10px; cursor: pointer; border-bottom: 1px solid #1C242C; list-style: none; }
+        .pn-sec summary { display: flex; align-items: baseline; justify-content: space-between; min-height: 48px; padding-top: 10px; cursor: pointer; border-bottom: 1px solid #2A3744; list-style: none; }
         .pn-sec summary::-webkit-details-marker { display: none; }
         .pn-sec summary .pf-num { font-size: 28px; }
-        .pn-sec summary .pf-num::before { content: "+"; display: inline-block; width: 22px; color: #35D68A; }
+        .pn-sec summary .pf-num::before { content: "+"; display: inline-block; width: 22px; color: #35D399; }
         .pn-sec[open] summary .pf-num::before { content: "−"; }
-        .pn-group { padding: 14px 0; border-bottom: 1px solid #1C242C; }
+        .pn-group { padding: 14px 0; border-bottom: 1px solid #2A3744; }
         .pn-group h3 { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; font-size: 17px; font-weight: 600; }
         .pn-group h3 img { width: 64px; height: 36px; object-fit: cover; }
-        .pn-group h4 { margin: 14px 0 4px; font-size: 15px; font-weight: 600; color: #35D68A; }
+        .pn-group h4 { margin: 14px 0 4px; font-size: 15px; font-weight: 600; color: #35D399; }
         .pn-group p { margin: 0; padding: 4px 0; font-size: 15px; line-height: 1.5; max-width: 75ch; }
-        .pn-group small { display: block; font-size: 13px; color: #89939F; }
+        .pn-group small { display: block; font-size: 14px; color: #9AA6B3; }
 
-        .ld-board { position: sticky; top: 60px; z-index: 20; background: #0B0E12; padding: 6px 0 10px; border-bottom: 2px solid #E9EDF2; }
+        .ld-board { position: sticky; top: 60px; z-index: 20; background: #0B0F14; padding: 6px 0 10px; box-shadow: 0 14px 16px -10px #0B0F14; }
         @media (min-width: 1001px) { .ld-board { top: 0; } }
         .ld-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
         .ld-side { width: 62px; flex-shrink: 0; min-height: 44px; padding: 0 0 0 8px; border: 0; border-left: 4px solid; background: none; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
         .ld-slots { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; max-width: 560px; }
         .ld-slots button { padding: 0; border: 0; background: none; aspect-ratio: 16 / 10; overflow: hidden; cursor: pointer; }
-        .ld-slots button.empty { border: 2px solid; background: #141920; }
+        .ld-slots button.empty { border: 2px solid; background: #202B36; }
         .ld-slots button > *, .ld-tiles button > :first-child { display: block; width: 100% !important; height: 100% !important; object-fit: cover; }
         .ld-picks { min-height: 104px; }
         .ld-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; max-width: 632px; margin-top: 8px; }
-        .ld-tiles button { padding: 0 0 2px; border: 0; border-bottom: 3px solid transparent; background: #141920; color: inherit; cursor: pointer; }
-        .ld-tiles button[aria-pressed="true"] { border-bottom-color: #35D68A; }
+        .ld-tiles button { padding: 0 0 2px; border: 0; border-bottom: 3px solid transparent; background: #202B36; color: inherit; cursor: pointer; }
+        .ld-tiles button[aria-pressed="true"] { border-bottom-color: #35D399; }
         .ld-tiles button > :first-child { height: auto !important; aspect-ratio: 16 / 9; }
         .ld-tiles b { display: block; padding-top: 5px; font-size: 21px; }
         .ld-why { margin-top: 6px; font-size: 14px; line-height: 1.4; }
-        .ld-hint { margin: 10px 0; color: #89939F; font-size: 15px; }
+        .ld-hint { margin: 10px 0; color: #9AA6B3; font-size: 15px; }
         .ld-roles { display: flex; gap: 6px; }
-        .ld-roles button, .ld-tools button { flex-shrink: 0; min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: #141920; color: #89939F; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
-        .ld-roles button[aria-pressed="true"], .ld-tools button[aria-pressed="true"] { background: #E9EDF2; color: #0B0E12; }
+        .ld-roles button, .ld-tools button { flex-shrink: 0; min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: #202B36; color: #9AA6B3; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+        .ld-roles button[aria-pressed="true"], .ld-tools button[aria-pressed="true"] { background: #F1F4F7; color: #0B0F14; }
         .ld-tools { display: flex; flex-wrap: wrap; gap: 6px; }
         .ld-input { display: flex; gap: 8px; }
-        .ld-mic { width: 52px; flex-shrink: 0; border: 0; border-radius: 6px; background: #1C242C; color: #35D68A; cursor: pointer; }
-        .ld-mic[aria-pressed="true"] { background: #F06464; color: #0B0E12; }
+        .ld-mic { width: 52px; flex-shrink: 0; border: 0; border-radius: 6px; background: #2A3744; color: #35D399; cursor: pointer; }
+        .ld-mic[aria-pressed="true"] { background: #F06B75; color: #0B0F14; }
         .ld-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 4px; }
         .ld-hero { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; aspect-ratio: 1; }
-        .ld-hero > :first-child { display: block; width: 100% !important; height: 100% !important; object-fit: cover; background: #141920; }
+        .ld-hero > :first-child { display: block; width: 100% !important; height: 100% !important; object-fit: cover; background: #202B36; }
         .ld-hero:disabled { opacity: 0.2; }
         .ld-found { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
-        .ld-found .ld-hero { display: flex; align-items: center; gap: 10px; aspect-ratio: auto; min-height: 52px; background: #141920; text-align: left; font-weight: 600; font-size: 15px; }
+        .ld-found .ld-hero { display: flex; align-items: center; gap: 10px; aspect-ratio: auto; min-height: 52px; background: #202B36; text-align: left; font-weight: 600; font-size: 15px; }
         .ld-found .ld-hero > :first-child { width: 52px !important; height: 52px !important; flex-shrink: 0; }
 
-        .ld-stage { font-size: 15px; line-height: 1.45; color: #89939F; }
-        .ld-stage b { color: #E9EDF2; }
-        .ld-parts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; font-size: 13px; color: #89939F; }
+        .ld-stage { font-size: 15px; line-height: 1.45; color: #9AA6B3; }
+        .ld-stage b { color: #F1F4F7; }
+        .ld-parts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; font-size: 14px; color: #9AA6B3; }
         .ld-read { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-        .ld-read button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 16px; border: 0; border-radius: 6px; background: #1C242C; color: #35D68A; font: inherit; font-weight: 600; cursor: pointer; }
-        .ld-read button.on { background: #F06464; color: #0B0E12; }
+        .ld-read button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 16px; border: 0; border-radius: 6px; background: #2A3744; color: #35D399; font: inherit; font-weight: 600; cursor: pointer; }
+        .ld-read button.on { background: #F06B75; color: #0B0F14; }
         .ld-read > button:only-child { flex: 1; }
-        .ld-read span { font-size: 14px; color: #89939F; }
+        .ld-read span { font-size: 14px; color: #9AA6B3; }
         .ld-cam { position: relative; overflow: hidden; background: #000; aspect-ratio: 1.9; }
         .ld-cam video { position: absolute; left: 0; top: 34%; width: 100%; height: auto; }
         .ld-frame { position: absolute; left: 0; right: 0; top: 34%; }
-        .ld-frame i { position: absolute; margin-top: 0.73%; aspect-ratio: 1.86; border: 2px solid #35D68A; }
+        .ld-frame i { position: absolute; margin-top: 0.73%; aspect-ratio: 1.86; border: 2px solid #35D399; }
         .ld-cam p { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; text-align: center; font-size: 14px; font-weight: 600; color: #fff; text-shadow: 0 1px 4px #000; }
         .ld-confirm, .lb-row { scroll-margin-top: 260px; }
-        .ld-confirm { min-height: 56px; border: 0; border-radius: 6px; background: #35D68A; color: #0B0E12; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
+        .ld-confirm { min-height: 56px; border: 0; border-radius: 6px; background: linear-gradient(240deg, transparent 12px, #35D399 12.5px); color: #06130E; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
         .ld-confirm small { font-size: 14px; font-weight: 500; }
         .gp-order { list-style: none; margin: 0; padding: 0; }
-        .gp-order li { display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid #1C242C; }
-        .gp-order li > .pf-num { width: 26px; font-size: 40px; color: #35D68A; }
-        .gp-order small, .gp-targets small { display: block; margin-bottom: 6px; font-size: 14px; color: #89939F; }
+        .gp-order li { display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid #2A3744; }
+        .gp-order li > .pf-num { width: 26px; font-size: 40px; color: #35D399; }
+        .gp-order small, .gp-targets small { display: block; margin-bottom: 6px; font-size: 14px; color: #9AA6B3; }
         .gp-faces { display: flex; flex-wrap: wrap; gap: 8px 18px; }
         .gp-face { display: inline-flex; align-items: center; gap: 10px; }
         .gp-face > :first-child { width: 64px !important; height: 36px !important; object-fit: cover; }
         .gp-targets { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 16px; }
         .gp-targets .gp-face { display: flex; margin-bottom: 6px; }
         .gp-steps { margin: 12px 0 0; padding: 0; list-style: none; }
-        .gp-steps li { padding: 12px 0; border-bottom: 1px solid #1C242C; font-size: 16px; line-height: 1.5; max-width: 75ch; }
+        .gp-steps li { padding: 12px 0; border-bottom: 1px solid #2A3744; font-size: 16px; line-height: 1.5; max-width: 75ch; }
         .gp-lane { margin-bottom: 14px; padding: 4px 0 4px 12px; border-left: 4px solid; }
         .gp-lane .dr-icons { align-items: center; flex-wrap: wrap; margin: 6px 0; }
-        .gp-lane .dr-icons span { margin: 0 6px; font-size: 13px; color: #89939F; }
+        .gp-lane .dr-icons span { margin: 0 6px; font-size: 14px; color: #9AA6B3; }
         .gp-lane p { margin: 0; line-height: 1.45; }
-        .gp-card { padding: 18px 0; border-bottom: 1px solid #1C242C; }
+        .gp-card { padding: 18px 0; border-bottom: 1px solid #2A3744; }
         .gp-card header { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
         .gp-card header > :first-child { width: 112px !important; height: 63px !important; object-fit: cover; flex-shrink: 0; }
         .gp-card h3 { margin: 0 0 4px; font-size: 30px; }
-        .gp-card label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; color: #89939F; }
-        .gp-card select { min-height: 34px; padding: 0 6px; border: 0; border-radius: 6px; background: #1C242C; color: #E9EDF2; }
+        .gp-card label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; color: #9AA6B3; }
+        .gp-card select { min-height: 34px; padding: 0 6px; border: 0; border-radius: 6px; background: #2A3744; color: #F1F4F7; }
         .gp-card p { margin: 0 0 8px; line-height: 1.5; max-width: 75ch; }
         .gp-combo { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; margin: 12px 0; }
-        .gp-combo > span { padding-top: 12px; color: #89939F; font-size: 20px; }
+        .gp-combo > span { padding-top: 12px; color: #9AA6B3; font-size: 20px; }
         .gp-combo .deck-tile { width: 70px; }
-        .gp-combo .deck-tile img { filter: none; border-color: #2E3843; }
+        .gp-combo .deck-tile img { filter: none; border-color: #3A4857; }
         .gp-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
         .gp-items img { display: block; width: 62px; height: 45px; object-fit: cover; }
-        .gp-items b { display: block; margin-top: 4px; font-size: 22px; color: #35D68A; }
-        .gp-items small { font-size: 13px; color: #89939F; }
+        .gp-items b { display: block; margin-top: 4px; font-size: 22px; color: #35D399; }
+        .gp-items small { font-size: 14px; color: #9AA6B3; }
 
         .wc-main { display: flex; align-items: center; gap: 16px; }
         .wc-main > b { font-size: 72px; }
         .wc-main > div { flex: 1; min-width: 0; }
         .wc-main span { font-weight: 600; }
-        .wc-main small { font-size: 13px; color: #89939F; }
-        .wc-bar { height: 8px; margin: 6px 0; background: #F06464; }
-        .wc-bar i { display: block; height: 100%; background: #35D68A; transition: width .5s; }
+        .wc-main small { font-size: 14px; color: #9AA6B3; }
+        .wc-bar { height: 8px; margin: 6px 0; background: #F06B75; }
+        .wc-bar i { display: block; height: 100%; background: #35D399; transition: width .5s; }
         .wc-phases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
-        .wc-phases > div { border-top: 2px solid #2E3843; padding-top: 6px; }
+        .wc-phases > div { border-top: 2px solid #3A4857; padding-top: 6px; }
         .wc-phases b { display: block; font-size: 38px; }
-        .wc-phases span { font-size: 13px; line-height: 1.3; color: #89939F; }
+        .wc-phases span { font-size: 14px; line-height: 1.3; color: #9AA6B3; }
         .wc > p { margin: 10px 0 0; line-height: 1.45; }
-        .wc-small { margin-top: 8px; padding-top: 8px; border-top: 1px solid #1C242C; max-width: 632px; }
+        .wc-small { margin-top: 8px; padding-top: 8px; border-top: 1px solid #2A3744; max-width: 632px; }
         .wc-small .wc-main > b { font-size: 34px; }
         .wc-small .wc-main span { font-size: 14px; }
         .wc-small .wc-bar { height: 5px; margin: 3px 0 0; }
         .wc-small .wc-phases { margin-top: 6px; }
         .wc-small .wc-phases > div { display: flex; align-items: baseline; gap: 6px; border: 0; padding: 0; }
         .wc-small .wc-phases b { font-size: 21px; }
-        .wc-small .wc-phases span { font-size: 12px; }
+        .wc-small .wc-phases span { font-size: 13px; }
 
-        .mh-main { border-top: 4px solid #35D68A; padding-top: 18px; }
+        .mh-main { padding: clamp(18px, 2.2vw, 28px); background: linear-gradient(240deg, transparent 21px, #12332A 21.5px); }
         .mh-main p { margin: 0 0 12px; max-width: 70ch; line-height: 1.5; }
         .mh-main .mh-big { font-size: 20px; font-weight: 600; line-height: 1.4; }
         .mh-dots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 420px; margin-bottom: 12px; }
         .mh-dots i { height: 14px; }
-        .mh-cmp { display: grid; grid-template-columns: minmax(0, 200px) 1fr 58px; align-items: center; gap: 14px; min-height: 48px; border-bottom: 1px solid #1C242C; }
-        .mh-cmp span { font-size: 14px; color: #89939F; }
-        .mh-cmp span b { display: block; font-size: 16px; color: #E9EDF2; }
-        .mh-cmp div { height: 6px; background: #1C242C; }
+        .mh-cmp { display: grid; grid-template-columns: minmax(0, 200px) 1fr 58px; align-items: center; gap: 14px; min-height: 48px; border-bottom: 1px solid #2A3744; }
+        .mh-cmp span { font-size: 14px; color: #9AA6B3; }
+        .mh-cmp span b { display: block; font-size: 16px; color: #F1F4F7; }
+        .mh-cmp div { height: 6px; background: #2A3744; }
         .mh-cmp div i { display: block; height: 100%; }
         .mh-cmp em { font-style: normal; font-size: 26px; text-align: right; }
         @media (max-width: 560px) { .mh-cmp { grid-template-columns: 124px 1fr 48px; gap: 10px; } }
 
         .ld-slots > div { min-width: 0; }
         .ld-slots > div button { display: block; width: 100%; }
-        .ld-slots select { display: block; width: 100%; min-height: 30px; padding: 0 0 0 4px; border: 0; border-radius: 0; background: #1C242C; color: #E9EDF2; font-weight: 700; text-align: center; text-align-last: center; }
+        .ld-slots select { display: block; width: 100%; min-height: 30px; padding: 0 0 0 4px; border: 0; border-radius: 0; background: #2A3744; color: #F1F4F7; font-weight: 700; text-align: center; text-align-last: center; }
         .ld-slots button.empty { align-self: start; width: 100%; }
-        .lb-row { display: grid; grid-template-columns: minmax(0, 1fr) 116px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 60px; border-bottom: 1px solid #1C242C; max-width: 760px; }
+        .lb-row { display: grid; grid-template-columns: minmax(0, 1fr) 116px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 60px; border-bottom: 1px solid #2A3744; max-width: 760px; }
         .lb-row > div { display: flex; gap: 5px; }
         .lb-row > div > * { flex: 0 1 72px; min-width: 0; width: auto !important; aspect-ratio: 16 / 9; object-fit: cover; }
-        .lb-row > div > i { display: flex; align-items: center; justify-content: center; background: #141920; color: #89939F; font-style: normal; font-size: 14px; }
+        .lb-row > div > i { display: flex; align-items: center; justify-content: center; background: #202B36; color: #9AA6B3; font-style: normal; font-size: 14px; }
         .lb-row > .them { justify-content: flex-end; }
         .lb-row span { text-align: center; }
         .lb-row b { display: block; font-size: 14px; font-weight: 600; }
-        .lb-row small { font-size: 13px; }
+        .lb-row small { font-size: 14px; }
 
-        .ls { margin: 12px 0 4px; background: #141920; }
-        .ls summary { padding: 13px 16px; min-height: 48px; font-weight: 600; color: #35D68A; cursor: pointer; }
-        .ls > *:not(summary) { margin: 0 16px 10px; max-width: 68ch; line-height: 1.5; font-size: 15px; color: #E9EDF2; }
+        .ls { margin: 12px 0 4px; background: #202B36; }
+        .ls summary { padding: 13px 16px; min-height: 48px; font-weight: 600; color: #35D399; cursor: pointer; }
+        .ls > *:not(summary) { margin: 0 16px 10px; max-width: 68ch; line-height: 1.5; font-size: 15px; color: #F1F4F7; }
         .ls h4 { font-size: 15px; font-weight: 700; margin-top: 14px !important; margin-bottom: 4px !important; }
         .ls ol { padding-left: 20px; }
         .ls li { margin-bottom: 6px; }
-        .ls .pf-note { color: #89939F; font-size: 13px; padding-bottom: 14px; }
-        .hb-load { height: 6px; background: #1C242C; margin-top: 12px; max-width: 420px; }
-        .hb-load i { display: block; height: 100%; background: #35D68A; }
-        .hb-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 16px; background: #141920; }
+        .ls .pf-note { color: #9AA6B3; font-size: 14px; padding-bottom: 14px; }
+        .hb-load { height: 6px; background: #2A3744; margin-top: 12px; max-width: 420px; }
+        .hb-load i { display: block; height: 100%; background: #35D399; }
+        .hb-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 16px; background: #202B36; }
         .hb-ask p { margin: 0; flex: 1 1 260px; line-height: 1.5; }
         .hb-strip { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; max-width: 480px; }
         @media (min-width: 760px) { .hb-strip { grid-template-columns: repeat(20, minmax(0, 1fr)); max-width: 860px; } }
-        .hb-strip button { padding: 0 0 4px; border: 0; border-bottom: 5px solid #1C9D68; background: none; opacity: 0.55; cursor: pointer; aspect-ratio: auto; }
-        .hb-strip button.hit { border-bottom-color: #F06464; opacity: 1; }
+        .hb-strip button { padding: 0 0 4px; border: 0; border-bottom: 5px solid #20A978; background: none; opacity: 0.55; cursor: pointer; aspect-ratio: auto; }
+        .hb-strip button.hit { border-bottom-color: #F06B75; opacity: 1; }
         .hb-strip button > * { display: block; width: 100% !important; height: auto !important; aspect-ratio: 1; object-fit: contain; }
-        .hb-row { padding: 16px 0; border-bottom: 1px solid #1C242C; }
+        .hb-row { padding: 16px 0; border-bottom: 1px solid #2A3744; }
         .hb-row h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 6px; font-size: 18px; }
         .hb-row h3 .pf-num { font-size: 26px; white-space: nowrap; }
-        .hb-small { display: flex; justify-content: space-between; align-items: center; min-height: 46px; border-bottom: 1px solid #1C242C; }
+        .hb-small { display: flex; justify-content: space-between; align-items: center; min-height: 46px; border-bottom: 1px solid #2A3744; }
         .hb-small b { font-size: 22px; }
         .pt-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; }
-        .pt-pick button { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 10px; border: 2px solid #1C242C; border-radius: 6px; background: none; color: #E9EDF2; font: inherit; text-align: left; cursor: pointer; min-width: 0; }
-        .pt-pick button[aria-pressed="true"] { border-color: #35D68A; background: #141920; }
+        .pt-pick button { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 10px; border: 2px solid #2A3744; border-radius: 6px; background: none; color: #F1F4F7; font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+        .pt-pick button[aria-pressed="true"] { border-color: #35D399; background: #202B36; }
         .pt-pick img { width: 36px; height: 36px; }
         .pt-pick span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; font-size: 14px; }
-        .pt-pick small { display: block; font-weight: 400; color: #89939F; font-size: 12px; }
-        .pt-man { padding: 16px 0; border-bottom: 1px solid #1C242C; }
+        .pt-pick small { display: block; font-weight: 400; color: #9AA6B3; font-size: 13px; }
+        .pt-man { padding: 16px 0; border-bottom: 1px solid #2A3744; }
         .pt-man h3 { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 6px; font-size: 19px; }
-        .pt-man h3 span { font-size: 13px; font-weight: 400; color: #89939F; white-space: nowrap; }
+        .pt-man h3 span { font-size: 14px; font-weight: 400; color: #9AA6B3; white-space: nowrap; }
         .pt-man p { margin: 0 0 8px; line-height: 1.5; max-width: 70ch; }
-        .pt-man .pt-line { color: #89939F; } .pt-man .pt-line b { color: #E9EDF2; }
-        .pt-best { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; color: #89939F; font-size: 14px; }
-        .pt-best i { display: flex; align-items: center; gap: 6px; font-style: normal; color: #E9EDF2; }
+        .pt-man .pt-line { color: #9AA6B3; } .pt-man .pt-line b { color: #F1F4F7; }
+        .pt-best { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; color: #9AA6B3; font-size: 14px; }
+        .pt-best i { display: flex; align-items: center; gap: 6px; font-style: normal; color: #F1F4F7; }
         .pt-best i > :first-child { width: 28px !important; height: 28px !important; }
-        .nc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 118px; align-items: center; gap: 12px; min-height: 52px; border-bottom: 1px solid #1C242C; }
-        .nc-row span { font-size: 15px; } .nc-row small { display: block; color: #89939F; font-size: 13px; }
-        .nc-row b { font-size: 26px; } .nc-row em { font-style: normal; font-size: 13px; text-align: right; }
+        .nc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 118px; align-items: center; gap: 12px; min-height: 52px; border-bottom: 1px solid #2A3744; }
+        .nc-row span { font-size: 15px; } .nc-row small { display: block; color: #9AA6B3; font-size: 14px; }
+        .nc-row b { font-size: 26px; } .nc-row em { font-style: normal; font-size: 14px; text-align: right; }
         .pc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 0 8px 14px; margin-bottom: 8px; border-left: 4px solid; }
-        .pc-row em { font-style: normal; font-size: 13px; } .pc-row p { grid-column: 1 / -1; margin: 0; color: #89939F; font-size: 14px; line-height: 1.45; }
+        .pc-row em { font-style: normal; font-size: 14px; } .pc-row p { grid-column: 1 / -1; margin: 0; color: #9AA6B3; font-size: 14px; line-height: 1.45; }
         .vw { display: grid; gap: 10px; }
-        .vw > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; max-width: 640px; }
-        @media (min-width: 760px) { .vw > div { grid-template-columns: repeat(10, minmax(0, 1fr)); max-width: 860px; } }
-        .vw button { padding: 0; border: 0; border-bottom: 4px solid; background: none; cursor: pointer; opacity: 0.6; }
-        .vw button[aria-pressed="true"] { opacity: 1; }
-        .vw button > * { display: block; width: 100% !important; height: auto !important; aspect-ratio: 16 / 9; object-fit: cover; }
+        .vw button { background: none; cursor: pointer; }
+
+        .db-top { display: flex; align-items: center; gap: 34px; }
+        .db-top > b { font-size: 112px; line-height: 0.85; }
+        .db-top > div { flex: 1; min-width: 0; }
+        .db-top h1 { margin-bottom: 14px; }
+        .db-phases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+        .db-phases span { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; color: #9AA6B3; }
+        .db-phases span b { font-size: 27px; }
+        .db-names { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 27px; }
+        .db-board { display: grid; gap: 8px; }
+        .db-lane { display: grid; grid-template-columns: minmax(0, 1fr) 180px minmax(0, 1fr); background: #171F28; }
+        .db-side { display: flex; gap: 4px; }
+        .db-side > * { flex: 1; min-width: 0; height: 142px; }
+        .db-hero { position: relative; overflow: hidden; background: #202B36; }
+        .db-hero > button:first-child { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+        .db-hero > button:first-child > * { display: flex; width: 100% !important; height: 100% !important; object-fit: cover; }
+        .db-hero > i { position: absolute; left: 8px; top: 8px; display: flex; align-items: center; justify-content: center; width: 28px; height: 32px; background: #0B0F14; font-style: normal; font-size: 20px; pointer-events: none; }
+        .db-hero > b { position: absolute; inset: auto 0 0; padding: 28px 12px 8px; background: linear-gradient(transparent, #0B0F14E8); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .db-x { position: absolute; right: 0; top: 0; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; background: #0B0F14B0; color: #F1F4F7; cursor: pointer; }
+        .db-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 3px solid transparent; background: #202B36; color: #9AA6B3; font: inherit; cursor: pointer; }
+        .db-empty b { font-size: 30px; }
+        .db-empty.on { border-color: #35D399; background: #12332A; color: #35D399; }
+        .db-empty.foes.on { border-color: #F06B75; background: #3A2026; color: #F06B75; }
+        .db-note { display: flex; flex-direction: column; justify-content: center; padding: 0 20px; background: #171F28; }
+        .db-note span { font-size: 15px; color: #9AA6B3; }
+        .db-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+        .db-mid span { font-size: 15px; color: #9AA6B3; }
+        .db-gauge { position: relative; width: 150px; height: 18px; background: #202B36; }
+        .db-gauge i { position: absolute; top: 0; bottom: 0; transition: width .4s; }
+        .db-gauge::after { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; background: #F1F4F7; }
+        .db-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 14px; }
+        .db-cands { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 10px; }
+        .db-cands > button { display: grid; grid-template-columns: 128px minmax(0, 1fr); min-height: 116px; padding: 0; border: 3px solid transparent; background: #171F28; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+        .db-cands > button:hover { background: #202B36; }
+        .db-cands > .best { border-color: #35D399; background: #12332A; }
+        .db-cands > button > :first-child { display: flex; width: 100% !important; height: 100% !important; object-fit: cover; }
+        .db-cands > button > span { padding: 12px 14px; }
+        .db-cands span .pf-num { display: flex; justify-content: space-between; gap: 8px; font-size: 26px; }
+        .db-cands small { display: block; margin-top: 7px; font-size: 15px; line-height: 1.4; color: #C9D2DB; }
+        .db-point { display: flex; align-items: center; gap: 14px; min-height: 60px; }
+        .db-point > span { display: flex; flex-shrink: 0; }
+        .db-point > span > * { width: 38px !important; height: 38px !important; }
+        .db-point p { flex: 1; margin: 0; line-height: 1.4; }
+        .db-point > b { font-size: 26px; }
+        .db-pick { display: flex; align-items: center; gap: 12px; flex: 1; width: 100%; min-height: 46px; padding: 0; border: 0; background: none; color: #F1F4F7; font: inherit; text-align: left; cursor: pointer; }
+        .db-pick > :first-child { width: 68px !important; height: 38px !important; object-fit: cover; }
+        @media (max-width: 760px) {
+          .db-top { gap: 14px; }
+          .db-top > b { font-size: 76px; }
+          .db-top { flex-wrap: wrap; }
+          .db-top > div { flex: 1 1 100%; }
+          .db-top h1 { font-size: 28px; }
+          .db-phases { gap: 12px; }
+          .db-phases span { display: block; font-size: 13px; }
+          .db-phases span b { display: block; }
+          .db-lane { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; background: none; }
+          .db-mid { grid-row: 2; grid-column: 1 / -1; flex-direction: row; justify-content: space-between; padding: 6px 0 8px; }
+          .db-mid span, .db-mid b { flex: 1; font-size: 14px; } .db-mid b { text-align: right; }
+          .db-gauge { width: 76px; height: 12px; flex: none; }
+          .db-side > * { height: 92px; }
+          .db-note { display: none; }
+          .db-hero > i { left: 4px; top: 4px; width: 24px; height: 27px; font-size: 17px; }
+          .db-hero > b { padding: 22px 6px 5px; font-size: 13px; }
+          .db-x { width: 34px; height: 34px; }
+          .db-empty b { font-size: 21px; } .db-empty span { font-size: 13px; }
+          .db-cands > button { grid-template-columns: 104px minmax(0, 1fr); min-height: 100px; }
+        }
+
+        .md-head { display: grid; grid-template-columns: minmax(200px, 340px) minmax(0, 1fr); background: linear-gradient(240deg, transparent 34px, #171F28 34.5px); }
+        .md-head.bare { grid-template-columns: 1fr; }
+        .md-art { position: relative; min-height: 230px; overflow: hidden; }
+        .md-art > * { position: absolute; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover; }
+        .md-text { padding: 26px 32px 28px; }
+        .md-title { display: flex; justify-content: space-between; gap: 16px; padding-right: 20px; }
+        .md-title h1 { margin: 0 0 10px; font-size: clamp(56px, 7vw, 88px); }
+        .md-title p { margin: 0; font-size: 17px; } .md-title .m { color: #9AA6B3; font-size: 15px; }
+        .md-score { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 116px; height: 132px; color: #06130E; font-size: 68px; }
+        .md-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+        .md-two > div { padding: 14px 16px; background: #202B36; }
+        .md-two p { margin: 4px 0 0; font-size: 17px; line-height: 1.4; }
+        .md-events { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 20px; margin-top: 16px; }
+        .md-events > div { display: flex; gap: 12px; }
+        .md-events i { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 36px; color: #0B0F14; font-style: normal; font-size: 21px; }
+        .md-events p { margin: 0; font-size: 15px; line-height: 1.4; color: #9AA6B3; } .md-events p b, .md-miss p b { display: block; font-size: 16px; color: #F1F4F7; }
+        .md-miss { display: flex; gap: 16px; padding: 12px 0; border-bottom: 1px solid #2A3744; }
+        .md-miss > b { width: 62px; flex-shrink: 0; font-size: 26px; color: #F06B75; } .md-miss p { margin: 0; color: #9AA6B3; line-height: 1.45; }
+        .vw > .vw-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: none; }
+        .vw-team { padding: 14px 16px 10px; background: #171F28; }
+        .vw-team > b { font-size: 24px; }
+        .vw-team > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+        .vw .vw-team button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; opacity: 1; color: inherit; }
+        .vw .vw-team button > span { display: block; width: 68px; max-width: 100%; aspect-ratio: 0.87; padding: 3px; background: #2A3744; }
+        .vw .vw-team button[aria-pressed="true"] > span { background: #F1F4F7; }
+        .vw .vw-team button > span > * { display: flex; width: 100% !important; height: 100% !important; object-fit: cover; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+        .vw .vw-team button > b { width: auto !important; aspect-ratio: auto; font-size: 27px; }
+        @media (max-width: 760px) {
+          .md-head { grid-template-columns: 1fr; background: #171F28; }
+          .md-art { min-height: 0; height: 150px; }
+          .md-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 30%, #171F28); }
+          .md-text { position: relative; margin-top: -44px; padding: 0 16px 18px; } .bare .md-text { margin-top: 0; padding-top: 18px; }
+          .md-title { padding: 0; align-items: flex-end; } .md-title p { font-size: 15px; } .md-title h1 { margin-bottom: 6px; font-size: 54px; }
+          .md-score { width: 82px; height: 94px; font-size: 48px; }
+          .md-two { grid-template-columns: 1fr; gap: 8px; }
+          .vw > .vw-teams { grid-template-columns: 1fr; }
+        }
+
+        .hero-band-pic { position: absolute; top: 0; right: 0; bottom: 0; width: 52%; clip-path: polygon(38% 0, 100% 0, 100% 100%, 0 100%); }
+        .hero-band-pic > * { display: flex; width: 100% !important; height: 100% !important; object-fit: cover; }
+        .hm-title { margin: 0 0 12px; font-size: clamp(56px, 6.6vw, 92px); text-wrap: balance; }
+        .hm-fact { display: flex; gap: 10px; margin-bottom: 6px; font-size: 17px; line-height: 1.35; } .hm-fact svg { flex-shrink: 0; margin-top: 2px; }
+        .home-inner { display: grid; gap: 22px; } .home-inner > * { min-width: 0; }
+        .hm-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-right: 24px; }
+        .hm-prog { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px 44px; align-items: center; margin-top: 18px; }
+        .hm-nums { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 14px; }
+        .hm-nums span { font-size: 15px; color: #9AA6B3; } .hm-nums p { margin: 4px 0 0; font-size: 42px; white-space: nowrap; } .hm-nums small { margin-right: 7px; font-size: 27px; color: #9AA6B3; }
+        .hm-strip { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 5px; } .hm-strip button { padding: 0; border: 0; aspect-ratio: 0.87; cursor: pointer; }
+        .hm-cols { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
+        .hm-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+        .hm-cards > button { display: flex; flex-direction: column; padding: 0; border: 0; background: #171F28; color: inherit; font: inherit; text-align: left; cursor: pointer; clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 38px, 100% 100%, 0 100%); }
+        .hm-cards > button:hover { background: #202B36; }
+        .hm-cards > button > :first-child { display: flex; width: 100% !important; height: 190px !important; object-fit: cover; }
+        .hm-cards > button > span { flex: 1; padding: 14px 16px 16px; } .hm-cards .pf-num { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 27px; }
+        .hm-cards small { display: block; margin-top: 7px; font-size: 15px; line-height: 1.4; color: #9AA6B3; }
+        @media (max-width: 1240px) { .hm-prog { grid-template-columns: 1fr; } .hm-cols { grid-template-columns: 1fr; } }
+        @media (max-width: 700px) {
+          .hero-band-pic { position: relative; width: 100%; height: 190px; margin-top: 14px; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
+          .hero-band-pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 40%, #171F28); }
+          .hm-title { font-size: 56px; }
+          .hero-band-text > div > div:last-child > * { flex: 1 1 140px; padding: 0 12px !important; }
+          .hm-nums { grid-template-columns: 1fr 1fr; } .hm-strip { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+          .hm-cards { grid-template-columns: 1fr; } .hm-cards > button { flex-direction: row; } .hm-cards > button > :first-child { width: 124px !important; height: auto !important; min-height: 100px; flex-shrink: 0; }
+        }
+
+        .ct-head { position: relative; z-index: 5; display: grid; grid-template-columns: 300px minmax(0, 1fr) auto; align-items: center; gap: 28px; padding-right: 48px; background: linear-gradient(240deg, transparent 34px, #171F28 34.5px); }
+        .ct-head > :first-child { display: flex; width: 100% !important; height: 168px !important; object-fit: cover; }
+        .ct-head h1 { margin: 0 0 8px; font-size: clamp(44px, 5vw, 66px); } .ct-head p { margin: 0; font-size: 17px; line-height: 1.4; color: #C9D2DB; }
+        .ct-head > button { margin: 0 !important; }
+        .ct-pick { position: absolute; right: 16px; top: calc(100% - 40px); z-index: 45; width: min(340px, calc(100% - 32px)); background: #202B36; box-shadow: 0 16px 40px #000A; } .ct-pick .db-pick { padding: 0 12px; }
+        .ct-row { display: grid; grid-template-columns: 34px 124px minmax(110px, 200px) minmax(0, 1fr) 190px; align-items: center; gap: 18px; width: 100%; min-height: 84px; margin-bottom: 6px; padding: 0 22px 0 0; border: 0; background: #171F28; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+        .ct-row:hover { background: #202B36; }
+        .ct-row > :nth-child(2) { display: flex; width: 124px !important; height: 84px !important; object-fit: cover; }
+        .ct-n { font-size: 28px; text-align: right; color: #9AA6B3; }
+        .ct-name b { display: block; font-size: 18px; } .ct-row small { display: block; font-size: 15px; line-height: 1.4; color: #C9D2DB; } .ct-name small { color: #9AA6B3; }
+        .ct-val b { font-size: 36px; } .ct-val i { display: block; height: 10px; margin-top: 5px; background: #2A3744; } .ct-val u { display: block; height: 100%; }
+        @media (max-width: 860px) {
+          .ct-head { grid-template-columns: 1fr; gap: 12px; padding: 0 0 16px; background: #171F28; } .ct-head > :first-child { height: 150px !important; }
+          .ct-head > div:not(.ct-pick), .ct-head > button { margin: 0 16px !important; } .ct-pick { top: auto; bottom: auto; margin-top: 260px; }
+          .ct-row { grid-template-columns: 86px minmax(0, 1fr) auto; gap: 4px 12px; padding: 0 12px 0 0; } .ct-n { display: none; }
+          .ct-row > :nth-child(2) { grid-row: 1 / 3; width: 86px !important; height: 100% !important; min-height: 104px; }
+          .ct-name { grid-area: 1 / 2; align-self: end; padding-top: 10px; } .ct-why { grid-area: 2 / 2 / 3 / 4; align-self: start; padding-bottom: 12px; } .ct-why b { font-size: 15px; } .ct-why small { font-size: 14px; } .ct-name small { font-size: 13px; }
+          .ct-val { grid-area: 1 / 3; align-self: end; } .ct-val b { font-size: 30px; } .ct-val i { display: none; }
+        }
         .rank-scroll { overflow-x: auto; scrollbar-width: none; }
         .rank-scroll::-webkit-scrollbar { display: none; }
         @media (max-width: 480px) {
           .stats-grid { grid-template-columns: 1fr 1fr !important; }
           .checkpoint-row { grid-template-columns: 1fr !important; }
           .fight-summary { gap: 6px !important; }
-          .menu-dropdown { max-height: 70vh; overflow-y: auto; }
         }
         @media (max-width: 860px) {
           .layout-cols { grid-template-columns: 1fr !important; }
@@ -1520,14 +1684,14 @@ function App() {
 
       <header className="top-bar">
         <button className="nav-brand" onClick={() => setTab("home")}><BrandMark size={24} /> <span>DraftHex</span></button>
-        <PageMenu tab={tab} setTab={setTab} />
+        <button className="top-user" onClick={() => { setMore(false); setTab("profile"); }} aria-label="Мой профиль"><User size={20} /></button>
       </header>
 
       <main id="main" className={`main${tab === "home" ? " main-bleed" : ""}`}>
 
       {loading && (
         <div style={styles.centerMsg}>
-          <Loader2 className="spin" size={22} color="#35D68A" />
+          <Loader2 className="spin" size={22} color="#35D399" />
           <span style={{ marginLeft: 10 }}>Загружаю данные OpenDota…</span>
         </div>
       )}
@@ -1536,6 +1700,7 @@ function App() {
 
       {!loading && !error && selected && (
         <div key={tab} className="tab-content">
+          <SectionTabs tab={tab} setTab={setTab} />
           {tab === "home" && <HomeTab heroes={heroes} setTab={setTab} onOpenHero={(id) => { setSelectedId(id); setTab("card"); }} steamId={steamId} onOpenMatch={(id) => { setTab("matches"); setMatchToOpen(id); }} />}
           {tab === "card" && (
             <HeroCardTab
@@ -1554,14 +1719,12 @@ function App() {
             />
           )}
           {tab === "roles" && <RolesTab heroes={heroes} onPick={(id) => setSelectedId(id)} />}
-          {["live", "draft", "captains"].includes(tab) && <DraftSwitch tab={tab} setTab={setTab} />}
           {tab === "draft" && <DraftTab heroes={heroes} onOpenCard={(id) => setSelectedId(id)} />}
           {tab === "live" && <LiveDraftTab heroes={heroes} steamId={steamId} onOpenCard={(id) => { setSelectedId(id); setTab("card"); }} />}
           {tab === "captains" && <CaptainsModeTab heroes={heroes} />}
           {tab === "compare" && <CompareTab heroes={heroes} />}
           {tab === "reference" && <ReferenceTab heroes={heroes} />}
           {tab === "patches" && <PatchesTab />}
-          {MATCH_TABS.some(([key]) => key === tab) && <DraftSwitch tabs={MATCH_TABS} tab={tab} setTab={setTab} />}
           {tab === "habits" && <HabitsTab heroes={heroes} steamId={steamId} onOpenMatch={(id) => { setTab("matches"); setMatchToOpen(id); }} />}
           {tab === "party" && <PartyTab heroes={heroes} steamId={steamId} />}
           {tab === "matches" && <MatchesTab heroes={heroes} steamId={steamId} shared={shared} initialMatch={matchToOpen} onOpenCard={(id) => setSelectedId(id)} />}
@@ -1587,7 +1750,8 @@ function App() {
       </footer>
       </main>
 
-      <BottomNav tab={tab} setTab={setTab} />
+      {more && <AllSections tab={tab} onPick={(key) => { setMore(false); setTab(key); }} />}
+      <BottomNav tab={tab} setTab={setTab} more={more} onMore={setMore} />
       <Toast message={toast} onClose={() => setToast(null)} />
       {showTour && <TourOverlay onClose={closeTour} onGo={(k) => { setTab(k); closeTour(); }} />}
 
@@ -1722,11 +1886,11 @@ const LEGAL_PRIVACY = {
 /* ---------- first-visit tour ---------- */
 
 const TOUR_STEPS = [
-  { icon: IdCard, title: "Карточка героя", text: "Статы, роли, лучшие и худшие матчапы, популярные предметы и графики по линиям.", go: "card" },
-  { icon: Table2, title: "Таблица контрпиков", text: "Полный список: кто контрит героя и кого контрит он, с реальным винрейтом и фильтрами.", go: "table" },
-  { icon: Lightbulb, title: "Драфт онлайн", text: "Во время пиков отмечай врагов касанием, поиском или голосом. Сайт сразу покажет лучшие ответы на твою роль.", go: "live" },
-  { icon: Users, title: "Драфт 5×5", text: "Собери обе команды — увидишь перевес, лучший следующий пик и план на игру.", go: "draft" },
-  { icon: User, title: "Мой профиль", text: "Войди через Steam — подтянется твоя статистика: винрейт по месяцам и топ героев.", go: "profile" },
+  { icon: Users, title: "Драфт 5×5", text: "Собери обе команды: увидишь шанс победы, линии, слабые места и кого лучше взять.", go: "draft" },
+  { icon: Lightbulb, title: "Драфт онлайн", text: "Во время пиков отмечай героев касанием, голосом или с экрана. Сайт сразу подскажет ответ на твою позицию.", go: "live" },
+  { icon: Table2, title: "Контрпики", text: "Кто контрит героя, кого контрит он и с кем он хорош. Сила показана цветом, причина словами.", go: "table" },
+  { icon: History, title: "Разбор матча", text: "Оценка, главная ошибка и ход игры сразу, подробности по вкладкам.", go: "matches" },
+  { icon: Star, title: "Мои ошибки и пати", text: "Войди через Steam: сайт найдёт ошибки, которые повторяются, даст уроки и покажет, с кем из друзей ты побеждаешь чаще.", go: "habits" },
 ];
 
 function TourOverlay({ onClose, onGo }) {
@@ -1740,13 +1904,13 @@ function TourOverlay({ onClose, onGo }) {
       <div style={styles.tourCard} onClick={(e) => e.stopPropagation()}>
         <button style={styles.tourClose} onClick={onClose} aria-label="Закрыть"><X size={16} /></button>
 
-        <div style={styles.tourIconBadge}><Icon size={22} color="#35D68A" /></div>
+        <div style={styles.tourIconBadge}><Icon size={22} color="#35D399" /></div>
         <div style={styles.tourTitle}>{s.title}</div>
         <div style={styles.tourText}>{s.text}</div>
 
         <div style={styles.tourDots}>
           {TOUR_STEPS.map((_, i) => (
-            <span key={i} style={{ ...styles.tourDot, background: i === step ? "#35D68A" : "#2E3843" }} />
+            <span key={i} style={{ ...styles.tourDot, background: i === step ? "#35D399" : "#3A4857" }} />
           ))}
         </div>
 
@@ -1775,54 +1939,44 @@ function TourOverlay({ onClose, onGo }) {
 
 /* Тринадцать пунктов подряд читать тяжело — раскладываем по смыслу. */
 const MENU_GROUPS = [
-  { title: "Начало", keys: ["home"] },
-  { title: "Герои", keys: ["card", "table", "roles", "compare"] },
-  { title: "Драфт", keys: ["live", "draft", "captains"] },
-  { title: "Матчи", keys: ["matches", "habits", "myhero", "party", "profile"] },
-  { title: "Справка", keys: ["reference", "patches", "pricing"] },
+  { title: "Главная", icon: Home, keys: ["home"] },
+  { title: "Игра", icon: Swords, keys: ["live", "draft", "captains"] },
+  { title: "Герои", icon: Users, keys: ["card", "table", "compare", "roles"] },
+  { title: "Мои игры", icon: History, keys: ["matches", "habits", "myhero", "party", "profile"] },
+  { title: "Справочник", icon: BookOpen, keys: ["reference", "patches", "pricing"] },
 ];
+const tabLabel = (key) => TABS.find((t) => t.key === key)?.label;
+const groupOf = (tab) => MENU_GROUPS.find((g) => g.keys.includes(tab));
 
-function PageMenu({ tab, setTab }) {
-  const [open, setOpen] = useState(false);
-  const current = TABS.find((t) => t.key === tab) || TABS[0];
-  const CurrentIcon = current.icon;
-
+/* На телефоне разделы одной группы переключаются вверху страницы, на компьютере они в меню слева. */
+function SectionTabs({ tab, setTab }) {
+  const group = groupOf(tab);
+  const row = useRef(null);
+  useEffect(() => {
+    const on = row.current?.querySelector("[aria-current]");
+    if (on) row.current.scrollLeft = on.offsetLeft - 40;
+  }, [tab]);
+  if (!group || group.keys.length < 2) return null;
   return (
-    <div style={{ position: "relative" }}>
-      <button style={styles.menuTrigger} onClick={() => setOpen((v) => !v)}>
-        <Menu size={16} />
-        <CurrentIcon size={15} />
-        <span>{current.label}</span>
-        <ChevronDown size={15} style={{ marginLeft: 4, transform: open ? "rotate(180deg)" : "none", transition: "transform 0.15s ease" }} />
-      </button>
-      {open && (
-        <>
-          <div style={styles.menuBackdrop} onClick={() => setOpen(false)} />
-          <div className="menu-dropdown" style={styles.menuDropdown}>
-            {MENU_GROUPS.map((group) => (
-              <div key={group.title}>
-                <div style={styles.menuGroupTitle}>{group.title}</div>
-                {group.keys.map((key) => {
-                  const t = TABS.find((x) => x.key === key);
-                  if (!t) return null;
-                  const Icon = t.icon;
-                  const active = t.key === tab;
-                  return (
-                    <button
-                      key={t.key}
-                      style={{ ...styles.menuItem, ...(active ? styles.menuItemActive : {}) }}
-                      onClick={() => { setTab(t.key); setOpen(false); }}
-                    >
-                      <Icon size={16} />
-                      {t.label}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        </>
-      )}
+    <div className="sec-tabs rank-scroll" ref={row}>
+      {group.keys.map((key) => (
+        <button key={key} aria-current={key === tab ? "page" : undefined} onClick={() => setTab(key)}>{tabLabel(key)}</button>
+      ))}
+    </div>
+  );
+}
+
+/* Все разделы одним списком: открывается кнопкой «Ещё» на телефоне. */
+function AllSections({ tab, onPick }) {
+  return (
+    <div className="all-sec" role="dialog" aria-label="Все разделы">
+      <h2 className="pf-num">Все разделы</h2>
+      {MENU_GROUPS.filter((g) => g.keys.length > 1).map((g) => (
+        <section key={g.title}>
+          <h3 className="pf-num">{g.title}</h3>
+          <div>{g.keys.map((key) => <button key={key} className={key === tab ? "on" : ""} onClick={() => onPick(key)}>{tabLabel(key)}</button>)}</div>
+        </section>
+      ))}
     </div>
   );
 }
@@ -1835,8 +1989,8 @@ function PageMenu({ tab, setTab }) {
 function BrandMark({ size = 28 }) {
   return (
     <svg width={size} height={size * 1.15} viewBox="4 1 40 46" aria-hidden="true">
-      <path d="M24 1 44 12.5v23L24 47 4 35.5v-23Z" fill="#35D68A" />
-      <path fill="#0B0E12" fillRule="evenodd" d="M14 12h12l9 7.5v9L26 36H14Zm7 6.5v11h2.8l4.2-3.500v-4l-4.2-3.500Z" />
+      <path d="M24 1 44 12.5v23L24 47 4 35.5v-23Z" fill="#35D399" />
+      <path fill="#0B0F14" fillRule="evenodd" d="M14 12h12l9 7.5v9L26 36H14Zm7 6.5v11h2.8l4.2-3.500v-4l-4.2-3.500Z" />
     </svg>
   );
 }
@@ -1856,24 +2010,24 @@ function SideNav({ tab, setTab }) {
       <button className="nav-brand" onClick={() => setTab("home")}>
         <BrandMark /> <span>DraftHex</span>
       </button>
-      {MENU_GROUPS.map((group) => (
-        <div key={group.title} className="nav-group">
-          {group.title !== "Начало" && <div className="nav-title">{group.title}</div>}
-          {group.keys.map((key) => {
-            const t = TABS.find((x) => x.key === key);
-            return t ? (
-              <button
-                key={key}
-                className={`nav-item${key === tab ? " active" : ""}`}
-                aria-current={key === tab ? "page" : undefined}
-                onClick={() => setTab(key)}
-              >
-                {t.label}
-              </button>
-            ) : null;
-          })}
-        </div>
-      ))}
+      {MENU_GROUPS.map((group) => {
+        const Icon = group.icon, open = group.keys.includes(tab);
+        return (
+          <div key={group.title}>
+            <button className={`nav-item${open ? " active" : ""}`} aria-current={open && group.keys.length === 1 ? "page" : undefined}
+              aria-expanded={group.keys.length > 1 ? open : undefined} onClick={() => { if (!open) setTab(group.keys[0]); }}>
+              <Icon size={20} /> {group.title}
+            </button>
+            {open && group.keys.length > 1 && (
+              <div className="nav-sub">
+                {group.keys.map((key) => (
+                  <button key={key} className={key === tab ? "on" : ""} aria-current={key === tab ? "page" : undefined} onClick={() => setTab(key)}>{tabLabel(key)}</button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
       {patch && (
         <div className="nav-patch">
           Патч {patch.name}
@@ -1884,36 +2038,34 @@ function SideNav({ tab, setTab }) {
   );
 }
 
-const BOTTOM_TABS = [
-  { key: "home", label: "Главная" },
-  { key: "matches", label: "Матчи", also: ["habits", "myhero", "party"] },
-  { key: "live", label: "Драфт", also: ["draft", "captains"] },
-  { key: "card", label: "Герои" },
-  { key: "profile", label: "Профиль" },
-];
-
-function BottomNav({ tab, setTab }) {
+function BottomNav({ tab, setTab, more, onMore }) {
+  const groups = MENU_GROUPS.slice(0, 4);
   return (
     <nav className="bottom-nav" aria-label="Быстрые разделы">
-      {BOTTOM_TABS.map(({ key, label, also = [] }) => {
-        const Icon = TABS.find((t) => t.key === key).icon;
+      {groups.map(({ title, icon: Icon, keys }) => {
+        const on = !more && keys.includes(tab);
         return (
-          <button
-            key={key}
-            className={key === tab || also.includes(tab) ? "active" : ""}
-            aria-current={key === tab ? "page" : undefined}
-            onClick={() => setTab(key)}
-          >
-            <Icon size={20} />
-            {label}
+          <button key={title} className={on ? "active" : ""} aria-current={on ? "page" : undefined}
+            onClick={() => { onMore(false); if (!keys.includes(tab)) setTab(keys[0]); }}>
+            <Icon size={21} />
+            {title}
           </button>
         );
       })}
+      <button className={more || groupOf(tab) === MENU_GROUPS[4] ? "active" : ""} aria-expanded={more} onClick={() => onMore(!more)}>
+        <Menu size={21} />
+        Ещё
+      </button>
     </nav>
   );
 }
 
 /* ---------- главная ---------- */
+
+
+function fightGoldSwing(tf) {
+  return (tf.players || []).reduce((s, p, i) => s + (i < 5 ? 1 : -1) * ((p && p.gold_delta) || 0), 0);
+}
 
 /* Минута, после которой перевес по золоту сменил сторону и больше не возвращался.
    Мелкие колебания около нуля переломом не считаем. */
@@ -1928,266 +2080,198 @@ function findTurningMinute(goldAdv) {
   return before >= 1500 ? last + 1 : null;
 }
 
-function fightGoldSwing(tf) {
-  return (tf.players || []).reduce((s, p, i) => s + (i < 5 ? 1 : -1) * ((p && p.gold_delta) || 0), 0);
-}
+const PROGRESS_GAMES = 20;
 
-/* Главные события матча для одного игрока. Только то, что прямо записано в данных. */
-function buildMoments(match, playerIndex) {
-  const player = match.players?.[playerIndex];
-  if (!player) return [];
-  const mine = player.player_slot < 128;
-  const out = [];
-
-  (match.teamfights || []).forEach((tf) => {
-    const f = tf.players?.[playerIndex];
-    if (!f) return;
-    const bkb = itemsOwnedAt(player, tf.start).includes("black_king_bar") && !(f.item_uses || {}).black_king_bar;
-    const kills = Object.entries(f.killed || {})
-      .filter(([k]) => k.startsWith("npc_dota_hero_"))
-      .reduce((s, [, n]) => s + n, 0);
-    if (f.deaths > 0 && bkb) out.push({ time: tf.start, good: false, weight: 5, text: "Погиб в драке, не нажав Black King Bar" });
-    else if (kills >= 2) out.push({ time: tf.start, good: true, weight: 2 + kills, text: `Убийств в одной драке: ${kills}` });
-    else if (f.deaths > 0) out.push({ time: tf.start, good: false, weight: 1, text: "Погиб в командной драке" });
-  });
-
-  (match.objectives || []).forEach((o) => {
-    if (o.type !== "CHAT_MESSAGE_ROSHAN_KILL") return;
-    const ours = (o.team === 2) === mine;
-    out.push({ time: o.time, good: ours, weight: 3, text: ours ? "Твоя команда убила Рошана" : "Рошана забрал соперник" });
-  });
-
-  const turn = findTurningMinute(match.radiant_gold_adv);
-  if (turn) {
-    const ours = (match.radiant_gold_adv[match.radiant_gold_adv.length - 1] > 0) === mine;
-    out.push({ time: turn * 60, good: ours, weight: 6, text: ours ? "Перевес перешёл к твоей команде" : "Перевес перешёл к сопернику" });
-  }
-
-  return out.sort((a, b) => b.weight - a.weight).slice(0, 4).sort((a, b) => a.time - b.time);
-}
-
-function GoldCurve({ values, turn }) {
-  const W = 640;
-  const H = 170;
-  const max = Math.max(1000, ...values.map((v) => Math.abs(v)));
-  const x = (i) => (i / (values.length - 1)) * W;
-  const y = (v) => H / 2 - (v / max) * (H / 2 - 10);
-  const line = values.map((v, i) => `${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("L");
-  const area = `M0 ${H / 2}L${line}L${W} ${H / 2}Z`;
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ display: "block", width: "100%", height: "auto", marginTop: 14 }}
-      role="img" aria-label="Перевес твоей команды по золоту в течение матча">
-      <defs>
-        <clipPath id="gcUp"><rect x="0" y="0" width={W} height={H / 2} /></clipPath>
-        <clipPath id="gcDown"><rect x="0" y={H / 2} width={W} height={H / 2} /></clipPath>
-      </defs>
-      <path d={area} fill="#17523C" clipPath="url(#gcUp)" />
-      <path d={area} fill="#5A2C30" clipPath="url(#gcDown)" />
-      <path d={`M0 ${H / 2}H${W}`} stroke="#89939F" strokeWidth="1" />
-      <path d={`M${line}`} fill="none" stroke="#E9EDF2" strokeWidth="2.5" strokeLinejoin="round" />
-      {turn != null && turn < values.length && <circle cx={x(turn)} cy={y(values[turn])} r="6" fill="#E9EDF2" />}
-    </svg>
-  );
-}
-
-function LastMatchCard({ heroes, steamId, onOpenMatch }) {
-  const accountId = useMemo(() => parseSteamAccountId(steamId || ""), [steamId]);
-  const [state, setState] = useState({ loading: Boolean(accountId), row: null, detail: null, failed: false });
-
+/* Последние игры и детали самой свежей. */
+function useRecentGames(accountId) {
+  const [state, setState] = useState({ loading: Boolean(accountId), list: null, detail: null, failed: false });
   useEffect(() => {
-    if (!accountId) {
-      setState({ loading: false, row: null, detail: null, failed: false });
-      return undefined;
-    }
+    if (!accountId) { setState({ loading: false, list: null, detail: null, failed: false }); return undefined; }
     let cancelled = false;
-    setState({ loading: true, row: null, detail: null, failed: false });
+    setState({ loading: true, list: null, detail: null, failed: false });
     (async () => {
       try {
-        const [row] = await fetchMatchList(accountId, 1);
+        const list = await fetchMatchList(accountId, PROGRESS_GAMES * 2);
         if (cancelled) return;
-        setState({ loading: Boolean(row), row: row || null, detail: null, failed: false });
-        if (!row) return;
-        const detail = await fetchMatchDetail(String(row.match_id)).catch(() => null);
-        if (!cancelled) setState({ loading: false, row, detail, failed: false });
+        setState({ loading: false, list, detail: null, failed: false });
+        if (!list.length) return;
+        const detail = await fetchMatchDetail(String(list[0].match_id)).catch(() => null);
+        if (!cancelled) setState({ loading: false, list, detail, failed: false });
       } catch {
-        if (!cancelled) setState({ loading: false, row: null, detail: null, failed: true });
+        if (!cancelled) setState({ loading: false, list: null, detail: null, failed: true });
       }
     })();
     return () => { cancelled = true; };
   }, [accountId]);
+  return state;
+}
 
-  const { row, detail } = state;
-  const parsed = detail && Array.isArray(detail.radiant_gold_adv) && detail.radiant_gold_adv.length > 5;
-  const mine = row ? row.player_slot < 128 : true;
-  const won = row ? mine === row.radiant_win : false;
-  const hero = row ? heroes.find((h) => h.id === row.hero_id) : null;
-  const index = detail ? (detail.players || []).findIndex((p) => p.player_slot === row.player_slot) : -1;
-  const moments = parsed && index >= 0 ? buildMoments(detail, index) : [];
-
+function ProgressBlock({ list, heroById, onOpenMatch, onHabits }) {
+  const rows = (list || []).filter((m) => m.duration > 600 && m.radiant_win != null).map((m) => ({ ...m, won: (m.player_slot < 128) === m.radiant_win }));
+  const now = rows.slice(0, PROGRESS_GAMES), before = rows.slice(PROGRESS_GAMES, PROGRESS_GAMES * 2);
+  if (now.length < 5) return null;
+  const sum = (l, k) => l.reduce((t, m) => t + (m[k] || 0), 0);
+  const value = {
+    win: (l) => (l.filter((m) => m.won).length / l.length) * 100, kda: (l) => (sum(l, "kills") + sum(l, "assists")) / Math.max(1, sum(l, "deaths")),
+    deaths: (l) => sum(l, "deaths") / l.length, gpm: (l) => sum(l, "gold_per_min") / l.length,
+  };
+  const cell = (key, label, show, lower) => {
+    const a = before.length >= 10 ? value[key](before) : null, b = value[key](now);
+    const same = a == null || show(a) === show(b), good = lower ? b < a : b > a;
+    return <div key={key}><span>{label}</span><p className="pf-num">{a != null && <small>{show(a)}</small>}<b style={{ color: same ? "#F1F4F7" : good ? "#35D399" : "#F06B75" }}>{show(b)}</b></p></div>;
+  };
+  const dec = (v) => v.toFixed(1).replace(".", ",");
   return (
-    <section style={{ ...styles.panel, ...styles.homeMain }}>
-      <div style={styles.homeCardHead}>
-        <h2 style={styles.homeH2}>Последний матч</h2>
-        {row && <button style={styles.linkBtn} onClick={() => onOpenMatch(String(row.match_id))}>Полный разбор</button>}
+    <section style={styles.panel}>
+      <div className="hm-row"><h2 className="pf-h" style={{ margin: 0 }}>Прогресс за {gamesWord(now.length)}</h2><button style={styles.linkBtn} onClick={onHabits}>Мои ошибки</button></div>
+      <div className="hm-prog">
+        <div className="hm-nums">
+          {cell("win", "Победы", (v) => `${Math.round(v)}%`)}{cell("kda", "KDA", dec)}{cell("deaths", "Смерти за игру", dec, true)}{cell("gpm", "Золото в минуту", (v) => String(Math.round(v)))}
+        </div>
+        <div className="hm-strip">
+          {[...now].reverse().map((m, i) => <button key={m.match_id} className="hx" style={{ background: m.won ? "#35D399" : "#F06B75", opacity: 0.5 + (0.5 * i) / now.length }} onClick={() => onOpenMatch(String(m.match_id))}
+            title={`${heroById(m.hero_id)?.localized_name || "Матч"}: ${m.won ? "победа" : "поражение"}`} aria-label={`${heroById(m.hero_id)?.localized_name || "Матч"}, ${m.won ? "победа" : "поражение"}`} />)}
+        </div>
       </div>
-
-      {!accountId && (
-        <>
-          <p style={styles.homeText}>Войди через Steam, и здесь появится твоя последняя игра: перевес по золоту, драки и ошибки по минутам.</p>
-          <a href="/api/steam-login" style={{ ...styles.homeCta, textDecoration: "none", display: "inline-flex" }}>Войти через Steam</a>
-        </>
-      )}
-      {state.loading && !row && <SkeletonBlock height={220} />}
-      {state.failed && <p style={styles.homeText}>История матчей не загрузилась. Обнови страницу чуть позже.</p>}
-      {accountId && !state.loading && !state.failed && !row && (
-        <p style={styles.homeText}>Матчей не видно. Проверь, что в настройках Dota 2 включена открытая история матчей.</p>
-      )}
-
-      {row && (
-        <>
-          <div style={styles.lastMatchLine}>
-            {hero && <HeroIcon hero={hero} field="img" style={styles.lastMatchImg} />}
-            <span style={{ fontSize: 28, fontWeight: 800, color: won ? "#35D68A" : "#F06464" }}>{won ? "Победа" : "Поражение"}</span>
-            <span style={{ color: "#89939F" }}>
-              {hero ? hero.localized_name : "Герой"}, {row.kills} / {row.deaths} / {row.assists} за {Math.round((row.duration || 0) / 60)} мин
-            </span>
-          </div>
-          {parsed && (
-            <GoldCurve
-              values={detail.radiant_gold_adv.map((v) => (mine ? v : -v))}
-              turn={findTurningMinute(detail.radiant_gold_adv)}
-            />
-          )}
-          {moments.map((m, i) => (
-            <div key={i} style={styles.momentRow}>
-              <b style={{ width: 52, flexShrink: 0, color: m.good ? "#35D68A" : "#F06464" }}>{fmtClock(m.time)}</b>
-              <span>{m.text}</span>
-            </div>
-          ))}
-          {state.loading && <SkeletonBlock height={140} />}
-          {!state.loading && !parsed && (
-            <p style={styles.homeText}>Реплей этой игры ещё не обработан. Открой разбор, там его можно отправить на обработку.</p>
-          )}
-        </>
-      )}
+      <p className="pf-note" style={{ margin: "12px 0 0" }}>{before.length >= 10 ? `Серым показано, как было в прошлых ${before.length} играх.` : "Когда игр станет больше, рядом появятся прошлые результаты."} Справа самая свежая игра.</p>
     </section>
   );
+}
+
+/* Кого взять дальше: свой винрейт на герое, подтянутый к общему, пока игр мало. */
+function useMyPicks(accountId, heroes) {
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    if (!accountId) { setRows(null); return undefined; }
+    let cancelled = false;
+    cachedJson(`dw_ph_${accountId}`, `https://api.opendota.com/api/players/${accountId}/heroes?significant=0`).then((d) => { if (!cancelled) setRows(d); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [accountId]);
+  return useMemo(() => {
+    if (!Array.isArray(rows)) return [];
+    const fresh = Date.now() / 1000 - 180 * 86400;
+    return rows.map((r) => {
+      const hero = heroes.find((h) => h.id === Number(r.hero_id));
+      if (!hero || r.games < 5 || (r.last_played && r.last_played < fresh)) return null;
+      const s = bracketStats(hero, BRACKETS[0]), meta = s.picks ? s.wins / s.picks : 0.5;
+      return { hero, games: r.games, own: r.win / r.games, meta, score: (r.win + meta * 20) / (r.games + 20) };
+    }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 3);
+  }, [rows, heroes]);
 }
 
 function HomeTab({ heroes, setTab, onOpenHero, steamId, onOpenMatch }) {
   const [query, setQuery] = useState("");
   const [artFailed, setArtFailed] = useState(false);
+  const accountId = useMemo(() => parseSteamAccountId(steamId || ""), [steamId]);
+  const recent = useRecentGames(accountId);
+  const mine = useMyPicks(accountId, heroes);
+  const heroById = (id) => heroes.find((h) => h.id === id);
+  const pct = (v) => `${(v * 100).toFixed(1).replace(".", ",")}%`;
 
   const q = query.trim().toLowerCase();
   const isMatchId = /^\d{8,}$/.test(q);
-  const found = useMemo(
-    () => (q && !isMatchId ? heroes.filter((h) => h.localized_name.toLowerCase().includes(q)).slice(0, 6) : []),
-    [heroes, q, isMatchId]
-  );
+  const found = useMemo(() => {
+    const w = normWord(q);
+    return w && !isMatchId ? heroes.map((h) => ({ h, rank: matchHero(heroWords(h), w) })).filter((x) => x.rank != null).sort((a, b) => a.rank - b.rank).slice(0, 6).map((x) => x.h) : [];
+  }, [heroes, q, isMatchId]);
 
-  const ranked = useMemo(
-    () => heroes.map((h) => {
-      const s = bracketStats(h, BRACKETS[0]);
-      return { hero: h, picks: s.picks, winRate: s.picks ? s.wins / s.picks : 0 };
-    }),
-    [heroes]
-  );
-  const topMeta = useMemo(
-    () => ranked.filter((x) => x.picks >= 5000).sort((a, b) => b.winRate - a.winRate).slice(0, 6),
-    [ranked]
-  );
+  const ranked = useMemo(() => heroes.map((h) => { const s = bracketStats(h, BRACKETS[0]); return { hero: h, picks: s.picks, winRate: s.picks ? s.wins / s.picks : 0 }; }), [heroes]);
+  const topMeta = useMemo(() => ranked.filter((x) => x.picks >= 5000).sort((a, b) => b.winRate - a.winRate).slice(0, 8), [ranked]);
   const topPicked = useMemo(() => [...ranked].sort((a, b) => b.picks - a.picks).slice(0, 5), [ranked]);
-  const topBanned = useMemo(
-    () => heroes.filter((h) => h.pro_ban).sort((a, b) => b.pro_ban - a.pro_ban).slice(0, 5),
-    [heroes]
-  );
+  const topBanned = useMemo(() => heroes.filter((h) => h.pro_ban).sort((a, b) => b.pro_ban - a.pro_ban).slice(0, 5), [heroes]);
+
+  const row = recent.list?.[0], detail = recent.detail;
+  const hero = row && heroById(row.hero_id), won = row && (row.player_slot < 128) === row.radiant_win;
+  const me = detail ? (detail.players || []).findIndex((p) => p.player_slot === row?.player_slot) : -1;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const best = useMemo(() => (me >= 0 && detail.teamfights?.length ? matchHighlights(detail, me, heroById) : null), [detail, me, heroes]);
+  const cards = mine.length ? mine : topMeta.slice(0, 3);
+  const axe = !row || row.hero_id === 2;
 
   return (
     <div>
       <section className="hero-band">
         <svg className="hero-band-bg" aria-hidden="true" viewBox="0 0 1140 440" preserveAspectRatio="xMaxYMid slice">
-          <path d="M520 0h620v440H330z" fill="#1C242C" />
-          <path d="M770 0h370v440H580z" fill="#17664A" />
-          <path d="M1010 0h130v440H820z" fill="#1C9D68" />
+          <path d="M620 0h520v440H366z" fill="#20A978" />
+          <path d="M960 0h180v440H706z" fill="#17795A" />
         </svg>
-        {!artFailed && <img className="hero-band-art" src="/axe.svg" alt="" onError={() => setArtFailed(true)} />}
+        {axe ? !artFailed && <img className="hero-band-art" src="/axe.svg" alt="" onError={() => setArtFailed(true)} /> : hero && <div className="hero-band-pic"><HeroIcon hero={hero} field="img" /></div>}
 
         <div className="hero-band-text">
           <div style={{ position: "relative", maxWidth: 400 }}>
             <label style={styles.homeSearchWrap}>
-              <Search size={18} color="#89939F" />
-              <input
-                style={styles.homeSearchInput}
-                aria-label="Поиск героя или матча"
-                placeholder="Герой или номер матча"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
+              <Search size={18} color="#9AA6B3" />
+              <input style={styles.homeSearchInput} aria-label="Поиск героя или матча" placeholder="Герой или номер матча" value={query} onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Escape") setQuery("");
                   if (e.key !== "Enter") return;
                   if (isMatchId) onOpenMatch(q);
                   else if (found.length) onOpenHero(found[0].id);
-                }}
-              />
+                }} />
             </label>
             {(found.length > 0 || isMatchId) && (
               <div style={styles.homeSearchResults}>
-                {isMatchId && (
-                  <button style={styles.searchHit} onClick={() => onOpenMatch(q)}>Открыть матч {q}</button>
-                )}
-                {found.map((h) => (
-                  <button key={h.id} style={styles.searchHit} onClick={() => onOpenHero(h.id)}>
-                    <HeroIcon hero={h} style={styles.dropdownIcon} /> {h.localized_name}
-                  </button>
-                ))}
+                {isMatchId && <button style={styles.searchHit} onClick={() => onOpenMatch(q)}>Открыть матч {q}</button>}
+                {found.map((h) => <button key={h.id} style={styles.searchHit} onClick={() => onOpenHero(h.id)}><HeroIcon hero={h} style={styles.dropdownIcon} /> {h.localized_name}</button>)}
               </div>
             )}
           </div>
 
-          <div>
-            <h1 style={styles.homeTitle}>Узнай, где была проиграна игра</h1>
-            <p style={styles.homeTagline}>Каждая драка, каждая смерть и каждый ненажатый скил из твоего матча.</p>
-            <div style={styles.homeActions}>
-              <button className="btn-lift" style={{ ...styles.homeCta, marginTop: 0 }} onClick={() => setTab("matches")}>Разобрать матч</button>
-              <button className="btn-lift" style={styles.homeSecondary} onClick={() => setTab("draft")}>Собрать драфт</button>
+          {row ? (
+            <div>
+              <h1 className="pf-num hm-title">{won ? "Победа" : "Поражение"}<br />на {hero?.localized_name || "герое"}</h1>
+              <p style={{ margin: "0 0 12px", color: "#C9D2DB" }}>{row.kills}/{row.deaths}/{row.assists}, {Math.round((row.duration || 0) / 60)} мин, {new Date(row.start_time * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}</p>
+              {best?.good && <div className="hm-fact"><Check size={20} color="#35D399" />{best.good.title}, {fmtClock(best.good.time)}</div>}
+              {best?.bad && <div className="hm-fact"><X size={20} color="#F06B75" />{best.bad.title}: {best.bad.times.slice(0, 3).map(fmtClock).join(", ")}</div>}
+              <div style={styles.homeActions}>
+                <button style={{ ...styles.homeCta, marginTop: 0 }} onClick={() => onOpenMatch(String(row.match_id))}>Разобрать игру</button>
+                <button style={styles.homeSecondary} onClick={() => setTab("draft")}>Собрать драфт</button>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div>
+              <h1 className="pf-num hm-title">Узнай, где была проиграна игра</h1>
+              <p style={styles.homeTagline}>{!accountId ? "Каждая драка, каждая смерть и каждый ненажатый скил из твоего матча." : recent.loading ? "Загружаю твою последнюю игру…" : recent.failed ? "История матчей не загрузилась. Обнови страницу чуть позже." : "Матчей не видно. Проверь, что в настройках Dota 2 включена открытая история матчей."}</p>
+              <div style={styles.homeActions}>
+                {accountId ? <button style={{ ...styles.homeCta, marginTop: 0 }} onClick={() => setTab("matches")}>Разобрать матч</button>
+                  : <a href="/api/steam-login" style={{ ...styles.homeCta, marginTop: 0, textDecoration: "none" }}>Войти через Steam</a>}
+                <button style={styles.homeSecondary} onClick={() => setTab("draft")}>Собрать драфт</button>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
       <div className="home-inner">
-        <div style={styles.homeRow}>
-          <LastMatchCard heroes={heroes} steamId={steamId} onOpenMatch={onOpenMatch} />
+        <ProgressBlock list={recent.list} heroById={heroById} onOpenMatch={onOpenMatch} onHabits={() => setTab("habits")} />
 
-          <section style={{ ...styles.panel, ...styles.homeAside }}>
-            <div style={styles.homeCardHead}>
-              <h2 style={styles.homeH2}>Сильны сейчас</h2>
-              <button style={styles.linkBtn} onClick={() => setTab("roles")}>Все герои</button>
+        <div className="hm-cols">
+          <section>
+            <h2 className="pf-h" style={{ marginBottom: 14 }}>{mine.length ? "Кого взять в следующую игру" : "Лучшие герои сейчас"}</h2>
+            <div className="hm-cards">
+              {cards.map((x) => (
+                <button key={x.hero.id} onClick={() => onOpenHero(x.hero.id)}>
+                  <HeroIcon hero={x.hero} field="img" />
+                  <span><span className="pf-num"><b>{x.hero.localized_name}</b><b style={{ color: "#35D399" }}>{x.own != null ? `${Math.round(x.own * 100)}%` : pct(x.winRate)}</b></span>
+                    <small>{x.own != null ? `Твои ${gamesWord(x.games)}. ${x.meta >= 0.515 ? "И в патче он силён" : x.meta <= 0.485 ? "Но в патче он слаб" : "В патче он средний"}: ${pct(x.meta)}.` : `${Math.round(x.picks / 1000)} тыс. игр у всех рангов.`}</small></span>
+                </button>
+              ))}
             </div>
-            {topMeta.map(({ hero, winRate }) => (
-              <button key={hero.id} style={styles.metaRow} onClick={() => onOpenHero(hero.id)}>
-                <HeroIcon hero={hero} field="img" style={styles.metaImg} />
-                <span style={{ flex: 1, minWidth: 0 }}>{hero.localized_name}</span>
-                <b style={{ fontSize: 17, color: "#35D68A" }}>{(winRate * 100).toFixed(1).replace(".", ",")}%</b>
+          </section>
+          <section style={styles.panel}>
+            <div style={styles.homeCardHead}><h2 className="pf-h" style={{ margin: 0 }}>{mine.length ? "Сильны сейчас" : "Тоже сильны"}</h2><button style={styles.linkBtn} onClick={() => setTab("roles")}>Все</button></div>
+            {topMeta.slice(mine.length ? 0 : 3, mine.length ? 5 : 8).map(({ hero: h, winRate }) => (
+              <button key={h.id} style={styles.metaRow} onClick={() => onOpenHero(h.id)}>
+                <HeroIcon hero={h} field="img" style={styles.metaImg} /><span style={{ flex: 1, minWidth: 0 }}>{h.localized_name}</span><b className="pf-num" style={{ fontSize: 26, color: "#35D399" }}>{pct(winRate)}</b>
               </button>
             ))}
+            <button style={{ ...styles.linkBtn, marginTop: 10 }} onClick={() => setTab("patches")}>Что изменилось в патче</button>
           </section>
         </div>
 
-        <div style={styles.homeGrid}>
-          <DashCard
-            title="Чаще всего берут"
-            rows={topPicked.map((x) => ({
-              hero: x.hero,
-              value: x.picks > 1000 ? `${Math.round(x.picks / 1000)}к игр` : `${x.picks} игр`,
-            }))}
-            onOpenHero={onOpenHero}
-          />
-          <DashCard
-            title="Банят на про-сцене"
-            rows={topBanned.map((h) => ({ hero: h, value: String(h.pro_ban) }))}
-            onOpenHero={onOpenHero}
-          />
+        <div style={{ ...styles.homeGrid, marginTop: 0 }}>
+          <DashCard title="Чаще всего берут" rows={topPicked.map((x) => ({ hero: x.hero, value: x.picks > 1000 ? `${Math.round(x.picks / 1000)}к игр` : `${x.picks} игр` }))} onOpenHero={onOpenHero} />
+          <DashCard title="Банят на про-сцене" rows={topBanned.map((h) => ({ hero: h, value: String(h.pro_ban) }))} onOpenHero={onOpenHero} />
         </div>
       </div>
     </div>
@@ -2197,13 +2281,13 @@ function HomeTab({ heroes, setTab, onOpenHero, steamId, onOpenMatch }) {
 function DashCard({ title, rows, onOpenHero }) {
   return (
     <section style={styles.panel}>
-      <h2 style={{ ...styles.homeH2, marginBottom: 10 }}>{title}</h2>
+      <h2 className="pf-h">{title}</h2>
       {rows.length === 0 && <SkeletonRows count={4} />}
       {rows.map(({ hero, value }) => (
         <button key={hero.id} style={styles.metaRow} onClick={() => onOpenHero(hero.id)}>
           <HeroIcon hero={hero} field="img" style={styles.metaImg} />
           <span style={{ flex: 1, minWidth: 0 }}>{hero.localized_name}</span>
-          <b style={{ color: "#89939F" }}>{value}</b>
+          <b style={{ color: "#9AA6B3" }}>{value}</b>
         </button>
       ))}
     </section>
@@ -2228,7 +2312,7 @@ const RANK_TIERS = [
 
 const DEFAULT_RANK_THEME = {
   name: null,
-  color: "#35D68A",
+  color: "#35D399",
   glow: "rgba(53,214,138,0.35)",
   stars: 0,
   tint: "rgba(53,214,138,0.06)",
@@ -2302,7 +2386,7 @@ function RankMedal({ theme, size = 72 }) {
         x="36"
         y="42"
         textAnchor="middle"
-        fill="#0B0E12"
+        fill="#0B0F14"
         fontFamily="'Onest', sans-serif"
         fontWeight="700"
         fontSize="24"
@@ -2410,16 +2494,16 @@ function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut, onOpenMyHer
       <form onSubmit={handleSubmit} style={styles.profileForm}>
         <input
           style={styles.profileInput}
-          placeholder="Steam32 ID или ссылка на профиль…"
+          placeholder="Steam ID или ссылка на профиль"
           value={input}
           onChange={(e) => setInput(e.target.value)}
         />
         <button type="submit" className="btn-lift" style={styles.homeCta}>
           Показать <ArrowRight size={16} />
         </button>
-        <a href="/api/steam-login" className="btn-lift" style={styles.steamLoginBtn}>
+        {!steamIdFromUrl && <a href="/api/steam-login" className="btn-lift" style={styles.steamLoginBtn}>
           Войти через Steam
-        </a>
+        </a>}
       </form>
       {parseError && <div style={styles.errorBox}>{parseError}</div>}
 
@@ -2458,7 +2542,7 @@ function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut, onOpenMyHer
               <div className="pf-num" style={{ fontSize: 38 }}>{data.profile?.profile?.personaname || "Игрок"}</div>
               <div style={{ color: theme.color, fontWeight: 600 }}>
                 {theme.name ? `${theme.name}${theme.stars > 0 ? `, ${theme.stars} ${plural(theme.stars, "звезда", "звезды", "звёзд")}` : ""}` : "Ранг скрыт"}
-                {premium && <span style={{ color: "#E5B33D" }}> · Premium</span>}
+                {premium && <span style={{ color: "#D9AE55" }}> · Premium</span>}
               </div>
             </div>
             {onSignOut && steamIdFromUrl && (
@@ -2487,7 +2571,7 @@ function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut, onOpenMyHer
                 <div className="pf-form" role="img" aria-label="Последние матчи: вверх победы, вниз поражения">
                   {stats.recent.map((m) => {
                     const kda = ((m.kills || 0) + (m.assists || 0)) / Math.max(1, m.deaths || 0);
-                    const bar = <b style={{ height: 8 + Math.min(kda, 8) * 4, background: m.won ? "#35D68A" : "#F06464" }} />;
+                    const bar = <b style={{ height: 8 + Math.min(kda, 8) * 4, background: m.won ? "#35D399" : "#F06B75" }} />;
                     return (
                       <i key={m.match_id} title={`${heroById(m.hero_id)?.localized_name || "Герой"} ${m.kills}/${m.deaths}/${m.assists}`}>
                         <span>{m.won && bar}</span><span>{!m.won && bar}</span>
@@ -2583,7 +2667,7 @@ function WinRow({ label, games, wins, lead, onClick }) {
       <span className="pf-name">{label}</span>
       <span className="pf-games">{gamesWord(games)}</span>
       <span className="pf-bar" aria-hidden="true"><span style={{ width: `${wr * 100}%` }} /></span>
-      <span className="pf-num pf-pct" style={{ color: wr >= 0.5 ? "#35D68A" : "#F06464" }}>{Math.round(wr * 100)}%</span>
+      <span className="pf-num pf-pct" style={{ color: wr >= 0.5 ? "#35D399" : "#F06B75" }}>{Math.round(wr * 100)}%</span>
     </Tag>
   );
 }
@@ -2714,7 +2798,7 @@ function HeroCardTab({ heroes, selected, selectedId, setSelectedId }) {
     <div className="layout-cols" style={styles.layout}>
       <div style={styles.sidebar}>
         <div style={styles.searchWrap}>
-          <Search size={14} color="#89939F" />
+          <Search size={14} color="#9AA6B3" />
           <input
             style={styles.searchInput}
             placeholder="Найти героя…"
@@ -2734,7 +2818,7 @@ function HeroCardTab({ heroes, selected, selectedId, setSelectedId }) {
                 style={{
                   ...styles.heroChip,
                   borderLeftColor: isActive ? a.color : "transparent",
-                  background: isActive ? "#1C242C" : "transparent",
+                  background: isActive ? "#2A3744" : "transparent",
                 }}
               >
                 <HeroIcon hero={h} style={styles.heroChipIcon} />
@@ -2755,11 +2839,11 @@ function HeroCardTab({ heroes, selected, selectedId, setSelectedId }) {
             <div className="hc-art"><HeroIcon hero={selected} field="img" alt={selected.localized_name} /></div>
             <div style={{ flex: "1 1 260px", minWidth: 0 }}>
               <h1 className="pf-num hc-name">{selected.localized_name}</h1>
-              <div style={{ color: "#89939F" }}>
+              <div style={{ color: "#9AA6B3" }}>
                 <b style={{ color: attr.color, fontWeight: 600 }}>{attr.label}</b>
                 {selected.roles.slice(0, 3).map((r) => `, ${(ROLE_RU[r] || r).toLowerCase()}`)}
               </div>
-              <div className="pf-num hc-wr" style={{ color: !cardWinRate ? "#89939F" : cardWinRate >= 50 ? "#35D68A" : "#F06464" }}>
+              <div className="pf-num hc-wr" style={{ color: !cardWinRate ? "#9AA6B3" : cardWinRate >= 50 ? "#35D399" : "#F06B75" }}>
                 {cardWinRate ? `${cardWinRate.toFixed(1).replace(".", ",")}%` : "—"}
               </div>
               <div className="pf-note">побед на выбранном ранге</div>
@@ -2790,7 +2874,7 @@ function HeroCardTab({ heroes, selected, selectedId, setSelectedId }) {
         <div className="two-col" style={styles.twoCol}>
           <MatchupPanel
             title="Худшие матчапы"
-            accent="#F06464"
+            accent="#F06B75"
             items={worst}
             loading={matchupsLoading}
             heroById={heroById}
@@ -2798,7 +2882,7 @@ function HeroCardTab({ heroes, selected, selectedId, setSelectedId }) {
           />
           <MatchupPanel
             title="Лучшие матчапы"
-            accent="#35D68A"
+            accent="#35D399"
             items={best}
             loading={matchupsLoading}
             heroById={heroById}
@@ -2834,15 +2918,15 @@ function PatchWinRateBadge({ heroId }) {
 
   return (
     <div style={styles.patchBadge}>
-      <Sparkles size={14} color="#35D68A" />
+      <Sparkles size={14} color="#35D399" />
       {loading && <span style={styles.mutedText}>Считаю статистику с текущего патча…</span>}
       {!loading && data && (
         <span style={styles.mutedText}>
           С текущего патча{data.patchName ? ` (${data.patchName})` : ""}:{" "}
-          <b style={{ color: "#E9EDF2" }}>
+          <b style={{ color: "#F1F4F7" }}>
             {data.games > 0 ? `${((data.wins / data.games) * 100).toFixed(1)}% побед из ${data.games} игр` : "данных пока нет"}
           </b>
-          {" "}<span style={{ fontSize: 10 }}>(экспериментально)</span>
+          {" "}<span style={{ fontSize: 13 }}>(экспериментально)</span>
         </span>
       )}
     </div>
@@ -2869,17 +2953,17 @@ function HeroMonthlyTrendChart({ heroId }) {
         <div style={{ width: "100%", height: 200 }}>
           <ResponsiveContainer>
             <LineChart data={rows} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
-              <XAxis dataKey="label" tick={{ fill: "#89939F", fontSize: 11 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
-              <YAxis domain={[0, 100]} tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#2A3744" vertical={false} />
+              <XAxis dataKey="label" tick={{ fill: "#9AA6B3", fontSize: 13 }} axisLine={{ stroke: "#2A3744" }} tickLine={false} />
+              <YAxis domain={[0, 100]} tick={{ fill: "#9AA6B3", fontSize: 13 }} axisLine={false} tickLine={false} unit="%" />
               <Tooltip isAnimationActive={false}
-                contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
-                    itemStyle={{ color: "#E9EDF2" }}
+                contentStyle={{ background: "#202B36", border: "1px solid #2A3744", borderRadius: 10, fontSize: 14, padding: "8px 12px" }}
+                    itemStyle={{ color: "#F1F4F7" }}
                     cursor={{ fill: "rgba(53,214,138,0.10)" }}
-                labelStyle={{ color: "#E9EDF2" }}
+                labelStyle={{ color: "#F1F4F7" }}
                 formatter={(value, name, props) => [`${value}% (${props.payload.games} игр)`, "Винрейт"]}
               />
-              <Line isAnimationActive={false} type="monotone" dataKey="winRate" stroke="#35D68A" strokeWidth={2} dot={{ fill: "#35D68A", r: 3 }} />
+              <Line isAnimationActive={false} type="monotone" dataKey="winRate" stroke="#35D399" strokeWidth={2} dot={{ fill: "#35D399", r: 3 }} />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -2915,7 +2999,7 @@ function ItemsPanel({ heroId }) {
             return (
               <div key={cat.key} style={styles.itemCatCol}>
                 <div style={styles.itemCatLabel}>{cat.label}</div>
-                {rows.length === 0 && <div style={{ ...styles.mutedText, fontSize: 11 }}>Нет данных</div>}
+                {rows.length === 0 && <div style={{ ...styles.mutedText, fontSize: 13 }}>Нет данных</div>}
                 {rows.map(({ item }) => (
                   <div key={item.dname} style={styles.itemRow}>
                     <img
@@ -2976,17 +3060,17 @@ function LaneRoleChart({ heroId }) {
         <div style={{ width: "100%", height: 220 }}>
           <ResponsiveContainer>
             <BarChart data={chartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
-              <XAxis dataKey="lane" tick={{ fill: "#89939F", fontSize: 11 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
-              <YAxis domain={[0, 100]} tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#2A3744" vertical={false} />
+              <XAxis dataKey="lane" tick={{ fill: "#9AA6B3", fontSize: 13 }} axisLine={{ stroke: "#2A3744" }} tickLine={false} />
+              <YAxis domain={[0, 100]} tick={{ fill: "#9AA6B3", fontSize: 13 }} axisLine={false} tickLine={false} unit="%" />
               <Tooltip isAnimationActive={false}
-                contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
-                    itemStyle={{ color: "#E9EDF2" }}
+                contentStyle={{ background: "#202B36", border: "1px solid #2A3744", borderRadius: 10, fontSize: 14, padding: "8px 12px" }}
+                    itemStyle={{ color: "#F1F4F7" }}
                     cursor={{ fill: "rgba(53,214,138,0.10)" }}
-                labelStyle={{ color: "#E9EDF2" }}
+                labelStyle={{ color: "#F1F4F7" }}
                 formatter={(value, name, props) => [`${value}% (${props.payload.games} игр)`, "Винрейт"]}
               />
-              <Bar isAnimationActive={false} dataKey="winRate" fill="#35D68A" radius={[4, 4, 0, 0]} />
+              <Bar isAnimationActive={false} dataKey="winRate" fill="#35D399" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -3204,13 +3288,13 @@ function PhaseVerdict({ phases, heroById, radiant, dire }) {
   if (!phases || phases.laneScore == null) return null;
 
   function sideLabel(score) {
-    if (score == null) return { text: "нет данных", color: "#89939F" };
+    if (score == null) return { text: "нет данных", color: "#9AA6B3" };
     const diff = Math.abs(score - 0.5) * 200;
-    if (diff < 3) return { text: "равно", color: "#89939F" };
+    if (diff < 3) return { text: "равно", color: "#9AA6B3" };
     const radiantAhead = score > 0.5;
     return {
       text: `${radiantAhead ? "Radiant" : "Dire"} ${Math.round((radiantAhead ? score : 1 - score) * 100)}%`,
-      color: radiantAhead ? "#35D68A" : "#F06464",
+      color: radiantAhead ? "#35D399" : "#F06B75",
     };
   }
 
@@ -3259,423 +3343,314 @@ function PhaseVerdict({ phases, heroById, radiant, dire }) {
   );
 }
 
-function DraftTab({ heroes, onOpenCard }) {
-  const [radiant, setRadiant] = useState([null, null, null, null, null]);
-  const [dire, setDire] = useState([null, null, null, null, null]);
-  const [pool, togglePool] = useHeroPool();
-  const [picker, setPicker] = useState(null); // { side, index } | null
-  const [pickerQuery, setPickerQuery] = useState("");
-  const [poolOnly, setPoolOnly] = useState(false);
-  const [, forceRerender] = useState(0);
-  const [premium] = usePremium();
-  const [savedDrafts, setSavedDrafts] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem("dw_saved_drafts") || "[]");
-    } catch {
-      return [];
-    }
-  });
+const DRAFT5_KEY = "dw_draft5";
+const readDraft5 = () => {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(DRAFT5_KEY));
+    if (Array.isArray(d?.mine) && d.mine.length === 5 && Array.isArray(d?.foes) && d.foes.length === 5) return d;
+  } catch { /* начнём с пустого */ }
+  return { mine: Array(5).fill(null), foes: Array(5).fill(null) };
+};
+const pp = (v) => (Math.abs(v) < 0.0005 ? "0,0" : `${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1).replace(".", ",")}`);
+const posOf = (slots) => Object.fromEntries(slots.map((id, i) => [id, i + 1]).filter(([id]) => id));
 
+/* Главный вывод по составу одной строкой: строится только из посчитанных шансов. */
+function draftHeadline(result) {
+  if (!result) return "Собери обе команды";
+  if (!result.full) return result.total >= 0.51 ? "Пока вы сильнее" : result.total <= 0.49 ? "Пока сильнее соперник" : "Пока примерно равны";
+  const ph = result.phases;
+  if (!ph) return result.total >= 0.5 ? "Ваш состав сильнее" : "Состав соперника сильнее";
+  const best = [...ph].sort((a, b) => b.chance - a.chance)[0], worst = [...ph].sort((a, b) => a.chance - b.chance)[0];
+  if (best.chance - worst.chance < 0.04) return result.total >= 0.51 ? "Вы сильнее на любой длине игры" : result.total <= 0.49 ? "Соперник сильнее на любой длине игры" : "Составы примерно равны";
+  return { fast: "Вы сильнее в начале. Старайтесь закончить раньше", mid: "Ваше время с 30-й по 45-ю минуту", long: "Вы сильнее поздно. Не отдавайте лишнего и тяните игру" }[best.key];
+}
+
+/* Почему этот герой: только то, что дало ему очки. */
+function pickReasons(x, heroById) {
+  const name = (id) => heroById(id)?.localized_name;
+  const last = x.foes[x.foes.length - 1];
+  const helps = x.foes[0]?.value > 0.002 || x.friends[0]?.value > 0.002;
+  return [
+    !helps && x.parts.meta > 0.004 && "Силён сейчас в обычных матчах.",
+    x.foes[0]?.value > 0.002 && `Хорош против ${name(x.foes[0].id)}.`,
+    x.friends[0]?.value > 0.002 && `Сочетается с ${name(x.friends[0].id)}.`,
+    x.rivals.length > 0 && x.parts.lane > 0.004 && `Силён на линии против ${x.rivals.map((h) => h.localized_name).join(" и ")}.`,
+    x.rivals.length > 0 && x.parts.lane < -0.004 && `Линия против ${x.rivals.map((h) => h.localized_name).join(" и ")} тяжёлая.`,
+    last?.value < -0.003 && `Тяжело против ${name(last.id)}.`,
+  ].filter(Boolean).slice(0, 3);
+}
+
+function DraftTab({ heroes, onOpenCard }) {
+  const [{ mine, foes }, setTeams] = useState(readDraft5);
+  const [active, setActive] = useState({ side: "mine", index: 1 });
+  const [filter, setFilter] = useState("all");
+  const [pool, togglePool] = useHeroPool();
+  const [picker, setPicker] = useState(false);
+  const [query, setQuery] = useState("");
+  const [planOpen, setPlanOpen] = useState(false);
+  const [stats, setStats] = useState(() => currentStats());
+  const [failed, setFailed] = useState(false);
+  const [premium] = usePremium();
+  const [savedDrafts, setSavedDrafts] = useState(() => { try { return JSON.parse(localStorage.getItem("dw_saved_drafts") || "[]"); } catch { return []; } });
+  const heroById = (id) => heroes.find((h) => h.id === id);
+  const ally = mine.filter(Boolean), enemy = foes.filter(Boolean);
+
+  useEffect(() => { try { sessionStorage.setItem(DRAFT5_KEY, JSON.stringify({ mine, foes })); } catch { /* не критично */ } }, [mine, foes]);
+  useEffect(() => {
+    const off = onStats(setStats);
+    loadStats().then(setStats).catch(() => setFailed(true));
+    return off;
+  }, []);
+  /* Свежая сводка не ответила: считаем по про-матчам, как и в «Драфте онлайн». */
+  const enemyKey = enemy.join(",");
+  useEffect(() => {
+    if (!failed || !enemy.length) return undefined;
+    let cancelled = false;
+    proStats(enemy).then((x) => { if (!cancelled) setStats(x); }).catch(() => {});
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [failed, enemyKey]);
+
+  const durations = useDurations([...ally, ...enemy]);
+  const result = useMemo(() => winChance({ ally, enemy, stats, durations }), [mine, foes, stats, durations]); // eslint-disable-line react-hooks/exhaustive-deps
+  const activeId = (active.side === "mine" ? mine : foes)[active.index];
+
+  const picks = useMemo(() => {
+    if (!stats || activeId || ally.length + enemy.length === 0) return [];
+    const own = active.side === "mine";
+    const list = recommend({
+      heroes, stats, ally: own ? ally : enemy, enemy: own ? enemy : ally, banned: [], role: active.index + 1,
+      only: filter === "pool" ? new Set(pool) : null, fixed: { ...posOf(mine), ...posOf(foes) },
+    });
+    if (filter === "foes") list.sort((a, b) => b.parts.foes - a.parts.foes);
+    if (filter === "friends") list.sort((a, b) => b.parts.friends - a.parts.friends);
+    return list.slice(0, 6);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stats, mine, foes, active, filter, pool, heroes, activeId]);
+
+  /* Сильные и слабые места: пары героев, которые заметно отличаются от ожидаемого. */
+  const [strong, weak] = useMemo(() => {
+    if (!stats || !ally.length || !enemy.length) return [[], []];
+    const good = [], bad = [];
+    const duos = (ids, cb) => ids.forEach((a, i) => ids.slice(i + 1).forEach((b) => cb(a, b, stats.together(a, b))));
+    const n = (id) => heroById(id)?.localized_name;
+    if (!stats.pro) {
+      duos(ally, (a, b, v) => { if (v > 0.004) good.push({ ids: [a, b], v, text: `${n(a)} и ${n(b)} усиливают друг друга` }); if (v < -0.006) bad.push({ ids: [a, b], v, text: `${n(a)} и ${n(b)} мешают друг другу` }); });
+      duos(enemy, (a, b, v) => { if (v > 0.006) bad.push({ ids: [a, b], v: -v, text: `У соперника сочетаются ${n(a)} и ${n(b)}` }); });
+    }
+    ally.forEach((a) => enemy.forEach((e) => {
+      const v = stats.vs(a, e);
+      if (v > 0.005) good.push({ ids: [a, e], v, text: `${n(a)} хорош против ${n(e)}` });
+      if (v < -0.005) bad.push({ ids: [a, e], v, text: `${n(a)} страдает от ${n(e)}` });
+    }));
+    return [good.sort((a, b) => b.v - a.v).slice(0, 3), bad.sort((a, b) => a.v - b.v).slice(0, 3)];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stats, mine, foes, heroes]);
+
+  function put(id) {
+    const { side, index } = active;
+    const next = { mine: mine.map((x) => (x === id ? null : x)), foes: foes.map((x) => (x === id ? null : x)) };
+    next[side][index] = id;
+    setTeams(next);
+    setPicker(false); setQuery("");
+    // дальше ведём на следующее пустое место: сначала у себя, потом у соперника
+    const other = side === "mine" ? "foes" : "mine";
+    for (const sideKey of [side, other]) {
+      const i = next[sideKey].findIndex((x) => !x);
+      if (i >= 0) { setActive({ side: sideKey, index: i }); return; }
+    }
+  }
+  function clear(side, index) {
+    setTeams((t) => ({ ...t, [side]: t[side].map((x, i) => (i === index ? null : x)) }));
+    setActive({ side, index });
+  }
   function persistDrafts(next) {
     setSavedDrafts(next);
-    try {
-      localStorage.setItem("dw_saved_drafts", JSON.stringify(next));
-    } catch {
-      notify("Не удалось сохранить драфт — хранилище браузера переполнено.");
+    try { localStorage.setItem("dw_saved_drafts", JSON.stringify(next)); } catch { notify("Не удалось сохранить драфт: хранилище браузера переполнено."); }
+  }
+
+  if (planOpen) {
+    return (
+      <GamePlan heroes={heroes} draft={{ ally, enemy, ban: [], pos: { ...posOf(mine), ...posOf(foes) } }} stats={stats} role={0} onBack={() => setPlanOpen(false)}
+        onPositions={(next) => setTeams((t) => {
+          const slots = Array(5).fill(null);
+          Object.entries(next).forEach(([id, pos]) => { slots[pos - 1] = Number(id); });
+          return { ...t, mine: slots };
+        })} />
+    );
+  }
+
+  const slot = (side, index) => {
+    const h = heroById((side === "mine" ? mine : foes)[index]);
+    const on = active.side === side && active.index === index;
+    if (!h) {
+      return (
+        <button key={index} className={`db-empty ${side}${on ? " on" : ""}`} aria-pressed={on} onClick={() => { if (on) setPicker(true); setActive({ side, index }); }}>
+          <b className="pf-num">{on ? "Выбираем" : `+ ${index + 1}`}</b><span>{POSITION_NAMES[index + 1]}</span>
+        </button>
+      );
     }
-  }
+    return (
+      <div key={index} className="db-hero">
+        <button onClick={() => onOpenCard(h.id)} aria-label={`Карточка: ${h.localized_name}`}><HeroIcon hero={h} field="img" /></button>
+        <i className="hx pf-num">{index + 1}</i>
+        <b>{h.localized_name}</b>
+        <button className="db-x" onClick={() => clear(side, index)} aria-label={`Убрать ${h.localized_name}`}><X size={16} /></button>
+      </div>
+    );
+  };
+  const laneNote = (h) => {
+    const v = lanePower(h);
+    return <div className="db-note"><b style={{ color: v >= 4 ? "#F1F4F7" : "#9AA6B3" }}>{v >= 4 ? "Силён на линии" : v <= 2 ? "Слаб на линии" : "Обычная линия"}</b><span>{v >= 4 ? "Давит с первых уровней" : v <= 2 ? "Ему нужно время и фарм" : "Решит игра руками"}</span></div>;
+  };
+  const tone = { good: "#35D399", bad: "#F06B75", even: "#9AA6B3" }, word = { good: "Вы сильнее", bad: "Будет тяжело", even: "Линия равная" };
+  const board = LANES.map(({ key, name, us, them }) => {
+    const a = us.map((p) => heroById(mine[p - 1])).filter(Boolean), b = them.map((p) => heroById(foes[p - 1])).filter(Boolean);
+    const m = laneMatch(a, b, stats);
+    const width = m ? Math.min(50, Math.abs(m.value) * 1400) : 0;
+    const solo = (h) => (us.length === 1 && h ? laneNote(h) : null);
+    return (
+      <div className="db-lane" key={key}>
+        <div className="db-side">{us.map((p) => slot("mine", p - 1))}{solo(a[0])}</div>
+        <div className="db-mid">
+          <span>{name}</span>
+          <div className="db-gauge"><i style={{ background: m ? tone[m.state] : "none", width: `${width}%`, ...(m?.value > 0 ? { right: "50%" } : { left: "50%" }) }} /></div>
+          <b style={{ color: m ? tone[m.state] : "#9AA6B3" }}>{m ? word[m.state] : "Ещё не видно"}</b>
+        </div>
+        <div className="db-side them">{them.map((p) => slot("foes", p - 1))}{solo(b[0])}</div>
+      </div>
+    );
+  });
 
-  function saveCurrentDraft() {
-    if (radiant.every((x) => !x) && dire.every((x) => !x)) {
-      notify("Сначала выбери хотя бы одного героя.");
-      return;
-    }
-    const entry = { id: Date.now(), radiant: [...radiant], dire: [...dire] };
-    persistDrafts([entry, ...savedDrafts].slice(0, 20));
-  }
-
-  function loadDraft(entry) {
-    setRadiant(entry.radiant);
-    setDire(entry.dire);
-  }
-
-  const heroById = (id) => heroes.find((h) => h.id === id);
-  const pickedIds = useMemo(() => [...radiant, ...dire].filter(Boolean), [radiant, dire]);
-
-  /* Драфт считается по обычным матчам, как и остальные разделы. На про-сцене выборки
-     крошечные, и оценка по ним получалась недостоверной. При отказе источника обычных
-     игр подставляются про-данные, чтобы расчёт не пропадал совсем. */
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      for (const id of pickedIds) {
-        if (publicMatchupsCache.has(id) || matchupsCache.has(id)) continue;
-        try {
-          await getPublicMatchups(id);
-          if (!cancelled) forceRerender((v) => v + 1);
-        } catch {
-          try {
-            await getMatchups(id);
-            if (!cancelled) forceRerender((v) => v + 1);
-          } catch {
-            // hero's matchups unavailable — pairs involving it stay "unknown"
-          }
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pickedIds.join(",")]);
-
-  function matchupsFor(id) {
-    return publicMatchupsCache.get(id) || matchupsCache.get(id) || null;
-  }
-
-  function pairWinRate(aId, bId) {
-    const aData = matchupsFor(aId);
-    if (aData) {
-      const e = aData.find((m) => m.hero_id === bId);
-      if (e && e.games_played > 0) return e.wins / e.games_played;
-    }
-    const bData = matchupsFor(bId);
-    if (bData) {
-      const e = bData.find((m) => m.hero_id === aId);
-      if (e && e.games_played > 0) return 1 - e.wins / e.games_played;
-    }
-    return null;
-  }
-
-  const matchupPairs = useMemo(() => {
-    const rows = [];
-    radiant.forEach((r) => {
-      if (!r) return;
-      dire.forEach((d) => {
-        if (!d) return;
-        const wr = pairWinRate(r, d);
-        if (wr != null) rows.push({ r, d, wr });
-      });
-    });
-    return rows;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [radiant, dire, pickedIds.join(",")]);
-
-  const totalPossiblePairs = radiant.filter(Boolean).length * dire.filter(Boolean).length;
-
-  const phases = useMemo(
-    () => computeDraftPhases(radiant, dire, pairWinRate),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [radiant, dire, pickedIds.join(",")]
+  const q = normWord(query);
+  const taken = new Set([...ally, ...enemy]);
+  const found = heroes.filter((h) => !taken.has(h.id))
+    .map((h) => ({ h, rank: q ? matchHero(heroWords(h), q) : 0 })).filter((x) => x.rank != null)
+    .sort((a, b) => a.rank - b.rank || a.h.localized_name.localeCompare(b.h.localized_name)).map((x) => x.h);
+  const color = (v) => (Math.round(v * 100) >= 51 ? "#35D399" : Math.round(v * 100) <= 49 ? "#F06B75" : "#F1F4F7");
+  const points = (title, rows, c) => (
+    <section style={styles.panel}>
+      <h2 className="pf-h" style={{ color: c }}>{title}</h2>
+      {rows.length === 0 && <p style={{ margin: 0, color: "#9AA6B3" }}>{ally.length && enemy.length ? "Ничего заметного." : "Появится, когда выберешь героев в обеих командах."}</p>}
+      {rows.map((r) => (
+        <div className="db-point" key={r.text}>
+          <span>{r.ids.map((id) => <HeroIcon key={id} hero={heroById(id)} />)}</span><p>{r.text}</p><b className="pf-num" style={{ color: c }}>{pp(r.v)}</b>
+        </div>
+      ))}
+    </section>
   );
-
-  // итоговая оценка учитывает обе фазы: линии весят меньше, командная игра больше
-  const radiantEstimate = phases.overall;
-
-  const verdict = useMemo(() => {
-    if (radiantEstimate == null) return null;
-    const radiantFavoured = radiantEstimate >= 0.5;
-    const pct = Math.round((radiantFavoured ? radiantEstimate : 1 - radiantEstimate) * 100);
-    const margin = Math.abs(radiantEstimate - 0.5) * 200; // 0..100
-    let title;
-    if (margin < 3) title = "Примерно равны";
-    else title = `Впереди ${radiantFavoured ? "Radiant" : "Dire"}`;
-    return {
-      pct,
-      title,
-      color: margin < 3 ? "#89939F" : radiantFavoured ? "#35D68A" : "#F06464",
-      radiantFavoured,
-      margin,
-    };
-  }, [radiantEstimate]);
-
-  /* Короткое объяснение строится только из посчитанных пар: какие матчапы дали перевес
-     и какой герой соперника тянет вниз. Ничего додуманного. */
-  const reasons = useMemo(() => {
-    if (!verdict || matchupPairs.length === 0) return [];
-    const favoured = verdict.radiantFavoured;
-    const scored = matchupPairs.map((x) => ({
-      ...x,
-      edge: favoured ? x.wr - 0.5 : 0.5 - x.wr,
-    }));
-
-    const best = [...scored].sort((a, b) => b.edge - a.edge).slice(0, 2);
-    const worst = [...scored].sort((a, b) => a.edge - b.edge)[0];
-
-    const out = [];
-    best.forEach((b) => {
-      if (b.edge <= 0.02) return;
-      const mine = heroById(favoured ? b.r : b.d);
-      const theirs = heroById(favoured ? b.d : b.r);
-      if (mine && theirs) {
-        out.push(`${mine.localized_name} уверенно играет против ${theirs.localized_name} — ${Math.round((favoured ? b.wr : 1 - b.wr) * 100)}%`);
-      }
-    });
-    if (worst && worst.edge < -0.02) {
-      const mine = heroById(favoured ? worst.r : worst.d);
-      const theirs = heroById(favoured ? worst.d : worst.r);
-      if (mine && theirs) {
-        out.push(`Слабое место: ${mine.localized_name} против ${theirs.localized_name} — ${Math.round((favoured ? worst.wr : 1 - worst.wr) * 100)}%`);
-      }
-    }
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [verdict, matchupPairs, heroes]);
-
-  function biggestThreat(myTeam, enemyTeam) {
-    const myIds = myTeam.filter(Boolean);
-    const enemyIds = enemyTeam.filter(Boolean);
-    if (!myIds.length || !enemyIds.length) return null;
-    let worst = null;
-    enemyIds.forEach((eid) => {
-      const rates = myIds.map((mid) => pairWinRate(mid, eid)).filter((v) => v != null);
-      if (!rates.length) return;
-      const avg = rates.reduce((s, v) => s + v, 0) / rates.length;
-      if (!worst || avg < worst.avg) worst = { heroId: eid, avg, coverage: rates.length, total: myIds.length };
-    });
-    return worst;
-  }
-
-  function bestOpportunity(myTeam, enemyTeam) {
-    const myIds = myTeam.filter(Boolean);
-    const enemyIds = enemyTeam.filter(Boolean);
-    if (!myIds.length || !enemyIds.length) return null;
-    let best = null;
-    myIds.forEach((mid) => {
-      const rates = enemyIds.map((eid) => pairWinRate(mid, eid)).filter((v) => v != null);
-      if (!rates.length) return;
-      const avg = rates.reduce((s, v) => s + v, 0) / rates.length;
-      if (!best || avg > best.avg) best = { heroId: mid, avg, coverage: rates.length, total: enemyIds.length };
-    });
-    return best;
-  }
-
-  function farmPriority(myTeam) {
-    const myIds = myTeam.filter(Boolean);
-    const carries = myIds
-      .map((id) => heroById(id))
-      .filter((h) => h && h.roles && h.roles.includes("Carry") && h.pro_pick);
-    if (!carries.length) return null;
-    const ranked = carries.map((h) => ({ hero: h, wr: h.pro_win / h.pro_pick })).sort((a, b) => b.wr - a.wr);
-    return ranked[0];
-  }
-
-  function gamePlanFor(myTeam, enemyTeam) {
-    return {
-      threat: biggestThreat(myTeam, enemyTeam),
-      opportunity: bestOpportunity(myTeam, enemyTeam),
-      farm: farmPriority(myTeam),
-    };
-  }
-
-  function suggestions(side) {
-    const enemyIds = (side === "radiant" ? dire : radiant).filter(Boolean);
-    if (enemyIds.length === 0) return [];
-    const taken = new Set(pickedIds);
-    let candidates = heroes.filter((h) => !taken.has(h.id));
-    if (poolOnly && pool.length) candidates = candidates.filter((h) => pool.includes(h.id));
-    const scored = candidates
-      .map((h) => {
-        const breakdown = enemyIds
-          .map((eid) => ({ enemyId: eid, rate: pairWinRate(h.id, eid) }))
-          .filter((b) => b.rate != null);
-        if (breakdown.length === 0) return null;
-        return {
-          hero: h,
-          score: breakdown.reduce((s, b) => s + b.rate, 0) / breakdown.length,
-          coverage: breakdown.length,
-          total: enemyIds.length,
-          breakdown,
-        };
-      })
-      .filter(Boolean);
-    scored.sort((a, b) => b.score - a.score);
-    return scored.slice(0, 5);
-  }
-
-  const filteredPicker = useMemo(() => {
-    const taken = new Set(pickedIds);
-    let list = heroes.filter((h) => !taken.has(h.id));
-    if (poolOnly && pool.length) list = list.filter((h) => pool.includes(h.id));
-    const q = pickerQuery.trim().toLowerCase();
-    if (q) list = list.filter((h) => h.localized_name.toLowerCase().includes(q));
-    return list;
-  }, [heroes, pickedIds, poolOnly, pool, pickerQuery]);
-
-  function assign(heroId) {
-    if (!picker) return;
-    const setTeam = picker.side === "radiant" ? setRadiant : setDire;
-    setTeam((prev) => {
-      const next = [...prev];
-      next[picker.index] = heroId;
-      return next;
-    });
-    setPicker(null);
-    setPickerQuery("");
-  }
-
-  function clearSlot(side, index) {
-    const setTeam = side === "radiant" ? setRadiant : setDire;
-    setTeam((prev) => {
-      const next = [...prev];
-      next[index] = null;
-      return next;
-    });
-  }
 
   return (
     <div style={styles.body}>
-      <div style={styles.draftToolbar}>
-        <label style={styles.poolToggle}>
-          <input type="checkbox" checked={poolOnly} onChange={(e) => setPoolOnly(e.target.checked)} />
-          Подбирать только из моего пула {pool.length ? `(${pool.length})` : "(пусто)"}
-        </label>
-        {radiant.every((x) => !x) && dire.every((x) => !x) && pool.length === 0 && (
-          <span style={styles.mutedText}>
-            Совет: отметь звёздочкой своих героев в списке ниже — они появятся в фильтре пула.
-          </span>
-        )}
-      </div>
-
-      <div className="draft-grid" style={styles.draftGrid}>
-        <TeamPanel
-          title="Radiant"
-          color="#35D68A"
-          team={radiant}
-          heroById={heroById}
-          onSlotClick={(i) => setPicker({ side: "radiant", index: i })}
-          onClear={(i) => clearSlot("radiant", i)}
-        />
-        <div style={styles.vsCol}>
-          <div style={styles.vsGauge}>
-            {radiantEstimate == null ? (
-              <span style={styles.mutedText}>Выбери героев в обеих командах</span>
-            ) : (
-              <>
-                <div style={{ ...styles.vsPct, color: verdict.color }}>
-                  {verdict.pct}%
-                </div>
-                <div style={{ ...styles.vsWinner, color: verdict.color }}>{verdict.title}</div>
-                <div style={{ ...styles.mutedText, fontSize: 11, marginTop: 4 }}>
-                  по {matchupPairs.length} парам из {totalPossiblePairs}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-        <TeamPanel
-          title="Dire"
-          color="#F06464"
-          team={dire}
-          heroById={heroById}
-          onSlotClick={(i) => setPicker({ side: "dire", index: i })}
-          onClear={(i) => clearSlot("dire", i)}
-        />
-      </div>
-
-      <PhaseVerdict phases={phases} heroById={heroById} radiant={radiant} dire={dire} />
-
-      {reasons.length > 0 && (
-        <div style={styles.panel}>
-          <div style={styles.panelHeader}>
-            <span style={styles.panelTitle}>Почему так</span>
-          </div>
-          {reasons.map((r, i) => (
-            <div key={i} style={styles.reasonRow}>
-              <span style={styles.patchBullet} />
-              <span>{r}</span>
+      <section className="db-top">
+        <b className="pf-num" style={{ color: result ? color(result.total) : "#9AA6B3" }}>{result ? `${Math.round(result.total * 100)}%` : "50%"}</b>
+        <div>
+          <h1 className="pf-h">{!result && ally.length && enemy.length ? (failed ? "Шанс победы сейчас не посчитать" : "Считаю шанс победы…") : draftHeadline(result)}</h1>
+          {result?.phases ? (
+            <div className="db-phases">
+              {result.phases.map((x) => (
+                <div key={x.key}><span>{x.title}<b className="pf-num" style={{ color: color(x.chance) }}>{Math.round(x.chance * 100)}%</b></span><div className="wc-bar"><i style={{ width: `${x.chance * 100}%` }} /></div></div>
+              ))}
             </div>
-          ))}
+          ) : <p style={{ margin: 0, color: "#9AA6B3" }}>{result ? "Считаю по длительности игры…" : failed && ally.length && enemy.length ? "Статистика обычных матчей не ответила. Советы ниже взяты из про-матчей." : stats || failed ? "Шанс победы появится, когда в каждой команде будет хотя бы один герой." : "Загружаю статистику обычных матчей…"}</p>}
         </div>
+      </section>
+
+      <section>
+        <div className="db-names pf-num"><span style={{ color: "#35D399" }}>Твоя команда</span><span style={{ color: "#F06B75" }}>Соперник</span></div>
+        <div className="db-board">{board}</div>
+        {ally.length >= 2 && enemy.length >= 2 && (
+          <button style={{ ...styles.homeCta, width: "100%" }} onClick={() => { savePlan({ ally, enemy }); setPlanOpen(true); window.scrollTo(0, 0); }}>Открыть тактику на игру</button>
+        )}
+      </section>
+
+      {!activeId && (
+        <section>
+          <div className="db-ask">
+            <h2 className="pf-h" style={{ margin: 0 }}>{active.side === "mine" ? "Кого взять" : "Кого возьмёт соперник"}: {POSITION_NAMES[active.index + 1].toLowerCase()}</h2>
+            <div className="rank-scroll" style={styles.segment}>
+              {[["all", "Все"], ["pool", "Мои герои"], ["foes", "Против врагов"], ["friends", "Со своими"]].map(([k, label]) => (
+                <button key={k} aria-pressed={filter === k} style={{ ...styles.segmentBtn, ...(filter === k ? styles.segmentBtnActive : {}) }} onClick={() => setFilter(k)}>{label}</button>
+              ))}
+            </div>
+          </div>
+          {picks.length > 0 && (
+            <div className="db-cands">
+              {picks.map((x, i) => {
+                const why = pickReasons(x, heroById);
+                return (
+                  <button key={x.hero.id} className={i === 0 ? "best" : ""} onClick={() => put(x.hero.id)} aria-label={`Взять: ${x.hero.localized_name}`}>
+                    <HeroIcon hero={x.hero} field="img" />
+                    <span><span className="pf-num"><b>{x.hero.localized_name}</b><b style={{ color: x.score >= 0 ? "#35D399" : "#F06B75" }}>{pp(x.score)}</b></span>
+                      <small>{why.length ? why.join(" ") : "Просто силён в обычных матчах сейчас."}</small></span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {picks.length === 0 && (
+            <p style={{ margin: "0 0 12px", color: "#9AA6B3" }}>
+              {ally.length + enemy.length === 0 ? "Выбери первого героя, и здесь появятся советы." : filter === "pool" && !pool.length ? "Список твоих героев пуст. Открой выбор героя и отметь своих звёздочкой." : !stats ? "Загружаю статистику…" : "Под этот фильтр никто не подходит."}
+            </p>
+          )}
+          <button style={{ ...styles.homeSecondary, width: "100%", marginTop: 10 }} onClick={() => setPicker(true)}>Выбрать из всех героев</button>
+        </section>
       )}
 
       <div className="two-col" style={styles.twoCol}>
-        <SuggestionPanel title="Лучший пик за Radiant" color="#35D68A" items={suggestions("radiant")} heroById={heroById} onOpenCard={onOpenCard} />
-        <SuggestionPanel title="Лучший пик за Dire" color="#F06464" items={suggestions("dire")} heroById={heroById} onOpenCard={onOpenCard} />
+        {points("За вас", strong, "#35D399")}
+        {points("Слабые места", weak, "#F06B75")}
       </div>
 
-      <div className="two-col" style={styles.twoCol}>
-        <GamePlanPanel title="План игры — Radiant" color="#35D68A" plan={gamePlanFor(radiant, dire)} heroById={heroById} onOpenCard={onOpenCard} />
-        <GamePlanPanel title="План игры — Dire" color="#F06464" plan={gamePlanFor(dire, radiant)} heroById={heroById} onOpenCard={onOpenCard} />
-      </div>
-
-      {premium && <TimelineForecast radiant={radiant} dire={dire} heroById={heroById} />}
+      {(ally.length > 0 || enemy.length > 0) && (
+        <button style={{ ...styles.tourGo, alignSelf: "flex-start" }} onClick={() => { setTeams({ mine: Array(5).fill(null), foes: Array(5).fill(null) }); setActive({ side: "mine", index: 1 }); }}>Новый драфт</button>
+      )}
 
       {premium ? (
-        <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
+        <section style={{ ...styles.panel, borderLeft: "4px solid #D9AE55" }}>
           <div style={styles.panelHeader}>
-            <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>История драфтов</span>
-            <button style={{ ...styles.tourGo, marginLeft: "auto" }} onClick={saveCurrentDraft}>
-              Сохранить текущий
-            </button>
+            <span style={{ ...styles.panelTitle, color: "#D9AE55" }}>История драфтов</span>
+            <button style={{ ...styles.tourGo, marginLeft: "auto" }} disabled={!ally.length && !enemy.length}
+              onClick={() => persistDrafts([{ id: Date.now(), radiant: mine, dire: foes }, ...savedDrafts].slice(0, 20))}>Сохранить текущий</button>
           </div>
           {savedDrafts.length === 0 && <div style={styles.emptyState}>Пока ничего не сохранено.</div>}
           {savedDrafts.map((entry) => (
             <div key={entry.id} style={styles.savedDraftRow}>
               <div style={styles.savedDraftIcons}>
-                {entry.radiant.filter(Boolean).map((id) => {
-                  const h = heroById(id);
-                  return h ? <HeroIcon key={`r${id}`} hero={h} style={styles.savedDraftIcon} /> : null;
-                })}
-                <span style={styles.savedVs}>vs</span>
-                {entry.dire.filter(Boolean).map((id) => {
-                  const h = heroById(id);
-                  return h ? <HeroIcon key={`d${id}`} hero={h} style={styles.savedDraftIcon} /> : null;
-                })}
+                {entry.radiant.filter(Boolean).map((id) => <HeroIcon key={`r${id}`} hero={heroById(id)} style={styles.savedDraftIcon} />)}
+                <span style={styles.savedVs}>против</span>
+                {entry.dire.filter(Boolean).map((id) => <HeroIcon key={`d${id}`} hero={heroById(id)} style={styles.savedDraftIcon} />)}
               </div>
-              <span style={{ ...styles.mutedText, fontSize: 11 }}>
-                {new Date(entry.id).toLocaleDateString("ru-RU")}
-              </span>
-              <button style={styles.tourGo} onClick={() => loadDraft(entry)}>Открыть</button>
-              <button
-                style={styles.slotClear}
-                onClick={() => persistDrafts(savedDrafts.filter((d) => d.id !== entry.id))}
-              >
-                <X size={13} />
-              </button>
+              <button style={styles.tourGo} onClick={() => { setTeams({ mine: entry.radiant, foes: entry.dire }); window.scrollTo(0, 0); }}>Открыть</button>
+              <button style={styles.slotClear} aria-label="Удалить" onClick={() => persistDrafts(savedDrafts.filter((d) => d.id !== entry.id))}><X size={15} /></button>
             </div>
           ))}
-        </div>
-      ) : (
-        <PremiumLock
-          title="История драфтов"
-          text="Прогноз по ходу игры (до 10, около 30 и 60+ минут) и история сохранённых драфтов. Входит в Premium — включить демо можно на вкладке «Тарифы»."
-        />
-      )}
+        </section>
+      ) : <PremiumLock title="История драфтов" text="Сохраняй составы и возвращайся к ним позже. Входит в Premium, включить демо можно на вкладке «Тарифы»." />}
+
+      <p className="pf-note">
+        Числа показывают, на сколько процентных пунктов выбор меняет шанс победы, по нашей оценке. Она учитывает силу героев, матчапы и сочетания{stats && !stats.pro ? ` по ${Math.round(stats.matches / 1000)} тыс. свежих обычных матчей` : ""}, но не умение игроков, и может ошибаться на несколько процентов. Сила на линии взята из знаний об игре.
+      </p>
 
       {picker && (
-        <div style={styles.pickerOverlay} onClick={() => setPicker(null)}>
-          <div style={styles.pickerModal} onClick={(e) => e.stopPropagation()}>
+        <div style={styles.pickerOverlay} onClick={() => setPicker(false)}>
+          <div style={styles.pickerModal} role="dialog" aria-label="Выбор героя" onClick={(e) => e.stopPropagation()}>
             <div style={styles.pickerHeader}>
-              <Search size={14} color="#89939F" />
-              <input
-                autoFocus
-                style={styles.dropdownInput}
-                placeholder={`Герой для ${picker.side === "radiant" ? "Radiant" : "Dire"}…`}
-                value={pickerQuery}
-                onChange={(e) => setPickerQuery(e.target.value)}
-              />
-              <button style={styles.pickerClose} onClick={() => setPicker(null)}><X size={16} /></button>
+              <Search size={16} color="#9AA6B3" />
+              <input autoFocus style={styles.dropdownInput} placeholder={`${POSITION_NAMES[active.index + 1]}: пудж, сф, па…`} value={query} onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && found.length) put(found[0].id); if (e.key === "Escape") setPicker(false); }} />
+              <button style={styles.pickerClose} aria-label="Закрыть" onClick={() => setPicker(false)}><X size={20} /></button>
             </div>
             <div style={styles.pickerList}>
-              {filteredPicker.map((h) => (
+              {found.map((h) => (
                 <div key={h.id} style={styles.pickerItem}>
-                  <div style={styles.pickerItemMain} onClick={() => assign(h.id)}>
-                    <HeroIcon hero={h} style={styles.dropdownIcon} />
-                    <span style={{ fontSize: 13 }}>{h.localized_name}</span>
-                  </div>
-                  <button
-                    style={styles.starBtn}
-                    onClick={(e) => { e.stopPropagation(); togglePool(h.id); }}
-                    title="В мой пул"
-                  >
-                    <Star size={15} fill={pool.includes(h.id) ? "#35D68A" : "none"} color="#35D68A" />
+                  <button className="db-pick" onClick={() => put(h.id)}><HeroIcon hero={h} field="img" />{h.localized_name}</button>
+                  <button style={styles.starBtn} onClick={() => togglePool(h.id)} aria-label={pool.includes(h.id) ? "Убрать из моих героев" : "В мои герои"}>
+                    <Star size={18} fill={pool.includes(h.id) ? "#35D399" : "none"} color="#35D399" />
                   </button>
                 </div>
               ))}
-              {filteredPicker.length === 0 && (
-                <div style={{ ...styles.mutedText, padding: 16, textAlign: "center" }}>Никого не нашлось.</div>
-              )}
+              {found.length === 0 && <div style={{ ...styles.mutedText, padding: 16, textAlign: "center" }}>Никого не нашлось.</div>}
             </div>
           </div>
         </div>
@@ -3684,283 +3659,6 @@ function DraftTab({ heroes, onOpenCard }) {
   );
 }
 
-function TeamPanel({ title, color, team, heroById, onSlotClick, onClear }) {
-  return (
-    <div style={{ ...styles.panel, borderTop: `3px solid ${color}` }}>
-      <div style={{ ...styles.panelTitle, color, marginBottom: 10 }}>{title}</div>
-      {team.map((id, i) => {
-        const h = id ? heroById(id) : null;
-        const pos = POSITIONS[i];
-        return (
-          <div key={i} style={styles.slotRow}>
-            <span style={styles.slotPos} title={pos.label}>{i + 1}</span>
-            {h ? (
-              <>
-                <HeroIcon hero={h} style={styles.matchupIcon} />
-                <span style={styles.matchupName}>{h.localized_name}</span>
-                <button style={styles.slotClear} onClick={() => onClear(i)}><X size={13} /></button>
-              </>
-            ) : (
-              <button style={styles.slotEmpty} onClick={() => onSlotClick(i)}>
-                <Plus size={14} /> {pos.hint}
-              </button>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/* Прогноз по минутам строится на реальной статистике: OpenDota отдаёт винрейт каждого
-   героя по длительности матча. Складываем показатели команд в трёх точках игры. */
-const durationsCache = new Map();
-
-async function getHeroDurations(heroId) {
-  if (durationsCache.has(heroId)) return durationsCache.get(heroId);
-  const cacheKey = `dw_dur_${heroId}`;
-  const cached = readLocalCache(cacheKey);
-  if (cached) {
-    durationsCache.set(heroId, cached);
-    return cached;
-  }
-  const r = await rateLimitedFetch(`https://api.opendota.com/api/heroes/${heroId}/durations`);
-  if (!r.ok) throw new Error("network");
-  const data = await r.json();
-  durationsCache.set(heroId, data);
-  try {
-    writeLocalCache(cacheKey, data);
-  } catch {
-    // quota — refetched later
-  }
-  return data;
-}
-
-const TIME_POINTS = [
-  { label: "до 10 мин", maxBin: 900, hint: "ранняя стадия" },
-  { label: "около 30 мин", minBin: 1500, maxBin: 2400, hint: "середина игры" },
-  { label: "60+ мин", minBin: 3600, hint: "затяжная игра" },
-];
-
-function TimelineForecast({ radiant, dire, heroById }) {
-  const [state, setState] = useState({ loading: false, data: null, error: null });
-  const ids = [...radiant, ...dire].filter(Boolean);
-  const key = ids.join(",");
-
-  useEffect(() => {
-    if (ids.length < 2) {
-      setState({ loading: false, data: null, error: null });
-      return;
-    }
-    let cancelled = false;
-    setState({ loading: true, data: null, error: null });
-
-    Promise.all(ids.map((id) => getHeroDurations(id).catch(() => null)))
-      .then((all) => {
-        if (cancelled) return;
-        const byHero = {};
-        ids.forEach((id, i) => (byHero[id] = all[i]));
-
-        const rows = TIME_POINTS.map((tp) => {
-          function sideRate(side) {
-            let games = 0;
-            let wins = 0;
-            side.filter(Boolean).forEach((id) => {
-              (byHero[id] || []).forEach((bin) => {
-                const b = Number(bin.duration_bin);
-                if (tp.minBin && b < tp.minBin) return;
-                if (tp.maxBin && b > tp.maxBin) return;
-                games += Number(bin.games_played) || 0;
-                wins += Number(bin.wins) || 0;
-              });
-            });
-            return games > 0 ? wins / games : null;
-          }
-          const r = sideRate(radiant);
-          const d = sideRate(dire);
-          if (r == null || d == null) return { ...tp, known: false };
-          // нормируем: чья сумма винрейтов выше в этом отрезке
-          const share = r / (r + d);
-          return { ...tp, known: true, radiantShare: share };
-        });
-
-        setState({ loading: false, data: rows, error: null });
-      })
-      .catch(() => {
-        if (!cancelled) setState({ loading: false, data: null, error: "Не удалось построить прогноз." });
-      });
-
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-
-  if (ids.length < 2) return null;
-
-  return (
-    <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
-      <div style={styles.panelHeader}>
-        <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>Прогноз по ходу игры</span>
-      </div>
-
-      {state.loading && <SkeletonRows count={3} />}
-      {state.error && <div style={styles.emptyState}>{state.error}</div>}
-
-      {state.data && state.data.map((row) => {
-        if (!row.known) {
-          return (
-            <div key={row.label} style={styles.forecastRow}>
-              <span style={styles.forecastLabel}>{row.label}</span>
-              <span style={styles.mutedText}>нет данных</span>
-            </div>
-          );
-        }
-        const radiantPct = Math.round(row.radiantShare * 100);
-        const leader = radiantPct >= 50 ? "Radiant" : "Dire";
-        const leaderPct = radiantPct >= 50 ? radiantPct : 100 - radiantPct;
-        const color = Math.abs(radiantPct - 50) < 2 ? "#89939F" : radiantPct >= 50 ? "#35D68A" : "#F06464";
-        return (
-          <div key={row.label} style={styles.forecastRow}>
-            <span style={styles.forecastLabel}>{row.label}</span>
-            <div style={styles.forecastBarTrack}>
-              <div style={{ ...styles.forecastBarFill, width: `${radiantPct}%` }} />
-            </div>
-            <span style={{ ...styles.forecastValue, color }}>
-              {Math.abs(radiantPct - 50) < 2 ? "равно" : `${leader} ${leaderPct}%`}
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function GamePlanPanel({ title, color, plan, heroById, onOpenCard }) {
-  const { threat, opportunity, farm } = plan;
-  const hasAny = threat || opportunity || farm;
-
-  return (
-    <div style={styles.panel}>
-      <div style={styles.panelHeader}>
-        <span style={{ ...styles.panelTitle, color }}>{title}</span>
-      </div>
-
-      {!hasAny && (
-        <div style={styles.mutedText}>Собери обе команды хотя бы частично, чтобы увидеть план.</div>
-      )}
-
-      {threat && (
-        <PlanLine
-          icon={<TrendingDown size={14} color="#F06464" />}
-          label="Главная угроза"
-          hero={heroById(threat.heroId)}
-          note={`в среднем контрит команду на ${((0.5 - threat.avg) * 200).toFixed(0)}%`}
-          onOpenCard={onOpenCard}
-        />
-      )}
-      {opportunity && (
-        <PlanLine
-          icon={<TrendingUp size={14} color="#35D68A" />}
-          label="Лучший шанс"
-          hero={heroById(opportunity.heroId)}
-          note={`перевес против соперника ${(opportunity.avg * 100).toFixed(0)}%`}
-          onOpenCard={onOpenCard}
-        />
-      )}
-      {farm && (
-        <PlanLine
-          icon={<Crown size={14} color="#35D68A" />}
-          label="Приоритет фарма"
-          hero={farm.hero}
-          note={`лучший проф. винрейт среди керри команды (${(farm.wr * 100).toFixed(0)}%)`}
-          onOpenCard={onOpenCard}
-        />
-      )}
-    </div>
-  );
-}
-
-function PlanLine({ icon, label, hero, note, onOpenCard }) {
-  if (!hero) return null;
-  return (
-    <div style={styles.planLine}>
-      <div style={styles.planLineHeader}>
-        {icon}
-        <span style={styles.planLineLabel}>{label}</span>
-      </div>
-      <div style={styles.planLineRow} onClick={() => onOpenCard(hero.id)}>
-        <HeroIcon hero={hero} style={styles.matchupIcon} />
-        <span style={styles.matchupName}>{hero.localized_name}</span>
-      </div>
-      <div style={styles.planLineNote}>{note}</div>
-    </div>
-  );
-}
-
-function SuggestionPanel({ title, color, items, heroById, onOpenCard }) {
-  return (
-    <div style={styles.panel}>
-      <div style={styles.panelHeader}>
-        <span style={{ ...styles.panelTitle, color }}>{title}</span>
-      </div>
-      {items.length === 0 && (
-        <div style={styles.mutedText}>Добавь хотя бы одного героя в команду соперника, чтобы увидеть рекомендации.</div>
-      )}
-      {items.map(({ hero, score, coverage, total, breakdown }) => {
-        const tier = trustTier(coverage, total);
-        const reasons = [...breakdown]
-          .sort((a, b) => b.rate - a.rate)
-          .slice(0, 2)
-          .map((b) => heroById(b.enemyId)?.localized_name)
-          .filter(Boolean);
-        return (
-          <div key={hero.id} style={styles.suggestionItem} onClick={() => onOpenCard(hero.id)}>
-            <div style={styles.roleRow}>
-              <HeroIcon hero={hero} style={styles.matchupIcon} />
-              <span style={styles.matchupName}>{hero.localized_name}</span>
-              <span style={{ ...styles.rolePct, color }}>{(score * 100).toFixed(0)}%</span>
-            </div>
-            <div style={styles.suggestionMeta}>
-              {reasons.length > 0 && (
-                <span style={styles.suggestionReason}>Хорошо против: {reasons.join(", ")}</span>
-              )}
-              <span style={{ ...styles.trustBadge, color: tier.color, borderColor: tier.color }}>
-                {tier.emoji} {coverage}/{total} данных
-              </span>
-            </div>
-            <AiExplainButton />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function AiExplainButton() {
-  const [showTeaser, setShowTeaser] = useState(false);
-
-  return (
-    <div onClick={(e) => e.stopPropagation()}>
-      {!showTeaser && (
-        <button style={styles.premiumBtn} onClick={() => setShowTeaser(true)}>
-          <Lock size={11} /> Почему AI? <span style={styles.premiumTag}>Premium</span>
-        </button>
-      )}
-      {showTeaser && (
-        <div style={styles.premiumTeaser}>
-          <Sparkles size={12} color="#E5B33D" />
-          AI-объяснение пика — часть Premium-подписки. Пока в разработке.
-        </div>
-      )}
-    </div>
-  );
-}
-
-function trustTier(coverage, total) {
-  const ratio = total > 0 ? coverage / total : 0;
-  if (ratio >= 0.8) return { emoji: "🟢", label: "высокое доверие", color: "#35D68A" };
-  if (ratio >= 0.4) return { emoji: "🟡", label: "среднее доверие", color: "#E5B33D" };
-  return { emoji: "🔴", label: "низкое доверие", color: "#F06464" };
-}
 
 const POSITION_LABELS = {
   POSITION_1: "Позиция 1 — керри",
@@ -4103,10 +3801,10 @@ function RolesTab({ heroes, onPick }) {
                         <span style={styles.roleRank}>{i + 1}</span>
                         <HeroIcon hero={hero} style={styles.matchupIcon} />
                         <span style={styles.matchupName}>{hero.localized_name}</span>
-                        <span style={{ ...styles.mutedText, fontSize: 11 }}>
+                        <span style={{ ...styles.mutedText, fontSize: 13 }}>
                           {matches > 1000 ? `${Math.round(matches / 1000)}k` : matches}
                         </span>
-                        <span style={{ ...styles.rolePct, color: winRate >= 0.5 ? "#35D68A" : "#F06464" }}>{(winRate * 100).toFixed(1)}%</span>
+                        <span style={{ ...styles.rolePct, color: winRate >= 0.5 ? "#35D399" : "#F06B75" }}>{(winRate * 100).toFixed(1)}%</span>
                       </div>
                     ))}
                   </div>
@@ -4147,7 +3845,7 @@ function RolesTab({ heroes, onPick }) {
                       <span style={styles.roleRank}>{i + 1}</span>
                       <HeroIcon hero={hero} style={styles.matchupIcon} />
                       <span style={styles.matchupName}>{hero.localized_name}</span>
-                      <span style={{ ...styles.rolePct, color: winRate >= 0.5 ? "#35D68A" : "#F06464" }}>{(winRate * 100).toFixed(1)}%</span>
+                      <span style={{ ...styles.rolePct, color: winRate >= 0.5 ? "#35D399" : "#F06B75" }}>{(winRate * 100).toFixed(1)}%</span>
                     </div>
                   ))}
                 </div>
@@ -4173,7 +3871,7 @@ function TopBansPanel({ heroes, onPick }) {
   return (
     <div style={styles.panel}>
       <div style={styles.panelHeader}>
-        <span style={{ ...styles.panelTitle, color: "#F06464" }}>Топ банов в про-сцене</span>
+        <span style={{ ...styles.panelTitle, color: "#F06B75" }}>Топ банов в про-сцене</span>
       </div>
       <div style={styles.banGrid}>
         {topBanned.map((h, i) => (
@@ -4181,7 +3879,7 @@ function TopBansPanel({ heroes, onPick }) {
             <span style={styles.roleRank}>{i + 1}</span>
             <HeroIcon hero={h} style={styles.matchupIcon} />
             <span style={styles.matchupName}>{h.localized_name}</span>
-            <span style={{ ...styles.rolePct, color: "#F06464" }}>{h.pro_ban}</span>
+            <span style={{ ...styles.rolePct, color: "#F06B75" }}>{h.pro_ban}</span>
           </div>
         ))}
       </div>
@@ -4195,7 +3893,6 @@ function CounterTableTab({ heroes, selected, selectedId, setSelectedId }) {
   const [search, setSearch] = useState("");
   const [minGames, setMinGames] = useState(30);
   const [direction, setDirection] = useState("counters");
-  const [sortDesc, setSortDesc] = useState(true);
   const [source, setSource] = useState("public");
   const [refreshKey, setRefreshKey] = useState(0);
   const { data: matchups, loading, error, fellBack, fallbackReason, meta } = useMatchups(selectedId, source, refreshKey);
@@ -4215,28 +3912,55 @@ function CounterTableTab({ heroes, selected, selectedId, setSelectedId }) {
     setRefreshKey((k) => k + 1);
   }
 
+  const [stats, setStats] = useState(() => currentStats());
+  useEffect(() => { const off = onStats(setStats); loadStats().then(setStats).catch(() => {}); return off; }, []);
+  const [pos, setPos] = useState(0);
+  const [full, setFull] = useState(false);
+  const pro = source === "pro" || fellBack || (meta && meta.source === "pro");
+  const mode = pro && direction === "with" ? "counters" : direction;
+
+  /* Винрейт с точки зрения того, о ком строка. Пары с малым числом игр подтягиваем к середине,
+     чтобы наверх не попадали случайные совпадения. */
   const rows = useMemo(() => {
-    if (!matchups) return [];
-    let list = matchups
-      .filter((m) => m.games_played >= minGames)
-      .map((m) => {
+    const smooth = pro ? 20 : 150;
+    let list;
+    if (mode === "with") {
+      if (!stats || stats.pro) return [];
+      list = heroes.filter((h) => h.id !== selectedId).map((h) => {
+        const cell = stats.withRaw(selectedId, h.id);
+        const extra = stats.together(selectedId, h.id);
+        return { enemy: h, games: cell.games, rate: cell.games ? cell.wins / cell.games : 0, edge: extra, power: 0.5 + extra * 2 };
+      }).filter((r) => r.edge > 0.002);
+    } else {
+      list = (matchups || []).map((m) => {
         const enemy = heroById(m.hero_id);
-        const winRate = m.wins / m.games_played;
-        return { enemy, games: m.games_played, winRate, score: counterScore(winRate) };
-      })
-      .filter((r) => r.enemy);
-
-    list = direction === "counters" ? list.filter((r) => r.winRate < 0.5) : list.filter((r) => r.winRate > 0.5);
-
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      list = list.filter((r) => r.enemy.localized_name.toLowerCase().includes(q));
+        const wins = mode === "counters" ? m.games_played - m.wins : m.wins;
+        const edge = !pro && stats && !stats.pro ? (mode === "counters" ? stats.vs(m.hero_id, selectedId) : stats.vs(selectedId, m.hero_id)) : null;
+        return { enemy, games: m.games_played, rate: m.games_played ? wins / m.games_played : 0, edge, power: (wins + smooth / 2) / (m.games_played + smooth) };
+      }).filter((r) => r.enemy && r.power > 0.5);
     }
-
-    list.sort((a, b) => (sortDesc ? b.score - a.score : a.score - b.score));
-    return list;
+    list = list.filter((r) => r.games >= minGames && (!pos || roleShare(r.enemy, stats)[pos - 1] >= 0.1));
+    const q = normWord(search);
+    if (q) list = list.filter((r) => matchHero(heroWords(r.enemy), q) != null);
+    return list.sort((x, y) => y.power - x.power);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matchups, minGames, direction, search, sortDesc]);
+  }, [matchups, stats, minGames, mode, search, pos, pro, selectedId, heroes]);
+
+  /* Словами: насколько сильно и почему. Причина считается, а не придумывается. */
+  function explain(r) {
+    const me = selected.localized_name, x = r.enemy.localized_name;
+    if (mode === "with") return { level: r.edge > 0.012 ? 2 : r.edge > 0.006 ? 1 : 0, tag: r.edge > 0.012 ? "Сильная связка" : r.edge > 0.006 ? "Хорошая связка" : "Небольшой плюс", why: `Вместе побеждают на ${pp(r.edge).slice(1)} пункта чаще, чем ожидалось от двух таких героев` };
+    const level = r.power >= 0.535 ? 2 : r.power >= 0.515 ? 1 : 0;
+    const why = [];
+    if (r.edge != null) {
+      if (r.edge > 0.006) why.push(mode === "counters" ? `Именно против ${me} он лучше обычного на ${pp(r.edge).slice(1)} пункта` : `Именно против ${x} ${me} лучше обычного на ${pp(r.edge).slice(1)} пункта`);
+      else why.push(mode === "counters" ? `Силён против многих, не только против ${me}` : `${x} сейчас слаб против многих`);
+    } else why.push(`По ${r.games} про-матчам`);
+    const d = (lanePower(r.enemy) - lanePower(selected)) * (mode === "counters" ? 1 : -1);
+    if (d >= 1) why.push(mode === "counters" ? "на линии ему легче" : `на линии ${me} легче`);
+    else if (d <= -1) why.push(mode === "counters" ? "но на линии ему тяжелее" : `но на линии ${me} тяжелее`);
+    return { level, tag: ["Немного мешает", "Заметно мешает", "Сильный контрпик"][level], why: why.join(", ") };
+  }
 
   const filteredHeroList = useMemo(() => {
     const q = heroQuery.trim().toLowerCase();
@@ -4244,164 +3968,84 @@ function CounterTableTab({ heroes, selected, selectedId, setSelectedId }) {
     return heroes.filter((h) => h.localized_name.toLowerCase().includes(q));
   }, [heroes, heroQuery]);
 
-  const attr = ATTR[selected.primary_attr] || ATTR.all;
+  const shown = full ? rows : rows.slice(0, 12);
+  const color = (level) => (mode === "counters" ? ["#9AA6B3", "#D9AE55", "#F06B75"] : ["#9AA6B3", "#8ED9B8", "#35D399"])[level];
+  const pickDirection = (v) => { setDirection(v); setFull(false); };
 
   return (
     <div style={styles.body}>
-      <div style={styles.heroSelectWrap}>
-        <button aria-label="Выбрать героя" style={styles.heroSelectBtn} onClick={() => setPickerOpen((v) => !v)}>
-          <HeroIcon hero={selected} style={styles.heroSelectIcon} />
-          <span style={styles.heroSelectName}>{selected.localized_name}</span>
-          <ChevronDown size={16} color="#89939F" />
-        </button>
+      <section className="ct-head">
+        <HeroIcon hero={selected} field="img" />
+        <div>
+          <h1 className="pf-num">{selected.localized_name}</h1>
+          <p>{!loading && mode === "counters" && rows.length > 0 && !search && !pos ? `Хуже всего ему против ${rows.slice(0, 3).map((r) => r.enemy.localized_name).join(", ")}` : "Кто его контрит, кого контрит он и с кем он хорош"}</p>
+        </div>
+        <button aria-label="Выбрать героя" style={styles.homeSecondary} onClick={() => setPickerOpen((v) => !v)}>Другой герой</button>
         {pickerOpen && (
-          <div style={styles.dropdown}>
+          <div className="ct-pick">
             <div style={styles.dropdownSearch}>
-              <Search size={14} color="#89939F" />
-              <input
-                autoFocus
-                style={styles.dropdownInput}
-                placeholder="Найти героя…"
-                value={heroQuery}
-                onChange={(e) => setHeroQuery(e.target.value)}
-              />
+              <Search size={16} color="#9AA6B3" />
+              <input autoFocus style={styles.dropdownInput} placeholder="Найти героя…" value={heroQuery} onChange={(e) => setHeroQuery(e.target.value)} />
             </div>
             <div style={styles.dropdownList}>
-              {filteredHeroList.map((h) => (
-                <div
-                  key={h.id}
-                  style={styles.dropdownItem}
-                  onClick={() => {
-                    setSelectedId(h.id);
-                    setPickerOpen(false);
-                    setHeroQuery("");
-                  }}
-                >
-                  <HeroIcon hero={h} style={styles.dropdownIcon} />
-                  <span style={{ fontSize: 13 }}>{h.localized_name}</span>
-                </div>
-              ))}
+              {filteredHeroList.map((h) => <button key={h.id} className="db-pick" onClick={() => { setSelectedId(h.id); setPickerOpen(false); setHeroQuery(""); setFull(false); }}><HeroIcon hero={h} field="img" />{h.localized_name}</button>)}
             </div>
           </div>
         )}
-      </div>
+      </section>
 
       <div className="rank-scroll" style={styles.segment}>
-        <button
-          style={{ ...styles.segmentBtn, ...(source === "public" ? styles.segmentBtnActive : {}) }}
-          onClick={() => setSource("public")}
-        >
-          Обычные матчи
-        </button>
-        <button
-          style={{ ...styles.segmentBtn, ...(source === "pro" ? styles.segmentBtnActive : {}) }}
-          onClick={() => setSource("pro")}
-        >
-          Про-сцена
-        </button>
+        {[["counters", "Кто его контрит"], ["beaten", "Кого контрит он"], ["with", "С кем хорош"]].filter(([k]) => k !== "with" || !pro).map(([k, label]) => (
+          <button key={k} aria-pressed={mode === k} style={{ ...styles.segmentBtn, ...(mode === k ? styles.segmentBtnActive : {}) }} onClick={() => pickDirection(k)}>{label}</button>
+        ))}
       </div>
+
+      <div className="pf-filters">
+        <label>Позиция
+          <select style={styles.filterInput} value={pos} onChange={(e) => setPos(Number(e.target.value))}>
+            <option value={0}>Все позиции</option>
+            {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{POSITION_NAMES[n]}</option>)}
+          </select>
+        </label>
+        <label>Матчи
+          <select style={styles.filterInput} value={source} onChange={(e) => setSource(e.target.value)}>
+            <option value="public">Обычные, все ранги</option>
+            <option value="pro">Про-сцена</option>
+          </select>
+        </label>
+        <label>Найти в списке
+          <input style={styles.filterInput} placeholder="пудж, сф, па…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+        <label>Не меньше {minGames} игр
+          <input type="range" min="10" max="500" step="10" value={minGames} onChange={(e) => setMinGames(Number(e.target.value))} style={{ ...styles.slider, height: 44 }} />
+        </label>
+      </div>
+
+      <section>
+        {loading && <SkeletonRows count={6} />}
+        {error && <div style={styles.errorBox}>{error}</div>}
+        {!loading && !error && rows.length === 0 && <div style={styles.emptyState}>{mode === "with" && !stats ? "Загружаю статистику сочетаний…" : "Никого не нашлось. Понизь порог игр или смени позицию."}</div>}
+        {!loading && !error && shown.map((r, i) => {
+          const e = explain(r), c = color(e.level);
+          return (
+            <button className="ct-row" key={r.enemy.id} onClick={() => { setSelectedId(r.enemy.id); setFull(false); window.scrollTo(0, 0); }} aria-label={`Открыть: ${r.enemy.localized_name}`}>
+              <span className="pf-num ct-n">{i + 1}</span>
+              <HeroIcon hero={r.enemy} field="img" />
+              <span className="ct-name"><b>{r.enemy.localized_name}</b><small>{r.games.toLocaleString("ru-RU")} {plural(r.games, "игра", "игры", "игр")}</small></span>
+              <span className="ct-why"><b style={{ color: c }}>{mode === "beaten" ? ["Немного легче", "Заметно легче", "Удобный соперник"][e.level] : e.tag}</b><small>{e.why}</small></span>
+              <span className="ct-val"><b className="pf-num" style={{ color: c }}>{(r.rate * 100).toFixed(1).replace(".", ",")}%</b><i><u style={{ width: `${Math.min(100, Math.max(4, (r.power - 0.5) * 1100))}%`, background: c }} /></i></span>
+            </button>
+          );
+        })}
+        {!full && rows.length > shown.length && <button style={{ ...styles.homeSecondary, width: "100%", marginTop: 8 }} onClick={() => setFull(true)}>Показать всех: {rows.length}</button>}
+      </section>
 
       <div style={styles.sourceBar}>
-        <span style={styles.sourceDot} />
         <span>
-          {fellBack
-            ? `Обычные матчи недоступны — показаны данные про-сцены${fallbackReason ? `: ${fallbackReason}` : ""}`
-            : meta && meta.source === "pro"
-            ? "Про-матчи"
-            : `Обычные матчи${meta && meta.scope ? ` · ${meta.scope}` : ""}`}
+          {fellBack ? `Обычные матчи недоступны, показаны данные про-сцены${fallbackReason ? `: ${fallbackReason}` : ""}.`
+            : `Процент: как часто ${mode === "counters" ? "этот герой побеждает" : mode === "beaten" ? "побеждает" : "побеждает в паре"} ${selected.localized_name}${meta && meta.scope && !pro ? `, ${meta.scope} всех рангов` : ""}. Длина полосы учитывает число игр. Сила на линии взята из знаний об игре.`}
         </span>
-        {meta && meta.stale && <span style={styles.sourceStale}>сохранённая копия</span>}
-        {meta && meta.fetchedAt && (
-          <span style={styles.sourceTime}>
-            обновлено {new Date(meta.fetchedAt).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-          </span>
-        )}
         <button style={styles.sourceRefresh} onClick={refreshMatchups}>Обновить</button>
-      </div>
-
-      <div className="toolbar" style={styles.toolbar}>
-        <div style={styles.segment}>
-          <button
-            style={{ ...styles.segmentBtn, ...(direction === "counters" ? styles.segmentBtnActive : {}) }}
-            onClick={() => setDirection("counters")}
-          >
-            Кто контрит {selected.localized_name}
-          </button>
-          <button
-            style={{ ...styles.segmentBtn, ...(direction === "beaten" ? styles.segmentBtnActive : {}) }}
-            onClick={() => setDirection("beaten")}
-          >
-            Кого контрит {selected.localized_name}
-          </button>
-        </div>
-        <div className="controls" style={styles.controls}>
-          <div style={styles.searchWrap}>
-            <Search size={14} color="#89939F" />
-            <input
-              style={styles.searchInput}
-              placeholder="Фильтр по герою…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <label style={styles.gamesLabel}>
-            Мин. игр: {minGames}
-            <input
-              type="range" min="10" max="200" step="10" value={minGames}
-              onChange={(e) => setMinGames(Number(e.target.value))}
-              style={styles.slider}
-            />
-          </label>
-        </div>
-      </div>
-
-      <p className="pf-note" style={{ margin: "-12px 0 -14px" }}>
-        {direction === "counters"
-          ? `Винрейт: как часто этот герой побеждает ${selected.localized_name}. Сила: насколько надёжно он контрит, от 0 до 100.`
-          : `Винрейт: как часто ${selected.localized_name} побеждает этого героя. Сила: насколько надёжно он его контрит, от 0 до 100.`}
-      </p>
-      <div style={styles.tableWrap}>
-        {loading && (
-          <div style={{ padding: 14 }}>
-            <SkeletonRows count={6} />
-          </div>
-        )}
-        {error && <div style={styles.errorBox}>{error}</div>}
-        {!loading && !error && (
-          <div style={styles.tableInner}>
-            <div style={styles.tableHeader}>
-              <span style={{ flex: 1 }}>Герой</span>
-              <span style={{ width: 46, textAlign: "right", flexShrink: 0 }}>Игр</span>
-              <span style={{ width: 68, textAlign: "right", flexShrink: 0 }}>Винрейт</span>
-              <button className="score-col" style={styles.colScoreHeader} onClick={() => setSortDesc((v) => !v)}>
-                Сила <ArrowUpDown size={12} />
-              </button>
-            </div>
-            {rows.length === 0 && (
-              <div style={styles.emptyState}>Нет пар с таким числом игр. Понизь порог «мин. игр» или смени фильтр.</div>
-            )}
-            {rows.map((r) => {
-              const enemyWinRate = direction === "counters" ? 1 - r.winRate : r.winRate;
-              const barColor = direction === "counters" ? "#F06464" : "#35D68A";
-              return (
-                <div className="row" key={r.enemy.id} style={styles.row}>
-                  <div style={styles.enemyCell}>
-                    <HeroIcon hero={r.enemy} style={styles.enemyIcon} />
-                    <span style={styles.enemyName}>{r.enemy.localized_name}</span>
-                  </div>
-                  <span style={styles.colGames}>{r.games}</span>
-                  <span style={styles.colWinrate}>{(enemyWinRate * 100).toFixed(1)}%</span>
-                  <div className="score-col" style={styles.colScore}>
-                    <div className="score-bar" style={styles.scoreBarTrack}>
-                      <div style={{ ...styles.scoreBarFill, width: `${r.score}%`, background: barColor }} />
-                    </div>
-                    <span style={styles.scoreNum}>{r.score}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
     </div>
   );
@@ -4531,7 +4175,7 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
       <div style={styles.body}>
         <h1 className="pf-num" style={{ margin: 0, fontSize: "clamp(40px, 9vw, 64px)" }}>{friendId ? player?.profile?.profile?.personaname || "Тиммейт" : "Мои игры на герое"}</h1>
         {picker}
-        <div style={styles.searchWrap}><Search size={18} color="#89939F" /><input style={styles.searchInput} placeholder="Найти героя: пудж, сф, па…" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+        <div style={styles.searchWrap}><Search size={18} color="#9AA6B3" /><input style={styles.searchInput} placeholder="Найти героя: пудж, сф, па…" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
         <div>
           {playerLoading && <SkeletonRows count={6} />}
           {playerError && <div style={styles.emptyState}>{playerError}</div>}
@@ -4554,10 +4198,10 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
         <div className="hc-art"><HeroIcon hero={hero} field="img" alt={hero.localized_name} /></div>
         <div style={{ flex: "1 1 260px", minWidth: 0 }}>
           <h1 className="pf-num hc-name">{hero.localized_name}</h1>
-          {friendId && <div style={{ color: "#89939F" }}>{player?.profile?.profile?.personaname || "Тиммейт"}</div>}
+          {friendId && <div style={{ color: "#9AA6B3" }}>{player?.profile?.profile?.personaname || "Тиммейт"}</div>}
           {result?.games > 0 && (
             <>
-              <div className="pf-num hc-wr" style={{ color: result.rate >= 0.5 ? "#35D68A" : "#F06464" }}>{Math.round(result.rate * 100)}%</div>
+              <div className="pf-num hc-wr" style={{ color: result.rate >= 0.5 ? "#35D399" : "#F06B75" }}>{Math.round(result.rate * 100)}%</div>
               <div>побед за {gamesWord(result.games)}{pos ? ` на позиции ${pos}` : ""}</div>
             </>
           )}
@@ -4590,7 +4234,7 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
                 <h2 className="pf-h">Твоя цель</h2>
                 <p className="mh-big">{progress.text[0].toUpperCase() + progress.text.slice(1)}</p>
                 <div className="mh-dots" role="img" aria-label={`Выполнено ${progress.done} из ${progress.played} сыгранных`}>
-                  {[0, 1, 2, 3, 4].map((i) => <i key={i} style={{ background: progress.results[i] == null ? "#1C242C" : progress.results[i] ? "#35D68A" : "#F06464" }} />)}
+                  {[0, 1, 2, 3, 4].map((i) => <i key={i} style={{ background: progress.results[i] == null ? "#2A3744" : progress.results[i] ? "#35D399" : "#F06B75" }} />)}
                 </div>
                 <p>{progress.played === 0 ? "Сыграй на этом герое, и здесь появится результат." : progress.played < 5 ? `Сыграно ${progress.played} из 5, цель выполнена ${progress.done} раз.` : progress.done >= 4 ? "Получилось! Закрепи и бери следующую цель." : `Выполнено ${progress.done} из 5. Попробуй ещё пять игр с этой же целью.`}</p>
                 <button style={styles.tourGo} onClick={() => saveGoal(null)}>{progress.played >= 5 ? "Выбрать новую цель" : "Убрать цель"}</button>
@@ -4616,7 +4260,7 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
           {problems.length > 1 && (
             <section style={styles.panel}>
               <h2 className="pf-h">Что ещё мешает</h2>
-              {problems.slice(1, 4).map((x) => <div className="pf-issue" key={x.key}><strong style={{ marginTop: 0, fontSize: 17 }}>{x.title}</strong><p style={{ fontSize: 15 }}>{x.text}</p><p style={{ fontSize: 15, color: "#E9EDF2" }}>{x.action}</p><Lesson id={x.key} /></div>)}
+              {problems.slice(1, 4).map((x) => <div className="pf-issue" key={x.key}><strong style={{ marginTop: 0, fontSize: 17 }}>{x.title}</strong><p style={{ fontSize: 15 }}>{x.text}</p><p style={{ fontSize: 15, color: "#F1F4F7" }}>{x.action}</p><Lesson id={x.key} /></div>)}
             </section>
           )}
 
@@ -4624,7 +4268,7 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
             <section style={styles.panel}>
               <h2 className="pf-h">Растёшь ли ты</h2>
               <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
-                Последние 10 игр: <b style={{ color: result.trend.now >= result.trend.before ? "#35D68A" : "#F06464" }}>{Math.round(result.trend.now * 100)}%</b> побед и {num(result.trend.deathsNow)} смерти. Раньше: {Math.round(result.trend.before * 100)}% и {num(result.trend.deathsBefore)}. Десять игр легко качает удача, смотри прежде всего на смерти.
+                Последние 10 игр: <b style={{ color: result.trend.now >= result.trend.before ? "#35D399" : "#F06B75" }}>{Math.round(result.trend.now * 100)}%</b> побед и {num(result.trend.deathsNow)} смерти. Раньше: {Math.round(result.trend.before * 100)}% и {num(result.trend.deathsBefore)}. Десять игр легко качает удача, смотри прежде всего на смерти.
               </p>
             </section>
           )}
@@ -4635,7 +4279,7 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
               {compare.map(([label, p, value]) => (
                 <div className="mh-cmp" key={label}>
                   <span>{label}<b>{value}</b></span>
-                  <div><i style={{ width: `${p * 100}%`, background: p >= 0.6 ? "#35D68A" : p >= 0.35 ? "#E5B33D" : "#F06464" }} /></div>
+                  <div><i style={{ width: `${p * 100}%`, background: p >= 0.6 ? "#35D399" : p >= 0.35 ? "#D9AE55" : "#F06B75" }} /></div>
                   <em className="pf-num">{Math.round(p * 100)}%</em>
                 </div>
               ))}
@@ -4655,11 +4299,11 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
             {[...result.list].reverse().slice(0, 15).map((m) => (
               <button className="pf-row pf-match" key={m.match_id} onClick={() => onOpenMatch(String(m.match_id))}>
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  <b style={{ color: m.won ? "#35D68A" : "#F06464" }}>{m.won ? "Победа" : "Поражение"}</b>
-                  <span style={{ display: "block", fontSize: 13, color: "#89939F" }}>{new Date(m.start_time * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}, {Math.round(m.duration / 60)} мин{m.pos ? `, ${POSITION_NAMES[m.pos].toLowerCase()}` : ""}</span>
+                  <b style={{ color: m.won ? "#35D399" : "#F06B75" }}>{m.won ? "Победа" : "Поражение"}</b>
+                  <span style={{ display: "block", fontSize: 14, color: "#9AA6B3" }}>{new Date(m.start_time * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}, {Math.round(m.duration / 60)} мин{m.pos ? `, ${POSITION_NAMES[m.pos].toLowerCase()}` : ""}</span>
                 </span>
                 <span className="pf-num" style={{ fontSize: 24 }}>{m.kills} / {m.deaths} / {m.assists}</span>
-                <ArrowRight size={18} color="#89939F" />
+                <ArrowRight size={18} color="#9AA6B3" />
               </button>
             ))}
           </section>
@@ -4803,7 +4447,7 @@ function HabitsTab({ heroes, steamId, onOpenMatch }) {
     <>
       <p style={{ margin: "0 0 10px" }}>
         {MISTAKES[r.key].rule} В {r.hits} из {r.known} {plural(r.known, "матча", "матчей", "матчей")}{r.losses ? `, ${r.losses === r.hits ? "все" : `из них ${r.losses}`} проиграны` : ", но все выиграны"}.
-        {r.trend && Math.abs(r.trend.delta) >= 0.25 ? <b style={{ color: r.trend.delta < 0 ? "#35D68A" : "#F06464" }}> {r.trend.delta < 0 ? "Становится реже" : "Становится чаще"}: {r.trend.now} из последних 5.</b> : null}
+        {r.trend && Math.abs(r.trend.delta) >= 0.25 ? <b style={{ color: r.trend.delta < 0 ? "#35D399" : "#F06B75" }}> {r.trend.delta < 0 ? "Становится реже" : "Становится чаще"}: {r.trend.now} из последних 5.</b> : null}
       </p>
       <Strip row={r} />
       <Lesson id={r.key} />
@@ -4969,7 +4613,7 @@ function PartyTab({ heroes, steamId }) {
       {r?.games > 0 && (
         <>
           <div>
-            <div className="pf-num hc-wr" style={{ color: base >= 0.5 ? "#35D68A" : "#F06464" }}>{Math.round(base * 100)}%</div>
+            <div className="pf-num hc-wr" style={{ color: base >= 0.5 ? "#35D399" : "#F06B75" }}>{Math.round(base * 100)}%</div>
             <div>побед за {gamesWord(r.games)} с этими друзьями</div>
           </div>
 
@@ -5037,7 +4681,7 @@ function NormCompare({ match, player, hero, isOwn }) {
   const result = useMemo(() => (state.list ? compareToNorm(state.list, match, player) : null), [state.list, match, player]);
   if (state.error || (state.list && !result)) return null;
   const show = (v, step) => (step ? v.toFixed(step).replace(".", ",") : Math.round(v).toLocaleString("ru-RU"));
-  const tone = { good: "#35D68A", bad: "#F06464", same: "#89939F" }, word = { good: "лучше обычного", bad: "хуже обычного", same: "как обычно" };
+  const tone = { good: "#35D399", bad: "#F06B75", same: "#9AA6B3" }, word = { good: "лучше обычного", bad: "хуже обычного", same: "как обычно" };
   const bad = result?.rows.filter((r) => r.state === "bad") || [], good = result?.rows.filter((r) => r.state === "good") || [];
   return (
     <div style={styles.panel}>
@@ -5052,7 +4696,7 @@ function NormCompare({ match, player, hero, isOwn }) {
           {result.rows.map((r) => (
             <div className="nc-row" key={r.key}>
               <span>{r.label}<small>обычно {show(r.usual, r.step)}</small></span>
-              <b className="pf-num" style={{ color: r.state === "same" ? "#E9EDF2" : tone[r.state] }}>{show(r.value, r.step)}</b>
+              <b className="pf-num" style={{ color: r.state === "same" ? "#F1F4F7" : tone[r.state] }}>{show(r.value, r.step)}</b>
               <em style={{ color: tone[r.state] }}>{word[r.state]}</em>
             </div>
           ))}
@@ -5077,7 +4721,7 @@ function PlanCheck({ match, me, heroById, itemCatalog }) {
   const [stats, setStats] = useState(currentStats());
   const [timings, setTimings] = useState(null);
   const heroId = match.players[me].hero_id, mine = match.players[me].player_slot < 128;
-  useEffect(() => { loadStats().catch(() => {}); return onStats(setStats); }, []);
+  useEffect(() => { const off = onStats(setStats); loadStats().then(setStats).catch(() => {}); return off; }, []);
   useEffect(() => {
     let cancelled = false;
     cachedJson(`dw_timing_${heroId}`, `https://api.opendota.com/api/scenarios/itemTimings?hero_id=${heroId}`)
@@ -5105,7 +4749,7 @@ function PlanCheck({ match, me, heroById, itemCatalog }) {
   if (!counted.length) return null;
   const ok = counted.filter((c) => c.state === "ok").length;
   const lessons = [...new Set(counted.filter((c) => c.state === "bad").map((c) => c.lesson))].slice(0, 2);
-  const mark = { ok: ["#35D68A", "выполнено"], bad: ["#F06464", "не вышло"], skip: ["#89939F", "не считаем"] };
+  const mark = { ok: ["#35D399", "выполнено"], bad: ["#F06B75", "не вышло"], skip: ["#9AA6B3", "не считаем"] };
   return (
     <div style={styles.panel}>
       <h2 className="pf-h">Проверка плана: {ok} из {counted.length}</h2>
@@ -5253,18 +4897,6 @@ async function proStats(enemyIds) {
   return { ...makeStats(raw, null, 40), pro: true };
 }
 
-const DRAFT_TABS = [["live", "Онлайн"], ["draft", "Драфт 5×5"], ["captains", "Тренажёр"]];
-const MATCH_TABS = [["matches", "Матчи"], ["habits", "Мои ошибки"], ["myhero", "На герое"], ["party", "Пати"]];
-function DraftSwitch({ tab, setTab, tabs = DRAFT_TABS }) {
-  return (
-    <div className="rank-scroll" style={{ ...styles.segment, maxWidth: 1120, margin: "0 auto 22px" }}>
-      {tabs.map(([key, label]) => (
-        <button key={key} style={{ ...styles.segmentBtn, ...(tab === key ? styles.segmentBtnActive : {}) }} onClick={() => setTab(key)}>{label}</button>
-      ))}
-    </div>
-  );
-}
-
 /* Винрейт героев по длительности матча. Каждый герой запрашивается один раз и сохраняется. */
 function useDurations(ids) {
   const [data, setData] = useState({});
@@ -5285,7 +4917,7 @@ function WinChance({ ally, enemy, stats, durations, ended = null, compact = fals
   const result = useMemo(() => winChance({ ally, enemy, stats, durations }), [ally, enemy, stats, durations]);
   if (!result) return null;
   const pct = (v) => Math.round(v * 100);
-  const color = (v) => (pct(v) >= 51 ? "#35D68A" : pct(v) <= 49 ? "#F06464" : "#E9EDF2");
+  const color = (v) => (pct(v) >= 51 ? "#35D399" : pct(v) <= 49 ? "#F06B75" : "#F1F4F7");
   const points = (v) => (Math.abs(v) < 0.0005 ? "0,0" : `${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1).replace(".", ",")}`);
   const best = result.phases && [...result.phases].sort((a, b) => b.chance - a.chance)[0];
   const worst = result.phases && [...result.phases].sort((a, b) => a.chance - b.chance)[0];
@@ -5304,7 +4936,7 @@ function WinChance({ ally, enemy, stats, durations, ended = null, compact = fals
           {result.phases.map((x) => {
             const here = ended != null && ended >= x.from && ended < x.to;
             return (
-              <div key={x.key} style={here ? { borderTopColor: "#E9EDF2" } : undefined}>
+              <div key={x.key} style={here ? { borderTopColor: "#F1F4F7" } : undefined}>
                 <b className="pf-num" style={{ color: color(x.chance) }}>{pct(x.chance)}%</b>
                 <span>{x.title}{here ? ", матч закончился здесь" : ""}</span>
               </div>
@@ -5415,9 +5047,9 @@ function GamePlan({ heroes, draft, stats, role, onBack, onPositions }) {
         <h2 className="pf-h">Драка</h2>
         <ol className="gp-order">{order.map(([title, list], i) => <React.Fragment key={title}>{step(i + 1, title, list)}</React.Fragment>)}</ol>
         <div className="gp-targets">
-          {plan.target && <div><small style={{ color: "#35D68A" }}>Бьём первым</small>{face(plan.target)}</div>}
-          {plan.avoid && <div><small style={{ color: "#F06464" }}>Не начинать с него</small>{face(plan.avoid)}</div>}
-          {plan.danger.length > 0 && <div><small style={{ color: "#E5B33D" }}>Ждите входа от</small>{plan.danger.map(face)}</div>}
+          {plan.target && <div><small style={{ color: "#35D399" }}>Бьём первым</small>{face(plan.target)}</div>}
+          {plan.avoid && <div><small style={{ color: "#F06B75" }}>Не начинать с него</small>{face(plan.avoid)}</div>}
+          {plan.danger.length > 0 && <div><small style={{ color: "#D9AE55" }}>Ждите входа от</small>{plan.danger.map(face)}</div>}
         </div>
       </section>
 
@@ -5434,7 +5066,7 @@ function GamePlan({ heroes, draft, stats, role, onBack, onPositions }) {
       <section style={styles.panel}>
         <h2 className="pf-h">Линии</h2>
         {plan.lanes.map((l) => (
-          <div className="gp-lane" key={l.name} style={{ borderColor: l.state === "good" ? "#35D68A" : l.state === "bad" ? "#F06464" : "#89939F" }}>
+          <div className="gp-lane" key={l.name} style={{ borderColor: l.state === "good" ? "#35D399" : l.state === "bad" ? "#F06B75" : "#9AA6B3" }}>
             <b>{l.name}</b>
             <div className="dr-icons">{l.us.map((h) => <HeroIcon key={h.id} hero={h} />)}<span>против</span>{l.them.map((h) => <HeroIcon key={h.id} hero={h} />)}</div>
             <p>{l.text}</p>
@@ -5447,7 +5079,7 @@ function GamePlan({ heroes, draft, stats, role, onBack, onPositions }) {
         {plan.cards.map((c) => {
           const items = itemPlan(extra.items[c.hero.id], c.pos <= 3 ? 5 : 3);
           return (
-            <article className="gp-card" key={c.hero.id} style={role && c.pos === role ? { background: "#141920" } : undefined}>
+            <article className="gp-card" key={c.hero.id} style={role && c.pos === role ? { background: "#202B36" } : undefined}>
               <header>
                 <HeroIcon hero={c.hero} field="img" />
                 <div>
@@ -5498,7 +5130,7 @@ const EMPTY_DRAFT = { enemy: [], ally: [], ban: [], pos: {} };
 /* Кто против кого стоит на линиях прямо сейчас. */
 function LaneBoard({ heroes, draft, positions, stats, role }) {
   const at = (ids, p) => heroes.find((h) => ids.includes(h.id) && positions[h.id] === p);
-  const tone = { good: "#35D68A", bad: "#F06464", even: "#89939F" };
+  const tone = { good: "#35D399", bad: "#F06B75", even: "#9AA6B3" };
   const word = { good: "ваша линия сильнее", bad: "линия тяжёлая", even: "линия равная" };
   return (
     <section>
@@ -5510,7 +5142,7 @@ function LaneBoard({ heroes, draft, positions, stats, role }) {
         return (
           <div className="lb-row" key={key}>
             <div>{us.map((p) => cell(p, draft.ally))}</div>
-            <span><b>{name}</b><small style={{ color: m ? tone[m.state] : "#89939F" }}>{m ? word[m.state] : "ещё не видно"}</small></span>
+            <span><b>{name}</b><small style={{ color: m ? tone[m.state] : "#9AA6B3" }}>{m ? word[m.state] : "ещё не видно"}</small></span>
             <div className="them">{them.map((p) => cell(p, draft.enemy))}</div>
           </div>
         );
@@ -5715,7 +5347,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
   );
   const row = (target, label, color) => (
     <div className="ld-row">
-      <button className="ld-side" aria-pressed={side === target} style={{ color: side === target ? color : "#89939F", borderColor: side === target ? color : "transparent" }} onClick={() => setSide(target)}>{label}</button>
+      <button className="ld-side" aria-pressed={side === target} style={{ color: side === target ? color : "#9AA6B3", borderColor: side === target ? color : "transparent" }} onClick={() => setSide(target)}>{label}</button>
       <div className="ld-slots">
         {[0, 1, 2, 3, 4].map((i) => {
           const h = heroById(draft[target][i]);
@@ -5725,7 +5357,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
                 {!positions[h.id] && <option value="">?</option>}
                 {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
               </select></div>
-            : <button key={i} className="empty" onClick={() => setSide(target)} aria-label={`Добавить: ${label}`} style={{ borderColor: side === target && i === draft[target].length ? color : "#1C242C" }} />;
+            : <button key={i} className="empty" onClick={() => setSide(target)} aria-label={`Добавить: ${label}`} style={{ borderColor: side === target && i === draft[target].length ? color : "#2A3744" }} />;
         })}
       </div>
     </div>
@@ -5740,13 +5372,13 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
             {picks.map((x) => (
               <button key={x.hero.id} aria-pressed={shown?.hero.id === x.hero.id} aria-label={x.hero.localized_name} onClick={() => setChosen(x.hero.id)}>
                 <HeroIcon hero={x.hero} field="img" />
-                <b className="pf-num" style={{ color: x.score >= 0 ? "#35D68A" : "#F06464" }}>{points(x.score)}</b>
+                <b className="pf-num" style={{ color: x.score >= 0 ? "#35D399" : "#F06B75" }}>{points(x.score)}</b>
               </button>
             ))}
           </div>
           <div className="ld-why">
             <b>{shown.hero.localized_name}.</b> {why.length ? why.join(" ") : "Просто силён в обычных матчах сейчас."}
-            {own.get(shown.hero.id) && <span style={{ color: "#89939F" }}> У тебя {gamesWord(own.get(shown.hero.id).games)}, {Math.round((own.get(shown.hero.id).win / own.get(shown.hero.id).games) * 100)}% побед.</span>}
+            {own.get(shown.hero.id) && <span style={{ color: "#9AA6B3" }}> У тебя {gamesWord(own.get(shown.hero.id).games)}, {Math.round((own.get(shown.hero.id).win / own.get(shown.hero.id).games) * 100)}% побед.</span>}
           </div>
           <div className="ld-parts">
             <span>Сила {points(shown.parts.meta)}</span>
@@ -5779,8 +5411,8 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
       {reader.mode === "camera" && <CameraView stream={reader.stream} />}
       <div className="ld-stage"><b>{stage.title}.</b> {stage.text}</div>
       <div className="ld-board">
-        {row("enemy", "Враги", "#F06464")}
-        {row("ally", "Свои", "#35D68A")}
+        {row("enemy", "Враги", "#F06B75")}
+        {row("ally", "Свои", "#35D399")}
 
         {picksBlock}
         {chanceBlock}
@@ -5820,7 +5452,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
 
       <div className="ld-input">
         <div style={{ ...styles.searchWrap, flex: 1, minWidth: 0 }}>
-          <Search size={18} color="#89939F" />
+          <Search size={18} color="#9AA6B3" />
           <input
             style={styles.searchInput}
             placeholder={side === "enemy" ? "Враг: пудж, сф, па…" : side === "ally" ? "Свой: пудж, сф, па…" : "Бан: пудж, сф, па…"}
@@ -5922,11 +5554,11 @@ function PremiumLock({ title, text }) {
   return (
     <div style={styles.premiumLockCard}>
       <div style={styles.premiumLockHead}>
-        <Lock size={14} color="#E5B33D" />
-        <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>{title}</span>
+        <Lock size={14} color="#D9AE55" />
+        <span style={{ ...styles.panelTitle, color: "#D9AE55" }}>{title}</span>
         <span style={styles.premiumTag}>Premium</span>
       </div>
-      <div style={{ ...styles.mutedText, fontSize: 12 }}>{text}</div>
+      <div style={{ ...styles.mutedText, fontSize: 14 }}>{text}</div>
     </div>
   );
 }
@@ -6019,9 +5651,9 @@ function HeroSynergyPanel({ accountId, matches, heroes }) {
   }, [state.data, heroes]);
 
   return (
-    <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
+    <div style={{ ...styles.panel, borderLeft: "4px solid #D9AE55" }}>
       <div style={styles.panelHeader}>
-        <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>Синергия по героям союзников</span>
+        <span style={{ ...styles.panelTitle, color: "#D9AE55" }}>Синергия по героям союзников</span>
         {state.status === "idle" && (
           <button style={{ ...styles.tourGo, marginLeft: "auto" }} onClick={run}>Посчитать</button>
         )}
@@ -6031,7 +5663,7 @@ function HeroSynergyPanel({ accountId, matches, heroes }) {
       </div>
 
       {state.status === "idle" && (
-        <div style={{ ...styles.mutedText, fontSize: 12 }}>
+        <div style={{ ...styles.mutedText, fontSize: 14 }}>
           Разберём последние {SYNERGY_MATCH_LIMIT} матчей и посмотрим, с какими героями в союзниках
           ты выигрываешь чаще. Это по одному запросу на матч, поэтому займёт около минуты.
         </div>
@@ -6039,7 +5671,7 @@ function HeroSynergyPanel({ accountId, matches, heroes }) {
 
       {state.status === "loading" && (
         <>
-          <div style={{ ...styles.mutedText, fontSize: 12, marginBottom: 8 }}>
+          <div style={{ ...styles.mutedText, fontSize: 14, marginBottom: 8 }}>
             Разбираю матчи: {state.progress?.done ?? 0} / {state.progress?.total ?? 0}
           </div>
           <div style={styles.progressTrack}>
@@ -6066,7 +5698,7 @@ function HeroSynergyPanel({ accountId, matches, heroes }) {
           <HeroIcon hero={r.hero} style={styles.matchupIcon} />
           <span style={styles.matchupName}>{r.hero.localized_name}</span>
           <span style={styles.mutedText}>{r.games} игр</span>
-          <span style={{ ...styles.rolePct, color: r.winRate >= 0.5 ? "#35D68A" : "#F06464" }}>
+          <span style={{ ...styles.rolePct, color: r.winRate >= 0.5 ? "#35D399" : "#F06B75" }}>
             {(r.winRate * 100).toFixed(0)}%
           </span>
         </div>
@@ -6116,9 +5748,9 @@ function PremiumProfilePanels({ matches, accountId, heroes }) {
 
   return (
     <>
-      <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
+      <div style={{ ...styles.panel, borderLeft: "4px solid #D9AE55" }}>
         <div style={styles.panelHeader}>
-          <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>Разбор по линиям</span>
+          <span style={{ ...styles.panelTitle, color: "#D9AE55" }}>Разбор по линиям</span>
         </div>
         {byLane.length === 0 && <div style={styles.emptyState}>Недостаточно матчей с определённой позицией.</div>}
         {byLane.map((l) => (
@@ -6126,7 +5758,7 @@ function PremiumProfilePanels({ matches, accountId, heroes }) {
             <span style={styles.matchupName}>{l.lane}</span>
             <span style={styles.mutedText}>{l.games} игр</span>
             <span style={{ ...styles.mutedText, minWidth: 74, textAlign: "right" }}>KDA {l.kda}</span>
-            <span style={{ ...styles.rolePct, color: l.winRate >= 50 ? "#35D68A" : "#F06464" }}>
+            <span style={{ ...styles.rolePct, color: l.winRate >= 50 ? "#35D399" : "#F06B75" }}>
               {l.winRate}%
             </span>
           </div>
@@ -6136,29 +5768,29 @@ function PremiumProfilePanels({ matches, accountId, heroes }) {
       <HeroSynergyPanel accountId={accountId} matches={matches} heroes={heroes} />
 
       {form.length > 3 && (
-        <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
+        <div style={{ ...styles.panel, borderLeft: "4px solid #D9AE55" }}>
           <div style={styles.panelHeader}>
-            <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>Форма: золото и опыт в минуту</span>
+            <span style={{ ...styles.panelTitle, color: "#D9AE55" }}>Форма: золото и опыт в минуту</span>
           </div>
           <div style={{ width: "100%", height: 200 }}>
             <ResponsiveContainer>
               <LineChart data={form} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
-                <XAxis dataKey="idx" tick={{ fill: "#89939F", fontSize: 11 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
-                <YAxis tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#2A3744" vertical={false} />
+                <XAxis dataKey="idx" tick={{ fill: "#9AA6B3", fontSize: 13 }} axisLine={{ stroke: "#2A3744" }} tickLine={false} />
+                <YAxis tick={{ fill: "#9AA6B3", fontSize: 13 }} axisLine={false} tickLine={false} />
                 <Tooltip isAnimationActive={false}
-                  contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
-                    itemStyle={{ color: "#E9EDF2" }}
+                  contentStyle={{ background: "#202B36", border: "1px solid #2A3744", borderRadius: 10, fontSize: 14, padding: "8px 12px" }}
+                    itemStyle={{ color: "#F1F4F7" }}
                     cursor={{ fill: "rgba(53,214,138,0.10)" }}
-                  labelStyle={{ color: "#E9EDF2" }}
+                  labelStyle={{ color: "#F1F4F7" }}
                   labelFormatter={(v) => `Матч ${v}`}
                 />
-                <Line isAnimationActive={false} type="monotone" dataKey="gpm" name="GPM" stroke="#E5B33D" strokeWidth={2} dot={false} />
-                <Line isAnimationActive={false} type="monotone" dataKey="xpm" name="XPM" stroke="#E9EDF2" strokeWidth={2} dot={false} />
+                <Line isAnimationActive={false} type="monotone" dataKey="gpm" name="GPM" stroke="#D9AE55" strokeWidth={2} dot={false} />
+                <Line isAnimationActive={false} type="monotone" dataKey="xpm" name="XPM" stroke="#F1F4F7" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
-          <div style={{ ...styles.mutedText, fontSize: 11, marginTop: 6 }}>
+          <div style={{ ...styles.mutedText, fontSize: 13, marginTop: 6 }}>
             Золото (жёлтая) и опыт (фиолетовая) в минуту.
           </div>
         </div>
@@ -6329,7 +5961,7 @@ function ReferenceTab({ heroes }) {
               <span style={styles.panelTitle}>Способности {hero.localized_name}</span>
             </div>
             {lang === "ru" && (
-              <div style={{ ...styles.mutedText, fontSize: 11, marginBottom: 8 }}>
+              <div style={{ ...styles.mutedText, fontSize: 13, marginBottom: 8 }}>
                 Официального русского перевода способностей в доступных источниках нет —
                 названия и описания показаны на английском.
               </div>
@@ -6362,7 +5994,7 @@ function ReferenceTab({ heroes }) {
       {!state.loading && !state.error && mode === "items" && (
         <>
           <div style={styles.searchWrap}>
-            <Search size={14} color="#89939F" />
+            <Search size={14} color="#9AA6B3" />
             <input
               style={styles.searchInput}
               placeholder="Найти предмет…"
@@ -6531,14 +6163,14 @@ function PatchRow({ patch, isLatest }) {
   return (
     <div style={styles.patchBlock}>
       <button style={styles.patchRowBtn} onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        <span style={{ ...styles.patchName, color: isLatest ? "#35D68A" : "#E9EDF2" }}>{patch.name}</span>
+        <span style={{ ...styles.patchName, color: isLatest ? "#35D399" : "#F1F4F7" }}>{patch.name}</span>
         {isLatest && <span style={styles.patchCurrent}>текущий</span>}
         <span style={styles.patchDate}>
           {patch.date ? new Date(patch.date).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "—"}
         </span>
         <ChevronDown
           size={18}
-          color="#89939F"
+          color="#9AA6B3"
           style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform 0.18s ease", flexShrink: 0 }}
         />
       </button>
@@ -6554,7 +6186,7 @@ function PatchRow({ patch, isLatest }) {
             <>
               {!notes.data.russian && <p className="pf-note">Русский текст Valve сейчас недоступен, показан английский.</p>}
               <div style={{ ...styles.searchWrap, marginBottom: 8 }}>
-                <Search size={16} color="#89939F" />
+                <Search size={16} color="#9AA6B3" />
                 <input style={styles.searchInput} placeholder="Найти героя или предмет" value={query} onChange={(e) => setQuery(e.target.value)} />
               </div>
               {sections.length === 0 && <div style={styles.emptyState}>В этом патче такого нет.</div>}
@@ -6574,7 +6206,7 @@ function PatchRow({ patch, isLatest }) {
                   {g.lines.map((line, li) => line.sub
                     ? <h4 key={li}>{line.text}</h4>
                     : (
-                      <p key={li} style={line.indent ? { marginLeft: line.indent * 16, color: "#89939F" } : undefined}>
+                      <p key={li} style={line.indent ? { marginLeft: line.indent * 16, color: "#9AA6B3" } : undefined}>
                         {line.tag && <b>{line.tag}: </b>}{line.text}
                         {line.info && <small>{line.info}</small>}
                       </p>
@@ -6643,27 +6275,27 @@ function PricingTab({ onOpenLegal }) {
       <div style={styles.pricingGrid}>
         <div style={styles.panel}>
           <div style={styles.panelHeader}>
-            <span style={{ ...styles.panelTitle, color: "#35D68A" }}>Бесплатно</span>
+            <span style={{ ...styles.panelTitle, color: "#35D399" }}>Бесплатно</span>
           </div>
           <div style={styles.pricingPrice}>0 ₽<span style={styles.pricingPer}> / навсегда</span></div>
           {FREE_FEATURES.map((f) => (
             <div key={f} style={styles.pricingRow}>
-              <Check size={14} color="#35D68A" style={{ flexShrink: 0, marginTop: 2 }} />
+              <Check size={14} color="#35D399" style={{ flexShrink: 0, marginTop: 2 }} />
               <span>{f}</span>
             </div>
           ))}
         </div>
 
-        <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
+        <div style={{ ...styles.panel, borderLeft: "4px solid #D9AE55" }}>
           <div style={styles.panelHeader}>
-            <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>Premium</span>
+            <span style={{ ...styles.panelTitle, color: "#D9AE55" }}>Premium</span>
           </div>
           <div style={styles.pricingPrice}>
             скоро<span style={styles.pricingPer}> / в разработке</span>
           </div>
           {PRO_FEATURES.map((f) => (
             <div key={f} style={styles.pricingRow}>
-              <Gem size={13} color="#E5B33D" style={{ flexShrink: 0, marginTop: 3 }} />
+              <Gem size={13} color="#D9AE55" style={{ flexShrink: 0, marginTop: 3 }} />
               <span>{f}</span>
             </div>
           ))}
@@ -6767,7 +6399,7 @@ function classifyMatch(detail) {
     return {
       key: "comeback",
       label: "Камбек",
-      color: "#E5B33D",
+      color: "#D9AE55",
       reason: `Победитель ${parts.join(", ")}${untilMin}`,
       behindShare,
     };
@@ -6778,7 +6410,7 @@ function classifyMatch(detail) {
     return {
       key: "stomp",
       label: "Всухую",
-      color: "#35D68A",
+      color: "#35D399",
       reason: `Вёл почти всю игру, к концу ${fmtK(finalGold)} золота перевеса`,
     };
   }
@@ -6793,7 +6425,7 @@ function classifyMatch(detail) {
     return {
       key: "close",
       label: "Равная игра",
-      color: "#89939F",
+      color: "#9AA6B3",
       reason: leadChanges >= 3
         ? `Преимущество переходило ${leadChanges} раз`
         : "Разрыв по золоту почти не менялся",
@@ -6803,7 +6435,7 @@ function classifyMatch(detail) {
   return {
     key: "normal",
     label: "Обычная",
-    color: "#89939F",
+    color: "#9AA6B3",
     reason: `К концу ${fmtK(finalGold)} золота перевеса`,
   };
 }
@@ -6958,7 +6590,7 @@ function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null, shared =
             </a>
           </div>
 
-          <div style={{ ...styles.mutedText, fontSize: 12, marginTop: 16 }}>
+          <div style={{ ...styles.mutedText, fontSize: 14, marginTop: 16 }}>
             Или открой конкретный матч по номеру:
           </div>
           <div style={styles.profileForm}>
@@ -6994,7 +6626,7 @@ function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null, shared =
           <div className="pf-hero">
             <div>
               <div className="pf-num pf-big">
-                <span style={{ color: "#35D68A" }}>{wins}</span>:<span style={{ color: "#F06464" }}>{filtered.length - wins}</span>
+                <span style={{ color: "#35D399" }}>{wins}</span>:<span style={{ color: "#F06B75" }}>{filtered.length - wins}</span>
               </div>
               <div>побед и поражений в {filtered.length} {plural(filtered.length, "матче", "матчах", "матчах")} из списка</div>
             </div>
@@ -7042,13 +6674,13 @@ function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null, shared =
                     <HeroIcon hero={hero} field="img" />
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: "block", fontWeight: 600 }}>{hero ? hero.localized_name : "Герой"}</span>
-                      <span style={{ display: "block", color: "#89939F", fontSize: 12 }}>
+                      <span style={{ display: "block", color: "#9AA6B3", fontSize: 14 }}>
                         {Math.round((m.duration || 0) / 60)} мин
                         {tag && <span style={{ color: tag.color }}> · {tag.label}</span>}
                       </span>
                     </span>
                     <span className="pf-num" style={{ fontSize: 24, whiteSpace: "nowrap" }}>{m.kills} / {m.deaths} / {m.assists}</span>
-                    <span className="pf-num" style={{ flex: "0 0 74px", textAlign: "right", fontSize: 22, color: won ? "#35D68A" : "#F06464" }} title={won ? "Победа" : "Поражение"}>
+                    <span className="pf-num" style={{ flex: "0 0 74px", textAlign: "right", fontSize: 22, color: won ? "#35D399" : "#F06B75" }} title={won ? "Победа" : "Поражение"}>
                       {won ? "Победа" : "Пораж."}
                     </span>
                   </button>
@@ -7057,7 +6689,7 @@ function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null, shared =
             })}
 
             {state.loading && state.list && (
-              <div style={{ ...styles.mutedText, fontSize: 12, marginTop: 10 }}>Загружаю ещё…</div>
+              <div style={{ ...styles.mutedText, fontSize: 14, marginTop: 10 }}>Загружаю ещё…</div>
             )}
 
             {!state.loading && state.list && state.list.length >= limit && (
@@ -7215,7 +6847,7 @@ function ParseRequestBlock({ matchId, startTime, onCheck }) {
   if (replayGone) {
     return (
       <div style={styles.parseBlock}>
-        <div style={{ ...styles.mutedText, fontSize: 12 }}>
+        <div style={{ ...styles.mutedText, fontSize: 14 }}>
           Подробных данных по этому матчу нет и уже не будет: Valve хранит реплеи около
           двух недель, а этому матчу {Math.round(ageDays)} дн. Доступны только счёт,
           герои и итоги игроков.
@@ -7225,7 +6857,7 @@ function ParseRequestBlock({ matchId, startTime, onCheck }) {
   }
 
   return (
-    <div style={{ background: "#141920", borderTop: "3px solid #35D68A", padding: 20 }}>
+    <div style={{ background: "#202B36", borderTop: "3px solid #35D399", padding: 20 }}>
       <h2 className="pf-h">{state.status === "queued" ? "Реплей разбирается" : "Открой полный разбор"}</h2>
       {state.status !== "queued" && (
         <div style={{ ...styles.mutedText, fontSize: 14 }}>
@@ -7241,7 +6873,7 @@ function ParseRequestBlock({ matchId, startTime, onCheck }) {
       )}
       {state.status === "queued" && (
         <>
-          <div style={{ ...styles.mutedText, fontSize: 14, marginTop: 8, color: "#35D68A" }}>
+          <div style={{ ...styles.mutedText, fontSize: 14, marginTop: 8, color: "#35D399" }}>
             Матч в очереди на разбор
             {state.at ? ` с ${new Date(state.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}` : ""}.
             Страница проверяет готовность сама и покажет разбор, как только он появится.
@@ -7260,16 +6892,73 @@ function ParseRequestBlock({ matchId, startTime, onCheck }) {
         </>
       )}
       {state.status === "error" && (
-        <div style={{ ...styles.mutedText, fontSize: 14, marginTop: 8, color: "#F06464" }}>{state.error}</div>
+        <div style={{ ...styles.mutedText, fontSize: 14, marginTop: 8, color: "#F06B75" }}>{state.error}</div>
       )}
     </div>
   );
 }
 
+/* Главное из матча для одного игрока: лучший момент, главная ошибка и события для кривой. */
+function matchHighlights(match, me, heroById) {
+  const { steps, habits } = buildSteps(match, me, heroById, null, null);
+  const byWeight = [...steps].sort((a, b) => b.weight - a.weight);
+  const good = byWeight.find((x) => x.good), badStep = byWeight.find((x) => x.bad && !x.roshan);
+  const habit = habits[0];
+  return {
+    good: good ? { title: good.verdict, time: good.time, tip: good.action } : null,
+    bad: habit ? { title: habit.title, times: habit.at, lesson: habit.key } : badStep ? { title: badStep.verdict, times: [badStep.time], tip: badStep.action } : null,
+    events: byWeight.slice(0, 4).sort((a, b) => a.time - b.time),
+    habits, mistakes: steps.filter((x) => x.bad && !x.roshan),
+  };
+}
+
+/* Перевес команды по золоту с пронумерованными событиями. */
+function MatchCurve({ values, events, label }) {
+  const box = useRef(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const measure = () => setW(box.current?.clientWidth || 0);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  const h = w < 600 ? 170 : 270, n = values.length - 1;
+  const top = Math.max(0, ...values), low = Math.min(0, ...values), span = Math.max(2000, top - low);
+  const pad = 24, zero = pad + ((top + (span - (top - low)) / 2) / span) * (h - pad * 2);
+  const x = (i) => 18 + (Math.min(i, n) / n) * (w - 36), y = (v) => zero - (v / span) * (h - pad * 2);
+  const at = (min) => { const i = Math.min(n, Math.max(0, min)), k = Math.floor(i); return values[k] + ((values[k + 1] ?? values[k]) - values[k]) * (i - k); };
+  const line = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("");
+  const area = `${line}L${x(n)} ${zero}L${x(0)} ${zero}Z`;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(t * n));
+  return (
+    <div ref={box}>
+      {w > 0 && (
+        <svg width={w} height={h + 22} role="img" aria-label={label} style={{ display: "block" }}>
+          <clipPath id="mcUp"><rect width={w} height={Math.max(0, zero)} /></clipPath>
+          <clipPath id="mcDown"><rect y={zero} width={w} height={h} /></clipPath>
+          <path d={area} fill="#35D399" opacity="0.26" clipPath="url(#mcUp)" /><path d={area} fill="#F06B75" opacity="0.28" clipPath="url(#mcDown)" />
+          <path d={`M18 ${zero}H${w - 18}`} stroke="#4A5866" strokeWidth="2" />
+          <path d={line} fill="none" stroke="#35D399" strokeWidth="3.5" strokeLinejoin="round" clipPath="url(#mcUp)" /><path d={line} fill="none" stroke="#F06B75" strokeWidth="3.5" strokeLinejoin="round" clipPath="url(#mcDown)" />
+          {events.map((e, i) => (
+            <g key={e.time} transform={`translate(${x(e.time / 60)} ${y(at(e.time / 60))})`}>
+              <path d="M0-17 14-8.500V8.500L0 17-14 8.500V-8.500Z" fill={e.good ? "#35D399" : e.bad ? "#F06B75" : "#F1F4F7"} stroke="#171F28" strokeWidth="3" />
+              <text className="pf-num" textAnchor="middle" y="6" fontSize="19" fill="#0B0F14">{i + 1}</text>
+            </g>
+          ))}
+          {ticks.map((t, i) => <text key={t} x={x(t)} y={h + 16} fontSize="14" fill="#9AA6B3" textAnchor={i === 0 ? "start" : i === 4 ? "end" : "middle"}>{t}{i === 4 ? " мин" : ""}</text>)}
+        </svg>
+      )}
+    </div>
+  );
+}
+
+const MATCH_PARTS = [["main", "Обзор"], ["draft", "Драфт"], ["time", "Хронология"], ["gold", "Экономика"], ["people", "Игроки"], ["learn", "Ошибки и уроки"]];
+
 function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClose, onOpenCard }) {
   const [state, setState] = useState({ loading: true, data: null, error: null });
   const [itemCatalog, setItemCatalog] = useState(null);
   const [stepMode, setStepMode] = useState(false);
+  const [part, setPart] = useState("main");
 
   useEffect(() => {
     let cancelled = false;
@@ -7349,11 +7038,38 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
     ? Object.fromEntries(positionsOf(m).map((pos, i) => [m.players[i].player_slot, pos]))
     : {};
   const parsed = Array.isArray(m?.teamfights) && m.teamfights.length > 0;
+  const replay = Array.isArray(m?.radiant_gold_adv);
+  const me = viewer ? m.players.indexOf(viewer) : -1;
+  const hero = viewer && heroById(viewer.hero_id);
+  const ours = viewer ? viewer.player_slot < 128 : true;
+  const won = m && m.radiant_win === ours;
+  const tag = m && classifyMatch(m);
+  const scores = useMemo(() => (replay && m.players.length === 10 ? rateMatch(m).map((r) => r.score) : null), [m, replay]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const best = useMemo(() => (parsed && me >= 0 ? matchHighlights(m, me, heroById) : null), [m, me, parsed, heroes]);
+  const tabs = MATCH_PARTS.filter(([key]) => (key === "time" || key === "gold" ? replay : key === "draft" ? draft.available || parsed : key === "learn" ? viewer : true));
+  const now = tabs.some(([key]) => key === part) ? part : "main";
+  const clocks = (list) => [...new Set(list)].slice(0, 4).map(fmtClock).join(", ");
+  const team = (radiant) => (
+    <div className="vw-team">
+      <b className="pf-num" style={{ color: radiant ? "#35D399" : "#F06B75" }}>{radiant ? "Radiant" : "Dire"}</b>
+      <div>
+        {m.players.map((p, i) => ((p.player_slot < 128) !== radiant ? null : (
+          <button key={p.player_slot} aria-pressed={viewer?.player_slot === p.player_slot} title={heroById(p.hero_id)?.localized_name}
+            aria-label={`Разобрать игру: ${heroById(p.hero_id)?.localized_name || i + 1}`} onClick={() => setPicked(p.player_slot)}>
+            <span className="hx"><HeroIcon hero={heroById(p.hero_id)} field="img" /></span>
+            {scores && <b className="pf-num" style={{ color: scores[i] >= 7 ? "#35D399" : scores[i] < 4.5 ? "#F06B75" : "#F1F4F7" }}>{scores[i].toFixed(1).replace(".", ",")}</b>}
+          </button>
+        )))}
+      </div>
+    </div>
+  );
+
   return (
     <>
       <div style={styles.matchTopBar}>
         <button style={styles.tourGo} onClick={onClose}>← К списку</button>
-        <span style={{ ...styles.mutedText, fontSize: 12 }}>Матч {matchId}</span>
+        <span style={{ ...styles.mutedText, whiteSpace: "nowrap" }}>№ {matchId}</span>
         {m && <button style={styles.tourGo} onClick={share}>Поделиться</button>}
       </div>
 
@@ -7362,93 +7078,91 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
 
       {m && (
         <>
-          <div style={styles.panel}>
-            <div style={styles.matchScore}>
-              <div style={{ ...styles.matchSide, color: "#35D68A" }}>
-                <div style={styles.matchSideName}>Radiant</div>
-                <div style={styles.matchSideScore}>{m.radiant_score ?? "—"}</div>
-                {m.radiant_win === true && <div style={styles.matchWinTag}>победа</div>}
-              </div>
-              <div style={styles.matchMeta}>
-                {(() => {
-                  const tag = classifyMatch(m);
-                  return tag ? (
-                    <div
-                      style={{ ...styles.matchTag, color: tag.color, borderColor: tag.color, marginBottom: 6 }}
-                      title="По преимуществу в золоте, опыте и строениях"
-                    >
-                      {tag.label}
-                    </div>
-                  ) : null;
-                })()}
-                <div>{Math.round((m.duration || 0) / 60)} мин</div>
-                <div style={{ ...styles.mutedText, fontSize: 11 }}>
-                  {m.start_time ? new Date(m.start_time * 1000).toLocaleString("ru-RU") : ""}
+          <section className={`md-head${hero ? "" : " bare"}`}>
+            {hero && <div className="md-art"><HeroIcon hero={hero} field="img" /></div>}
+            <div className="md-text">
+              <div className="md-title">
+                <div>
+                  <h1 className="pf-num" style={{ color: viewer ? (won ? "#35D399" : "#F06B75") : "#F1F4F7" }}>{viewer ? (won ? "Победа" : "Поражение") : `Победа ${m.radiant_win ? "Radiant" : "Dire"}`}</h1>
+                  <p>{[hero && hero.localized_name, viewer && !isOwn && viewer.personaname, viewer && `${viewer.kills}/${viewer.deaths}/${viewer.assists}`, `${Math.round((m.duration || 0) / 60)} мин`, `счёт ${m.radiant_score ?? "?"}:${m.dire_score ?? "?"}`].filter(Boolean).join(", ")}</p>
+                  {m.start_time > 0 && <p className="m">{new Date(m.start_time * 1000).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</p>}
                 </div>
+                {scores && me >= 0 && <div className="md-score hx pf-num" title="Оценка DraftHex из 10" style={{ background: scores[me] >= 7 ? "#35D399" : scores[me] < 4.5 ? "#F06B75" : "#F1F4F7" }}>{scores[me].toFixed(1).replace(".", ",")}</div>}
               </div>
-              <div style={{ ...styles.matchSide, color: "#F06464" }}>
-                <div style={styles.matchSideName}>Dire</div>
-                <div style={styles.matchSideScore}>{m.dire_score ?? "—"}</div>
-                {m.radiant_win === false && <div style={styles.matchWinTag}>победа</div>}
-              </div>
+              {best && now === "main" && (
+                <div className="md-two">
+                  <div><b style={{ color: "#35D399" }}>Лучший момент</b><p>{best.good ? `${best.good.title}, ${fmtClock(best.good.time)}` : "Ярких моментов в данных нет"}</p></div>
+                  <div><b style={{ color: "#F06B75" }}>Главная ошибка</b><p>{best.bad ? `${best.bad.title}: ${clocks(best.bad.times)}` : "Явных ошибок в данных нет"}</p></div>
+                </div>
+              )}
             </div>
+          </section>
+
+          {!replay && <ParseRequestBlock key={matchId} matchId={matchId} startTime={m.start_time} onCheck={refresh} />}
+
+          <div className="rank-scroll" style={styles.segment}>
+            {tabs.map(([key, label]) => (
+              <button key={key} aria-pressed={now === key} style={{ ...styles.segmentBtn, ...(now === key ? styles.segmentBtnActive : {}) }} onClick={() => setPart(key)}>{label}</button>
+            ))}
           </div>
 
-          <div className="vw">
-            <span>{viewer ? <>Смотрим за игрока <b>{heroById(viewer.hero_id)?.localized_name || "Герой"}</b>{isOwn ? " (это ты)" : viewer.personaname ? ` (${viewer.personaname})` : ""}</> : "Выбери, чью игру разобрать"}</span>
-            <div>
-              {(m.players || []).map((p, i) => (
-                <button key={p.player_slot} aria-pressed={viewer?.player_slot === p.player_slot} title={heroById(p.hero_id)?.localized_name} aria-label={`Разобрать игру: ${heroById(p.hero_id)?.localized_name || i + 1}`}
-                  style={{ borderColor: viewer?.player_slot === p.player_slot ? "#E9EDF2" : p.player_slot < 128 ? "#1C9D68" : "#8A3B3B" }} onClick={() => setPicked(p.player_slot)}>
-                  <HeroIcon hero={heroById(p.hero_id)} field="img" />
-                </button>
-              ))}
-            </div>
-          </div>
+          {(!viewer || ["main", "people", "learn"].includes(now)) && <section className="vw">
+            <span>{viewer ? <>Смотрим за игрока <b>{hero?.localized_name || "Герой"}</b>{isOwn ? " (это ты)" : viewer.personaname ? ` (${viewer.personaname})` : ""}. Нажми на другого, чтобы разобрать его игру.</> : "Выбери, чью игру разобрать"}</span>
+            <div className="vw-teams">{team(true)}{team(false)}</div>
+          </section>}
 
-          {parsed && (
-            <button style={{ ...styles.homeCta, marginTop: 0, justifyContent: "center" }} onClick={() => setStepMode(true)}>
-              Разобрать по шагам <ArrowRight size={16} />
-            </button>
-          )}
-
-          {!Array.isArray(m.radiant_gold_adv) && <ParseRequestBlock key={matchId} matchId={matchId} startTime={m.start_time} onCheck={refresh} />}
-
-          {parsed && viewer && <PlanCheck key={`plan${viewer.player_slot}`} match={m} me={m.players.indexOf(viewer)} heroById={heroById} itemCatalog={itemCatalog} />}
-
-          {viewer && !String(viewer.account_id).startsWith("slot") && <NormCompare key={`norm${viewer.player_slot}`} match={m} player={viewer} hero={heroById(viewer.hero_id)} isOwn={isOwn} />}
-
-          {Array.isArray(m.radiant_gold_adv) && (
-            <TeamfightsPanel key={matchId} match={m} heroById={heroById} itemCatalog={itemCatalog} />
-          )}
-
-          {checkpoints.length > 0 && (
-            <div style={styles.panel}>
-              <div style={styles.panelHeader}>
-                <span style={styles.panelTitle}>Ключевые минуты</span>
-              </div>
-              <div className="checkpoint-row" style={styles.checkpointRow}>
-                {checkpoints.map((cp) => {
-                  const leadRadiant = cp.gold >= 0;
-                  const color = Math.abs(cp.gold) < 500 ? "#89939F" : leadRadiant ? "#35D68A" : "#F06464";
-                  return (
-                    <div key={cp.minute} style={styles.checkpointCard}>
-                      <div style={styles.checkpointMin}>{cp.minute} мин</div>
-                      <div style={{ ...styles.checkpointLead, color }}>
-                        {Math.abs(cp.gold) < 500 ? "Равно" : leadRadiant ? "Radiant" : "Dire"}
-                      </div>
-                      <div style={{ ...styles.mutedText, fontSize: 11 }}>
-                        {Math.abs(cp.gold) >= 1000
-                          ? `+${(Math.abs(cp.gold) / 1000).toFixed(1)}к золота`
-                          : `+${Math.abs(cp.gold)} золота`}
-                      </div>
+          {now === "main" && (
+            <>
+              {advantage.length > 3 && (
+                <section style={styles.panel}>
+                  <h2 className="pf-h">Как менялась игра</h2>
+                  <p style={{ margin: "0 0 10px", color: "#9AA6B3" }}>Перевес по золоту: выше линии ведёт {viewer ? (isOwn ? "твоя команда" : "его команда") : "Radiant"}.{tag ? ` ${tag.label}: ${tag.reason[0].toLowerCase()}${tag.reason.slice(1)}.` : ""}</p>
+                  <MatchCurve values={advantage.map((a) => (ours ? a.gold : -a.gold))} events={best ? best.events : []} label="Перевес по золоту в течение матча" />
+                  {best && best.events.length > 0 && (
+                    <div className="md-events">
+                      {best.events.map((e, i) => (
+                        <div key={e.time}><i className="hx pf-num" style={{ background: e.good ? "#35D399" : e.bad ? "#F06B75" : "#F1F4F7" }}>{i + 1}</i><p><b>{fmtClock(e.time)} {e.verdict}</b>{e.action}</p></div>
+                      ))}
                     </div>
-                  );
-                })}
-              </div>
-            </div>
+                  )}
+                </section>
+              )}
+              {parsed && (
+                <button style={{ ...styles.homeCta, marginTop: 0 }} onClick={() => setStepMode(true)}>
+                  Разобрать по шагам <ArrowRight size={18} />
+                </button>
+              )}
+              {best?.bad?.lesson && (
+                <section className="mh-main">
+                  <h2 className="pf-h">На следующую игру</h2>
+                  <Lesson id={best.bad.lesson} />
+                </section>
+              )}
+              {!replay && (
+<div className="two-col" style={styles.twoCol}>
+            <MatchTeam title="Radiant" color="#35D399" positions={slotPositions} players={(m.players || []).filter((p) => p.player_slot < 128)} heroById={heroById} onOpenCard={onOpenCard} itemCatalog={itemCatalog} />
+            <MatchTeam title="Dire" color="#F06B75" positions={slotPositions} players={(m.players || []).filter((p) => p.player_slot >= 128)} heroById={heroById} onOpenCard={onOpenCard} itemCatalog={itemCatalog} />
+          </div>
+              )}
+            </>
           )}
 
+          {now === "draft" && (
+            <>
+              {draft.available && <div style={styles.panel}><h2 className="pf-h">Разбор пиков</h2><DraftReview draft={draft} match={m} /></div>}
+              {parsed && viewer && <PlanCheck key={`plan${viewer.player_slot}`} match={m} me={me} heroById={heroById} itemCatalog={itemCatalog} />}
+            </>
+          )}
+
+          {now === "time" && (
+            <>
+              <TeamfightsPanel key={matchId} match={m} heroById={heroById} itemCatalog={itemCatalog} />
+              <TimelinePanel match={m} heroById={heroById} itemCatalog={itemCatalog} />
+            </>
+          )}
+
+          {now === "gold" && (
+            <>
           {advantage.length > 3 && (
             <div style={styles.panel}>
               <div style={styles.panelHeader}>
@@ -7460,13 +7174,13 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
                 const x = last.xp || 0;
                 return (
                   <div style={styles.advSummary}>
-                    <span style={{ ...styles.advChip, color: "#E5B33D", borderColor: "#4A3D1E" }}>
+                    <span style={{ ...styles.advChip, color: "#D9AE55", borderColor: "#4A3D1E" }}>
                       {g >= 0 ? "+" : "−"}{Math.abs(Math.round(g / 100) / 10)}к золота
                     </span>
-                    <span style={{ ...styles.advChip, color: "#E9EDF2", borderColor: "#2E3843" }}>
+                    <span style={{ ...styles.advChip, color: "#F1F4F7", borderColor: "#3A4857" }}>
                       {x >= 0 ? "+" : "−"}{Math.abs(Math.round(x / 100) / 10)}к опыта
                     </span>
-                    <span style={{ ...styles.mutedText, fontSize: 11 }}>
+                    <span style={{ ...styles.mutedText, fontSize: 13 }}>
                       {g >= 0 ? "в пользу Radiant" : "в пользу Dire"}
                     </span>
                   </div>
@@ -7478,72 +7192,93 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
                   <ComposedChart data={advantage} margin={{ top: 8, right: 8, left: -10, bottom: 0 }}>
                     <defs>
                       <linearGradient id="advGold" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#35D68A" stopOpacity="0.35" />
-                        <stop offset="50%" stopColor="#35D68A" stopOpacity="0.02" />
-                        <stop offset="50%" stopColor="#F06464" stopOpacity="0.02" />
-                        <stop offset="100%" stopColor="#F06464" stopOpacity="0.35" />
+                        <stop offset="0%" stopColor="#35D399" stopOpacity="0.35" />
+                        <stop offset="50%" stopColor="#35D399" stopOpacity="0.02" />
+                        <stop offset="50%" stopColor="#F06B75" stopOpacity="0.02" />
+                        <stop offset="100%" stopColor="#F06B75" stopOpacity="0.35" />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
-                    <XAxis dataKey="minute" tick={{ fill: "#89939F", fontSize: 11 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
-                    <YAxis tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#2A3744" vertical={false} />
+                    <XAxis dataKey="minute" tick={{ fill: "#9AA6B3", fontSize: 13 }} axisLine={{ stroke: "#2A3744" }} tickLine={false} />
+                    <YAxis tick={{ fill: "#9AA6B3", fontSize: 13 }} axisLine={false} tickLine={false} />
                     <Tooltip isAnimationActive={false}
-                      contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
-                      itemStyle={{ color: "#E9EDF2" }}
-                      labelStyle={{ color: "#E9EDF2" }}
+                      contentStyle={{ background: "#202B36", border: "1px solid #2A3744", borderRadius: 10, fontSize: 14, padding: "8px 12px" }}
+                      itemStyle={{ color: "#F1F4F7" }}
+                      labelStyle={{ color: "#F1F4F7" }}
                       labelFormatter={(v) => `${v} минута`}
                       formatter={(v, n) => [v > 0 ? `+${v}` : v, n === "gold" ? "Золото" : "Опыт"]}
                     />
-                    <Area isAnimationActive={false} type="monotone" dataKey="gold" stroke="#E5B33D" strokeWidth={2} fill="url(#advGold)" dot={false} />
-                    <Line isAnimationActive={false} type="monotone" dataKey="xp" stroke="#E9EDF2" strokeWidth={1.5} dot={false} strokeDasharray="4 3" />
+                    <Area isAnimationActive={false} type="monotone" dataKey="gold" stroke="#D9AE55" strokeWidth={2} fill="url(#advGold)" dot={false} />
+                    <Line isAnimationActive={false} type="monotone" dataKey="xp" stroke="#F1F4F7" strokeWidth={1.5} dot={false} strokeDasharray="4 3" />
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
-              <div style={{ ...styles.mutedText, fontSize: 11, marginTop: 6 }}>
+              <div style={{ ...styles.mutedText, fontSize: 13, marginTop: 6 }}>
                 Выше нуля — впереди Radiant, ниже — Dire. Сплошная линия золото, пунктир опыт.
               </div>
             </div>
           )}
-
-          {(() => {
-            const tag = classifyMatch(m);
-            if (!tag) return null;
-            return (
-              <div style={styles.panel}>
-                <div style={styles.verdictHead}>
-                  <span style={{ ...styles.verdictLabel, color: tag.color }}>{tag.label}</span>
-                </div>
-                {tag.reason && <div style={styles.verdictReason}>{tag.reason}</div>}
+          {checkpoints.length > 0 && (
+            <div style={styles.panel}>
+              <div style={styles.panelHeader}>
+                <span style={styles.panelTitle}>Ключевые минуты</span>
               </div>
-            );
-          })()}
+              <div className="checkpoint-row" style={styles.checkpointRow}>
+                {checkpoints.map((cp) => {
+                  const leadRadiant = cp.gold >= 0;
+                  const color = Math.abs(cp.gold) < 500 ? "#9AA6B3" : leadRadiant ? "#35D399" : "#F06B75";
+                  return (
+                    <div key={cp.minute} style={styles.checkpointCard}>
+                      <div style={styles.checkpointMin}>{cp.minute} мин</div>
+                      <div style={{ ...styles.checkpointLead, color }}>
+                        {Math.abs(cp.gold) < 500 ? "Равно" : leadRadiant ? "Radiant" : "Dire"}
+                      </div>
+                      <div style={{ ...styles.mutedText, fontSize: 13 }}>
+                        {Math.abs(cp.gold) >= 1000
+                          ? `+${(Math.abs(cp.gold) / 1000).toFixed(1)}к золота`
+                          : `+${Math.abs(cp.gold)} золота`}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+              <LaneOutcomes match={m} heroById={heroById} />
+              <MacroPanel match={m} heroById={heroById} />
+            </>
+          )}
+
+          {now === "people" && (
+            <>
+              {replay && <div style={styles.panel}><h2 className="pf-h">Оценки за матч</h2><ScoreBoard match={m} heroById={heroById} accountId={accountId} /></div>}
+              <div className="two-col" style={styles.twoCol}>
+            <MatchTeam title="Radiant" color="#35D399" positions={slotPositions} players={(m.players || []).filter((p) => p.player_slot < 128)} heroById={heroById} onOpenCard={onOpenCard} itemCatalog={itemCatalog} />
+            <MatchTeam title="Dire" color="#F06B75" positions={slotPositions} players={(m.players || []).filter((p) => p.player_slot >= 128)} heroById={heroById} onOpenCard={onOpenCard} itemCatalog={itemCatalog} />
+          </div>
+              <KillMatrix match={m} heroById={heroById} />
+            </>
+          )}
+
+          {now === "learn" && viewer && (
+            <>
+              {best && (
+                <section style={styles.panel}>
+                  <h2 className="pf-h">Ошибки в этом матче</h2>
+                  {best.mistakes.length === 0 && best.habits.length === 0 && <p style={{ margin: 0 }}>Явных ошибок в данных нет.</p>}
+                  {best.habits.map((x) => <div className="hb-row" key={x.key}><h3>{x.title}<span className="pf-num">{x.n}×</span></h3><p style={{ margin: 0, color: "#9AA6B3" }}>{x.at.map(fmtClock).join(", ")}</p><Lesson id={x.key} /></div>)}
+                  {best.mistakes.map((x) => <div className="md-miss" key={x.time}><b className="pf-num">{fmtClock(x.time)}</b><p><b>{x.verdict}</b>{x.action}</p></div>)}
+                  <p className="pf-note" style={{ marginTop: 10 }}>Время взято из реплея. Советы выведены по правилам и не знают, что происходило в игре.</p>
+                </section>
+              )}
+              {!String(viewer.account_id).startsWith("slot") && <NormCompare key={`norm${viewer.player_slot}`} match={m} player={viewer} hero={hero} isOwn={isOwn} />}
+              <PersonalReview match={m} accountId={accountId} isOwn={isOwn} heroById={heroById} itemCatalog={itemCatalog} />
+            </>
+          )}
 
           {stepMode && parsed && (
             <StepReview match={m} draft={draft} accountId={accountId} heroById={heroById} itemCatalog={itemCatalog} onClose={() => setStepMode(false)} />
           )}
-
-          {Array.isArray(m.radiant_gold_adv) && (
-            <div style={styles.panel}><h2 className="pf-h">Оценки за матч</h2><ScoreBoard match={m} heroById={heroById} accountId={accountId} /></div>
-          )}
-
-          {draft.available && (
-            <div style={styles.panel}><h2 className="pf-h">Разбор пиков</h2><DraftReview draft={draft} match={m} /></div>
-          )}
-
-          <PersonalReview match={m} accountId={accountId} isOwn={isOwn} heroById={heroById} itemCatalog={itemCatalog} />
-
-          <LaneOutcomes match={m} heroById={heroById} />
-
-          <KillMatrix match={m} heroById={heroById} />
-
-          <TimelinePanel match={m} heroById={heroById} itemCatalog={itemCatalog} />
-
-          <MacroPanel match={m} heroById={heroById} />
-
-          <div className="two-col" style={styles.twoCol}>
-            <MatchTeam title="Radiant" color="#35D68A" positions={slotPositions} players={(m.players || []).filter((p) => p.player_slot < 128)} heroById={heroById} onOpenCard={onOpenCard} itemCatalog={itemCatalog} />
-            <MatchTeam title="Dire" color="#F06464" positions={slotPositions} players={(m.players || []).filter((p) => p.player_slot >= 128)} heroById={heroById} onOpenCard={onOpenCard} itemCatalog={itemCatalog} />
-          </div>
         </>
       )}
     </>
@@ -7865,7 +7600,7 @@ function DraftReview({ draft, match }) {
   const ordered = [sides.find((x) => x.radiant === mineRadiant), sides.find((x) => x.radiant !== mineRadiant)];
   const title = (side) => (me ? (side.radiant === mineRadiant ? "Твоя команда" : "Соперник") : side.radiant ? "Radiant" : "Dire");
   const share = (edge) => `${((0.5 + edge) * 100).toFixed(1).replace(".", ",")}%`;
-  const tone = (edge) => (edge == null ? "#89939F" : edge >= 0.01 ? "#35D68A" : edge <= -0.01 ? "#F06464" : "#E9EDF2");
+  const tone = (edge) => (edge == null ? "#9AA6B3" : edge >= 0.01 ? "#35D399" : edge <= -0.01 ? "#F06B75" : "#F1F4F7");
 
   const won = match.radiant_win === mineRadiant;
   const describe = (lead) => {
@@ -7876,9 +7611,9 @@ function DraftReview({ draft, match }) {
   };
 
   const point = (x, i, good) => (
-    <div className="dr-point" key={i} style={{ borderColor: good ? "#35D68A" : "#F06464" }}>
+    <div className="dr-point" key={i} style={{ borderColor: good ? "#35D399" : "#F06B75" }}>
       {x.heroes.length > 0 && <span className="dr-icons">{x.heroes.map((h) => <HeroIcon key={h.id} hero={h} />)}</span>}
-      <span><b style={x.mistake ? { color: "#F06464" } : undefined}>{x.title}</b><small>{x.text}</small></span>
+      <span><b style={x.mistake ? { color: "#F06B75" } : undefined}>{x.title}</b><small>{x.text}</small></span>
     </div>
   );
 
@@ -7894,7 +7629,7 @@ function DraftReview({ draft, match }) {
             </div>
             <div className="dr-team">
               {side.team.map((x) => (
-                <figure key={x.id} style={x.me ? { outline: "2px solid #E9EDF2" } : undefined} title={x.hero.localized_name}>
+                <figure key={x.id} style={x.me ? { outline: "2px solid #F1F4F7" } : undefined} title={x.hero.localized_name}>
                   <HeroIcon hero={x.hero} field="img" />
                   <figcaption className="pf-num" style={{ color: tone(x.edge) }}>{x.edge == null ? "—" : share(x.edge)}</figcaption>
                 </figure>
@@ -7933,7 +7668,7 @@ function ScoreBoard({ match, heroById, accountId }) {
   const losers = rows.filter((r) => r.radiant !== match.radiant_win).sort((a, b) => a.score - b.score);
   const star = winners[0], weak = losers[0];
   const name = (r) => heroById(r.p.hero_id)?.localized_name || "Герой";
-  const color = (v) => (v >= 7 ? "#35D68A" : v >= 4.5 ? "#E9EDF2" : "#F06464");
+  const color = (v) => (v >= 7 ? "#35D399" : v >= 4.5 ? "#F1F4F7" : "#F06B75");
   const hero = (label, r, tone, why) => (
     <div className="sb-star">
       <div style={{ color: tone, fontWeight: 600 }}>{label}</div>
@@ -7946,12 +7681,12 @@ function ScoreBoard({ match, heroById, accountId }) {
   return (
     <div>
       <div className="sb-stars">
-        {hero("Вытащил игру", star, "#35D68A", star.plus)}
-        {hero(weak.score < 4.5 ? "Заруинил" : "Слабее всех у проигравших", weak, "#F06464", weak.minus)}
+        {hero("Вытащил игру", star, "#35D399", star.plus)}
+        {hero(weak.score < 4.5 ? "Заруинил" : "Слабее всех у проигравших", weak, "#F06B75", weak.minus)}
       </div>
       {[true, false].map((radiant) => (
         <div key={String(radiant)}>
-          <div className="pf-day" style={{ color: radiant ? "#35D68A" : "#F06464" }}>
+          <div className="pf-day" style={{ color: radiant ? "#35D399" : "#F06B75" }}>
             <span className="pf-num" style={{ fontSize: 24 }}>{radiant ? "Radiant" : "Dire"}</span>
             <span className="pf-note">{match.radiant_win === radiant ? "победа" : "поражение"}</span>
           </div>
@@ -8110,7 +7845,7 @@ function DeckMap({ step }) {
         <FightMap fights={[fight]} active={fight} bare />
       </div>
       {step?.roshan && (
-        <div className="deck-rosh" key={step.time} style={{ color: step.good ? "#35D68A" : "#F06464" }}>
+        <div className="deck-rosh" key={step.time} style={{ color: step.good ? "#35D399" : "#F06B75" }}>
           <Crown size={64} />
         </div>
       )}
@@ -8132,7 +7867,7 @@ function DeckFallen({ label, list, color }) {
     <div style={{ flex: 1, minWidth: 0 }}>
       <div className="pf-note" style={{ color }}>{label}</div>
       <div className="deck-heads">
-        {list.length === 0 && <span className="pf-num" style={{ fontSize: 24, color: "#89939F" }}>никто</span>}
+        {list.length === 0 && <span className="pf-num" style={{ fontSize: 24, color: "#9AA6B3" }}>никто</span>}
         {list.map((h, i) => <span key={i} title={h.localized_name} style={{ borderColor: color }}><HeroIcon hero={h} /></span>)}
       </div>
     </div>
@@ -8205,7 +7940,7 @@ function StepReview({ match, draft, accountId, heroById, itemCatalog, onClose })
   const nameOf = (i) => heroById(players[i]?.hero_id)?.localized_name || "Герой";
   const starCard = (label, r, color) => r && (
     <div className="deck-star" style={{ borderColor: color }}>
-      <div style={{ color, fontWeight: 600, fontSize: 13 }}>{label}</div>
+      <div style={{ color, fontWeight: 600, fontSize: 14 }}>{label}</div>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <HeroIcon hero={heroById(players[r.i]?.hero_id)} />
         <b>{nameOf(r.i)}{r.i === me ? " (ты)" : ""}</b>
@@ -8213,7 +7948,7 @@ function StepReview({ match, draft, accountId, heroById, itemCatalog, onClose })
       <div className="pf-note">{r.note}</div>
     </div>
   );
-  const tone = step ? (step.good ? "#35D68A" : step.bad ? "#F06464" : "#E9EDF2") : "#35D68A";
+  const tone = step ? (step.good ? "#35D399" : step.bad ? "#F06B75" : "#F1F4F7") : "#35D399";
   const abilityName = (k) => abilities.catalog?.abilities?.[k]?.dname || k.replace(/_/g, " ");
   const itemName = (k) => itemCatalog?.items?.[k]?.dname || k.replace(/_/g, " ");
 
@@ -8226,7 +7961,7 @@ function StepReview({ match, draft, accountId, heroById, itemCatalog, onClose })
           <button key={p.player_slot} className="pf-row" onClick={() => setMe(i)}>
             <HeroIcon hero={heroById(p.hero_id)} field="img" />
             <span style={{ flex: 1 }}>{heroById(p.hero_id)?.localized_name || "Герой"}</span>
-            <span style={{ color: p.player_slot < 128 ? "#35D68A" : "#F06464" }}>{p.player_slot < 128 ? "Radiant" : "Dire"}</span>
+            <span style={{ color: p.player_slot < 128 ? "#35D399" : "#F06B75" }}>{p.player_slot < 128 ? "Radiant" : "Dire"}</span>
           </button>
         ))}
       </div>
@@ -8239,12 +7974,12 @@ function StepReview({ match, draft, accountId, heroById, itemCatalog, onClose })
     body = (
       <div className="deck-center deck-in" key="intro">
         <div className="deck-portrait"><HeroIcon hero={hero} field="img" /></div>
-        <div className="pf-num" style={{ fontSize: 64, color: won ? "#35D68A" : "#F06464" }}>{won ? "Победа" : "Поражение"}</div>
+        <div className="pf-num" style={{ fontSize: 64, color: won ? "#35D399" : "#F06B75" }}>{won ? "Победа" : "Поражение"}</div>
         <div className="pf-note" style={{ fontSize: 15 }}>{hero?.localized_name}, {Math.round((match.duration || 0) / 60)} минут</div>
         <div className="deck-counts">
           <div><Swords size={22} /><b className="pf-num">{steps.length}</b><span>ключевых моментов</span></div>
-          <div style={{ color: "#F06464" }}><Skull size={22} /><b className="pf-num">{mistakes}</b><span>с ошибками</span></div>
-          <div style={{ color: "#35D68A" }}><Check size={22} /><b className="pf-num">{good}</b><span>удачных</span></div>
+          <div style={{ color: "#F06B75" }}><Skull size={22} /><b className="pf-num">{mistakes}</b><span>с ошибками</span></div>
+          <div style={{ color: "#35D399" }}><Check size={22} /><b className="pf-num">{good}</b><span>удачных</span></div>
         </div>
       </div>
     );
@@ -8266,7 +8001,7 @@ function StepReview({ match, draft, accountId, heroById, itemCatalog, onClose })
           <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
             <span className="pf-num" style={{ fontSize: 48, color: tone }}>{fmtClock(step.time)}</span>
             {!step.roshan && Math.abs(step.swing) >= 100 && (
-              <span className="deck-gold" style={{ color: step.swing > 0 ? "#35D68A" : "#F06464" }}>
+              <span className="deck-gold" style={{ color: step.swing > 0 ? "#35D399" : "#F06B75" }}>
                 <Coins size={18} /> {step.swing > 0 ? "+" : "−"}{fmtThousands(Math.abs(step.swing))}
               </span>
             )}
@@ -8275,7 +8010,7 @@ function StepReview({ match, draft, accountId, heroById, itemCatalog, onClose })
           {events.length > 0 && (
             <div className="deck-events">
               {events.map((e, i) => (
-                <span key={i} style={{ borderColor: e.ours ? "#35D68A" : "#F06464" }}>
+                <span key={i} style={{ borderColor: e.ours ? "#35D399" : "#F06B75" }}>
                   {fmtClock(e.time)} {e.ours ? "вы" : "они"}: {e.text}
                 </span>
               ))}
@@ -8283,18 +8018,18 @@ function StepReview({ match, draft, accountId, heroById, itemCatalog, onClose })
           )}
           {stars && (
             <div className="deck-stars">
-              {starCard("Вытащил драку", stars.best, "#35D68A")}
-              {starCard("Подвёл", stars.worst, "#F06464")}
+              {starCard("Вытащил драку", stars.best, "#35D399")}
+              {starCard("Подвёл", stars.worst, "#F06B75")}
             </div>
           )}
           <div style={{ display: "flex", gap: 16 }}>
-            <DeckFallen label={step.roshan ? "Ваши смерти за минуту до" : "Погибли ваши"} list={step.lost} color="#F06464" />
-            {!step.roshan && <DeckFallen label="Погибли у них" list={step.got} color="#35D68A" />}
+            <DeckFallen label={step.roshan ? "Ваши смерти за минуту до" : "Погибли ваши"} list={step.lost} color="#F06B75" />
+            {!step.roshan && <DeckFallen label="Погибли у них" list={step.got} color="#35D399" />}
           </div>
           {!step.roshan && (
             <div className="deck-facts">
               <span><Swords size={16} /> {step.took ? `урон ${fmtThousands(step.damage)}` : "ты не участвовал"}</span>
-              {step.died && <span style={{ color: "#F06464" }}><Skull size={16} /> {step.killer ? `убил ${step.killer.localized_name}` : "ты погиб"}</span>}
+              {step.died && <span style={{ color: "#F06B75" }}><Skull size={16} /> {step.killer ? `убил ${step.killer.localized_name}` : "ты погиб"}</span>}
             </div>
           )}
           {missed.length > 0 && (
@@ -8365,17 +8100,17 @@ function StepReview({ match, draft, accountId, heroById, itemCatalog, onClose })
         <div className="deck-lead">
           <div className="deck-lead-text">
             <span>{step ? "Золото после момента" : "Золото в конце"}</span>
-            <b style={{ color: lead >= 0 ? "#35D68A" : "#F06464" }}>
+            <b style={{ color: lead >= 0 ? "#35D399" : "#F06B75" }}>
               {Math.abs(lead) < 300 ? "поровну" : `${lead > 0 ? "ведёт твоя команда" : "ведёт соперник"} +${fmtThousands(Math.abs(lead))}`}
             </b>
             {previousLead != null && Math.abs(lead - previousLead) >= 300 && (
-              <span style={{ color: lead > previousLead ? "#35D68A" : "#F06464" }}>
+              <span style={{ color: lead > previousLead ? "#35D399" : "#F06B75" }}>
                 {lead > previousLead ? "▲" : "▼"} {fmtThousands(Math.abs(lead - previousLead))}
               </span>
             )}
           </div>
           <div className="deck-lead-bar">
-            <i style={{ left: lead >= 0 ? "50%" : `${50 - (Math.abs(lead) / leadScale) * 50}%`, width: `${(Math.abs(lead) / leadScale) * 50}%`, background: lead >= 0 ? "#35D68A" : "#F06464" }} />
+            <i style={{ left: lead >= 0 ? "50%" : `${50 - (Math.abs(lead) / leadScale) * 50}%`, width: `${(Math.abs(lead) / leadScale) * 50}%`, background: lead >= 0 ? "#35D399" : "#F06B75" }} />
           </div>
         </div>
       )}
@@ -8430,7 +8165,7 @@ function PlayerItems({ player, catalog }) {
           src={img(neutral.img)}
           alt={neutral.dname || ""}
           title={`${neutral.dname || ""} (нейтральный)`}
-          style={{ ...styles.matchItemIcon, borderColor: "#E5B33D" }}
+          style={{ ...styles.matchItemIcon, borderColor: "#D9AE55" }}
           onError={(e) => { e.currentTarget.style.visibility = "hidden"; }}
         />
       )}
@@ -8536,7 +8271,7 @@ function TeamfightsPanel({ match, heroById, itemCatalog }) {
   const roshans = (match.objectives || []).filter((o) => o.type === "CHAT_MESSAGE_ROSHAN_KILL");
 
   return (
-    <div style={{ borderTop: "2px solid #E9EDF2", paddingTop: 18 }}>
+    <div style={styles.panel}>
       <div className="battle">
         <div className="battle-map">
           <h2 style={styles.battleTitle}>Матч на карте</h2>
@@ -8545,16 +8280,16 @@ function TeamfightsPanel({ match, heroById, itemCatalog }) {
           <div className="rank-scroll" style={styles.fightTabs}>
             {fights.map((f, i) => {
               const s = f.radiantGold - f.direGold;
-              const color = Math.abs(s) < 500 ? "#89939F" : s > 0 ? "#35D68A" : "#F06464";
+              const color = Math.abs(s) < 500 ? "#9AA6B3" : s > 0 ? "#35D399" : "#F06B75";
               return (
                 <button
                   key={i}
                   aria-pressed={i === index}
                   style={{
                     ...styles.fightTab,
-                    background: i === index ? "#1C242C" : "transparent",
+                    background: i === index ? "#2A3744" : "transparent",
                     borderBottomColor: i === index ? color : "transparent",
-                    color: i === index ? color : "#89939F",
+                    color: i === index ? color : "#9AA6B3",
                   }}
                   onClick={() => setOpenIndex(i)}
                 >
@@ -8588,8 +8323,8 @@ function TeamfightsPanel({ match, heroById, itemCatalog }) {
             const who = (i) => heroById(match.players?.[i]?.hero_id)?.localized_name || "Герой";
             return (
               <div style={{ marginBottom: 14 }}>
-                {st.best && <div><b style={{ color: "#35D68A" }}>Вытащил: {who(st.best.i)}</b> <span className="pf-note">{st.best.note}</span></div>}
-                {st.worst && <div><b style={{ color: "#F06464" }}>Подвёл: {who(st.worst.i)}</b> <span className="pf-note">{st.worst.note}</span></div>}
+                {st.best && <div><b style={{ color: "#35D399" }}>Вытащил: {who(st.best.i)}</b> <span className="pf-note">{st.best.note}</span></div>}
+                {st.worst && <div><b style={{ color: "#F06B75" }}>Подвёл: {who(st.worst.i)}</b> <span className="pf-note">{st.worst.note}</span></div>}
               </div>
             );
           })()}
@@ -8632,24 +8367,24 @@ function FightMap({ fights, active, bare }) {
         <g fill="none" stroke="#4A5663" strokeWidth="1.3" strokeLinejoin="round">
           <path d="M11 86V15l4-5H82" /><path d="M11 86 88 14" /><path d="M17 91H85l5-5V17" />
         </g>
-        <path d="m3 87 3-9 10-1 5 6-1 10-13 3z" fill="#1C9D68" />
+        <path d="m3 87 3-9 10-1 5 6-1 10-13 3z" fill="#20A978" />
         <path d="m79 5 13-1 5 6-2 11-10 2-7-7z" fill="#8E3D42" />
-        <g fill="#1C9D68"><path d="M9.700 59h2.600v2.600H9.700zM9.700 38h2.600v2.600H9.700zM27 68.500h2.600v2.600H27zM40 56.500h2.600v2.600H40zM42 89.700h2.600v2.600H42zM76 89.700h2.600v2.600H76z" /></g>
+        <g fill="#20A978"><path d="M9.700 59h2.600v2.600H9.700zM9.700 38h2.600v2.600H9.700zM27 68.500h2.600v2.600H27zM40 56.500h2.600v2.600H40zM42 89.700h2.600v2.600H42zM76 89.700h2.600v2.600H76z" /></g>
         <g fill="#8E3D42"><path d="M58 8.700h2.600v2.600H58zM22 8.700h2.600v2.600H22zM70 28.500h2.600v2.600H70zM57 41h2.600v2.600H57zM88.700 38h2.600v2.600h-2.600zM88.700 60h2.600v2.600h-2.600z" /></g>
 
         {others.map((p, i) => p.radiant
-          ? <circle key={`o${i}`} cx={norm(p.x)} cy={100 - norm(p.y)} r="1" fill="#35D68A" opacity="0.35" />
-          : <polygon key={`o${i}`} points={tri(norm(p.x), 100 - norm(p.y), 1.2)} fill="#F06464" opacity="0.35" />)}
+          ? <circle key={`o${i}`} cx={norm(p.x)} cy={100 - norm(p.y)} r="1" fill="#35D399" opacity="0.35" />
+          : <polygon key={`o${i}`} points={tri(norm(p.x), 100 - norm(p.y), 1.2)} fill="#F06B75" opacity="0.35" />)}
         {points.length > 0 && (
-          <circle cx={cx} cy={cy} r={radius} fill="none" stroke="#E9EDF2" strokeWidth="0.5" strokeDasharray="1.2 1.4" />
+          <circle cx={cx} cy={cy} r={radius} fill="none" stroke="#F1F4F7" strokeWidth="0.5" strokeDasharray="1.2 1.4" />
         )}
         {points.map((p, i) => p.radiant
-          ? <circle key={i} cx={norm(p.x)} cy={100 - norm(p.y)} r="2.200" fill="#35D68A" stroke="#0B0E12" strokeWidth="0.600" />
-          : <polygon key={i} points={tri(norm(p.x), 100 - norm(p.y), 2.5)} fill="#F06464" stroke="#0B0E12" strokeWidth="0.600" />)}
+          ? <circle key={i} cx={norm(p.x)} cy={100 - norm(p.y)} r="2.200" fill="#35D399" stroke="#0B0F14" strokeWidth="0.600" />
+          : <polygon key={i} points={tri(norm(p.x), 100 - norm(p.y), 2.5)} fill="#F06B75" stroke="#0B0F14" strokeWidth="0.600" />)}
       </svg>
       {!bare && <div style={styles.fightMapLegend}>
-        <span><span style={{ color: "#35D68A" }}>●</span> погибшие Radiant</span>
-        <span><span style={{ color: "#F06464" }}>▲</span> погибшие Dire</span>
+        <span><span style={{ color: "#35D399" }}>●</span> погибшие Radiant</span>
+        <span><span style={{ color: "#F06B75" }}>▲</span> погибшие Dire</span>
         <span>бледные точки: остальные драки</span>
       </div>}
     </div>
@@ -8665,19 +8400,19 @@ function FightTimeline({ fights, active, duration, roshans }) {
   return (
     <svg viewBox={`0 0 ${W} 92`} style={{ display: "block", width: "100%", height: "auto", marginTop: 14 }}
       role="img" aria-label="Шкала матча с драками и Рошаном">
-      <path d={`M0 42H${W}`} stroke="#89939F" strokeWidth="2" />
-      <path d={`M0 42H${x(active.start)}`} stroke="#E9EDF2" strokeWidth="5" />
+      <path d={`M0 42H${W}`} stroke="#9AA6B3" strokeWidth="2" />
+      <path d={`M0 42H${x(active.start)}`} stroke="#F1F4F7" strokeWidth="5" />
       {fights.map((f, i) => {
         const swing = f.radiantGold - f.direGold;
         const h = 7 + (Math.abs(swing) / biggest) * 25;
-        return <rect key={i} x={x(f.start) - 4} y={swing >= 0 ? 42 - h : 42} width="8" height={h} fill={swing >= 0 ? "#35D68A" : "#F06464"} />;
+        return <rect key={i} x={x(f.start) - 4} y={swing >= 0 ? 42 - h : 42} width="8" height={h} fill={swing >= 0 ? "#35D399" : "#F06B75"} />;
       })}
       {roshans.map((r, i) => (
-        <circle key={`r${i}`} cx={x(r.time)} cy="42" r="7" fill="#0B0E12" stroke={r.team === 2 ? "#35D68A" : "#F06464"} strokeWidth="3" />
+        <circle key={`r${i}`} cx={x(r.time)} cy="42" r="7" fill="#0B0F14" stroke={r.team === 2 ? "#35D399" : "#F06B75"} strokeWidth="3" />
       ))}
-      <path d={`m${x(active.start)} 30 12 12-12 12-12-12z`} fill="#E9EDF2" />
-      <text x="0" y="88" fill="#89939F" fontSize="18">0:00</text>
-      <text x={W} y="88" fill="#89939F" fontSize="18" textAnchor="end">{fmtClock(end)}</text>
+      <path d={`m${x(active.start)} 30 12 12-12 12-12-12z`} fill="#F1F4F7" />
+      <text x="0" y="88" fill="#9AA6B3" fontSize="18">0:00</text>
+      <text x={W} y="88" fill="#9AA6B3" fontSize="18" textAnchor="end">{fmtClock(end)}</text>
     </svg>
   );
 }
@@ -8798,9 +8533,9 @@ function FightDetail({ match, fight, heroById, itemCatalog, abilityCatalog, abil
           <div style={styles.deepHead}>
             {r.hero && <HeroIcon hero={r.hero} style={styles.deepIcon} />}
             <span style={styles.deepName}>{r.hero?.localized_name || "Герой"}</span>
-            <span style={{ fontSize: 11, color: r.i < 5 ? "#35D68A" : "#F06464" }}>{r.i < 5 ? "Radiant" : "Dire"}</span>
-            {(r.f.deaths || 0) > 0 && <span style={{ ...styles.deepBadge, color: "#F06464" }}>погиб</span>}
-            {(r.f.buybacks || 0) > 0 && <span style={{ ...styles.deepBadge, color: "#E5B33D" }}>байбэк</span>}
+            <span style={{ fontSize: 13, color: r.i < 5 ? "#35D399" : "#F06B75" }}>{r.i < 5 ? "Radiant" : "Dire"}</span>
+            {(r.f.deaths || 0) > 0 && <span style={{ ...styles.deepBadge, color: "#F06B75" }}>погиб</span>}
+            {(r.f.buybacks || 0) > 0 && <span style={{ ...styles.deepBadge, color: "#D9AE55" }}>байбэк</span>}
           </div>
           {!r.took ? (
             <div style={styles.deepLine}>Не участвовал в драке</div>
@@ -8813,7 +8548,7 @@ function FightDetail({ match, fight, heroById, itemCatalog, abilityCatalog, abil
               {Object.keys(r.used).length > 0 && <div style={styles.deepLine}>Способности: {uses(r.used, abilityName)}</div>}
               {Object.keys(r.items).length > 0 && <div style={styles.deepLine}>Предметы: {uses(r.items, itemName)}</div>}
               {(r.unused.length > 0 || r.unusedItems.length > 0) && (
-                <div style={{ ...styles.deepLine, color: "#E5B33D" }}>
+                <div style={{ ...styles.deepLine, color: "#D9AE55" }}>
                   Не использовал:{" "}
                   {[
                     ...r.unused.map((u) => (u.maybeCooldown ? `${u.name} (возможно, перезарядка)` : u.name)),
@@ -8822,7 +8557,7 @@ function FightDetail({ match, fight, heroById, itemCatalog, abilityCatalog, abil
                 </div>
               )}
               {(r.f.deaths || 0) > 0 && r.unusedItems.includes("black_king_bar") && (
-                <div style={{ ...styles.deepLine, color: "#F06464" }}>Погиб, не нажав Black King Bar</div>
+                <div style={{ ...styles.deepLine, color: "#F06B75" }}>Погиб, не нажав Black King Bar</div>
               )}
             </>
           )}
@@ -8910,7 +8645,7 @@ function TimelinePanel({ match, heroById, itemCatalog }) {
         {TIMELINE_FILTERS.map((f) => (
           <button
             key={f.key}
-            style={{ ...styles.fightTab, color: filter === f.key ? "#E9EDF2" : "#89939F", borderColor: filter === f.key ? "#35D68A" : "#1C242C" }}
+            style={{ ...styles.fightTab, color: filter === f.key ? "#F1F4F7" : "#9AA6B3", borderColor: filter === f.key ? "#35D399" : "#2A3744" }}
             onClick={() => setFilter(f.key)}
           >
             {f.label}
@@ -8922,7 +8657,7 @@ function TimelinePanel({ match, heroById, itemCatalog }) {
         {shown.map((e, i) => (
           <div key={i} style={styles.deepEvent}>
             <span style={styles.deepTime}>{fmtClock(e.time)}</span>
-            <span style={{ ...styles.deepDot, background: e.radiant ? "#35D68A" : "#F06464" }} />
+            <span style={{ ...styles.deepDot, background: e.radiant ? "#35D399" : "#F06B75" }} />
             <span>{e.text}</span>
           </div>
         ))}
@@ -8954,7 +8689,7 @@ function MacroPanel({ match, heroById }) {
             <div style={styles.deepHead}>
               {hero && <HeroIcon hero={hero} style={styles.deepIcon} />}
               <span style={styles.deepName}>{hero?.localized_name || "Герой"}</span>
-              <span style={{ fontSize: 11, color: p.player_slot < 128 ? "#35D68A" : "#F06464" }}>{p.player_slot < 128 ? "Radiant" : "Dire"}</span>
+              <span style={{ fontSize: 13, color: p.player_slot < 128 ? "#35D399" : "#F06B75" }}>{p.player_slot < 128 ? "Radiant" : "Dire"}</span>
             </div>
             <div style={styles.deepLine}>
               Смертей {p.deaths || 0}, из них вне командных драк {outside}
@@ -8983,7 +8718,7 @@ function fmtThousands(v) {
    чтобы не тянуть лишнюю зависимость. */
 function ShieldAlertIconLike() {
   return (
-    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#35D68A" strokeWidth="2.5">
+    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#35D399" strokeWidth="2.5">
       <path d="M12 2 L20 6 V12 C20 17 16 21 12 22 C8 21 4 17 4 12 V6 Z" />
     </svg>
   );
@@ -9027,9 +8762,9 @@ function PersonalReview({ match, accountId, isOwn = true, heroById, itemCatalog 
   const worst = marks[marks.length - 1];
 
   return (
-    <div style={{ ...styles.panel, borderTop: `3px solid ${won ? "#35D68A" : "#F06464"}` }}>
+    <div style={{ ...styles.panel, borderLeft: `4px solid ${won ? "#35D399" : "#F06B75"}` }}>
       <div style={styles.panelHeader}>
-        <span style={{ ...styles.panelTitle, color: won ? "#35D68A" : "#F06464" }}>
+        <span style={{ ...styles.panelTitle, color: won ? "#35D399" : "#F06B75" }}>
           {isOwn ? "Твоя игра" : me.personaname || "Игрок"}: {won ? "победа" : "поражение"}
         </span>
       </div>
@@ -9043,10 +8778,10 @@ function PersonalReview({ match, accountId, isOwn = true, heroById, itemCatalog 
           </div>
           <div style={styles.playerStatsRow}>
             {typeof me.net_worth === "number" && (
-              <span style={styles.playerStat}><Gem size={10} color="#E5B33D" /> {fmtThousands(me.net_worth)}</span>
+              <span style={styles.playerStat}><Gem size={10} color="#D9AE55" /> {fmtThousands(me.net_worth)}</span>
             )}
             {typeof me.hero_damage === "number" && (
-              <span style={styles.playerStat}><Swords size={10} color="#F06464" /> {fmtThousands(me.hero_damage)}</span>
+              <span style={styles.playerStat}><Swords size={10} color="#F06B75" /> {fmtThousands(me.hero_damage)}</span>
             )}
             {typeof me.last_hits === "number" && (
               <span style={styles.playerStat}>{me.last_hits} добито</span>
@@ -9073,14 +8808,14 @@ function PersonalReview({ match, accountId, isOwn = true, heroById, itemCatalog 
                   style={{
                     ...styles.benchFill,
                     width: `${mk.pct}%`,
-                    background: mk.pct >= 60 ? "#35D68A" : mk.pct >= 35 ? "#E5B33D" : "#F06464",
+                    background: mk.pct >= 60 ? "#35D399" : mk.pct >= 35 ? "#D9AE55" : "#F06B75",
                   }}
                 />
               </div>
               <span
                 style={{
                   ...styles.benchPct,
-                  color: mk.pct >= 60 ? "#35D68A" : mk.pct >= 35 ? "#E5B33D" : "#F06464",
+                  color: mk.pct >= 60 ? "#35D399" : mk.pct >= 35 ? "#D9AE55" : "#F06B75",
                 }}
               >
                 {mk.pct}%
@@ -9211,7 +8946,7 @@ function LaneOutcomes({ match, heroById }) {
       {lanes.map((l) => {
         const draw = Math.abs(l.diff) < 500;
         const radiantWon = l.diff > 0;
-        const color = draw ? "#89939F" : radiantWon ? "#35D68A" : "#F06464";
+        const color = draw ? "#9AA6B3" : radiantWon ? "#35D399" : "#F06B75";
         return (
           <div key={l.lane} style={styles.laneRow}>
             <div style={styles.laneHeroes}>
@@ -9323,7 +9058,7 @@ function KillMatrix({ match, heroById }) {
                     </td>
                   ))}
                   <td style={styles.killCell}>
-                    <span style={{ ...styles.killValue, color: "#E9EDF2" }}>{total}</span>
+                    <span style={{ ...styles.killValue, color: "#F1F4F7" }}>{total}</span>
                   </td>
                 </tr>
               );
@@ -9379,7 +9114,7 @@ function SkillBuild({ player, heroById }) {
                 onError={(e) => { e.currentTarget.style.visibility = "hidden"; }}
               />
             ) : (
-              <div style={{ ...styles.skillIcon, background: "#1C242C" }} />
+              <div style={{ ...styles.skillIcon, background: "#2A3744" }} />
             )}
             <span style={styles.timelineMin}>{s.level}</span>
           </div>
@@ -9391,7 +9126,7 @@ function SkillBuild({ player, heroById }) {
 
 function MatchTeam({ title, color, players, heroById, onOpenCard, itemCatalog, positions }) {
   return (
-    <div style={{ ...styles.panel, borderTop: `3px solid ${color}` }}>
+    <div style={{ ...styles.panel, borderLeft: `4px solid ${color}` }}>
       <div style={styles.panelHeader}>
         <span style={{ ...styles.panelTitle, color }}>{title}</span>
       </div>
@@ -9413,19 +9148,19 @@ function MatchTeam({ title, color, players, heroById, onOpenCard, itemCatalog, p
                 {p.personaname || (p.account_id && !String(p.account_id).startsWith("slot") ? `Игрок ${p.account_id}` : "Аноним")}
               </div>
 
-              <div style={{ ...styles.mutedText, fontSize: 11 }}>
+              <div style={{ ...styles.mutedText, fontSize: 13 }}>
                 {p.kills}/{p.deaths}/{p.assists} · KDA {kda} · {p.gold_per_min || 0} зол/мин · {p.last_hits || 0} добито
               </div>
 
               <div style={styles.playerStatsRow}>
                 {typeof p.net_worth === "number" && (
                   <span style={styles.playerStat} title="Общая ценность">
-                    <Gem size={10} color="#E5B33D" /> {fmtThousands(p.net_worth)}
+                    <Gem size={10} color="#D9AE55" /> {fmtThousands(p.net_worth)}
                   </span>
                 )}
                 {typeof p.hero_damage === "number" && (
                   <span style={styles.playerStat} title="Урон по героям">
-                    <Swords size={10} color="#F06464" /> {fmtThousands(p.hero_damage)}
+                    <Swords size={10} color="#F06B75" /> {fmtThousands(p.hero_damage)}
                   </span>
                 )}
                 {typeof p.damage_taken === "number" && (
@@ -9435,7 +9170,7 @@ function MatchTeam({ title, color, players, heroById, onOpenCard, itemCatalog, p
                 )}
                 {typeof p.tower_damage === "number" && p.tower_damage > 0 && (
                   <span style={styles.playerStat} title="Урон по строениям">
-                    <Network size={10} color="#35D68A" /> {fmtThousands(p.tower_damage)}
+                    <Network size={10} color="#35D399" /> {fmtThousands(p.tower_damage)}
                   </span>
                 )}
               </div>
@@ -9729,7 +9464,7 @@ function CaptainsModeTab({ heroes }) {
             </div>
           </div>
 
-          <p style={{ ...styles.mutedText, fontSize: 12 }}>
+          <p style={{ ...styles.mutedText, fontSize: 14 }}>
             {hints
               ? "На каждом ходу увидишь, кого стоит взять или забанить и почему."
               : "Подсказок не будет — разбор ошибок и удачных решений покажем в конце."}
@@ -9751,7 +9486,7 @@ function CaptainsModeTab({ heroes }) {
             {finished ? "Драфт завершён" : `Ход ${step + 1} из ${CM_SEQUENCE.length}`}
           </div>
           {!finished && (
-            <div style={{ ...styles.cmTurn, color: isMyTurn ? "#35D68A" : "#89939F" }}>
+            <div style={{ ...styles.cmTurn, color: isMyTurn ? "#35D399" : "#9AA6B3" }}>
               {isMyTurn ? "Твой ход" : "Ход соперника"} ·{" "}
               {currentAction === "ban" ? "бан" : "пик"} ·{" "}
               {currentSide === "radiant" ? "Radiant" : "Dire"}
@@ -9771,14 +9506,14 @@ function CaptainsModeTab({ heroes }) {
       </div>
 
       <div className="two-col" style={styles.twoCol}>
-        <CmTeamPanel title="Radiant" color="#35D68A" ids={picks.radiant} heroById={heroById} mine={side === "radiant"} />
-        <CmTeamPanel title="Dire" color="#F06464" ids={picks.dire} heroById={heroById} mine={side === "dire"} />
+        <CmTeamPanel title="Radiant" color="#35D399" ids={picks.radiant} heroById={heroById} mine={side === "radiant"} />
+        <CmTeamPanel title="Dire" color="#F06B75" ids={picks.dire} heroById={heroById} mine={side === "dire"} />
       </div>
 
       {bans.length > 0 && (
         <div style={styles.panel}>
           <div style={styles.panelHeader}>
-            <span style={{ ...styles.panelTitle, color: "#F06464" }}>Забанены ({bans.length})</span>
+            <span style={{ ...styles.panelTitle, color: "#F06B75" }}>Забанены ({bans.length})</span>
           </div>
           <div style={styles.cmBanRow}>
             {bans.map((id) => {
@@ -9834,7 +9569,7 @@ function CaptainsModeTab({ heroes }) {
 
           <div style={styles.panel}>
             <div style={styles.searchWrap}>
-              <Search size={14} color="#89939F" />
+              <Search size={14} color="#9AA6B3" />
               <input
                 style={styles.searchInput}
                 placeholder="Найти героя…"
@@ -9892,10 +9627,10 @@ function CmVerdict({ radiant, dire, side, pairWinRate, heroById }) {
   const margin = Math.abs(radiantShare - 0.5) * 200;
   const equal = margin < 3;
   const youWin = radiantFavoured === (side === "radiant");
-  const color = equal ? "#89939F" : youWin ? "#35D68A" : "#F06464";
+  const color = equal ? "#9AA6B3" : youWin ? "#35D399" : "#F06B75";
 
   return (
-    <div style={{ ...styles.panel, borderTop: `3px solid ${color}` }}>
+    <div style={{ ...styles.panel, borderLeft: `4px solid ${color}` }}>
       <div style={styles.panelHeader}>
         <span style={{ ...styles.panelTitle, color }}>Итог драфта</span>
       </div>
@@ -9914,13 +9649,13 @@ function CmVerdict({ radiant, dire, side, pairWinRate, heroById }) {
             <div style={{ ...styles.cmVerdictFill, width: `${Math.round(radiantShare * 100)}%` }} />
           </div>
           <div style={styles.cmVerdictLegend}>
-            <span style={{ color: "#35D68A" }}>Radiant {Math.round(radiantShare * 100)}%</span>
-            <span style={{ color: "#F06464" }}>Dire {100 - Math.round(radiantShare * 100)}%</span>
+            <span style={{ color: "#35D399" }}>Radiant {Math.round(radiantShare * 100)}%</span>
+            <span style={{ color: "#F06B75" }}>Dire {100 - Math.round(radiantShare * 100)}%</span>
           </div>
         </div>
       </div>
 
-      <div style={{ ...styles.mutedText, fontSize: 11, marginTop: 8 }}>
+      <div style={{ ...styles.mutedText, fontSize: 13, marginTop: 8 }}>
         По {phases.fightPairs} парам героев из {radiant.length * dire.length} возможных
       </div>
 
@@ -9930,7 +9665,7 @@ function CmVerdict({ radiant, dire, side, pairWinRate, heroById }) {
 
 function CmTeamPanel({ title, color, ids, heroById, mine }) {
   return (
-    <div style={{ ...styles.panel, borderTop: `3px solid ${color}` }}>
+    <div style={{ ...styles.panel, borderLeft: `4px solid ${color}` }}>
       <div style={styles.panelHeader}>
         <span style={{ ...styles.panelTitle, color }}>{title}</span>
         {mine && <span style={styles.cmYou}>ты</span>}
@@ -9946,7 +9681,7 @@ function CmTeamPanel({ title, color, ids, heroById, mine }) {
                 <span style={styles.matchupName}>{h.localized_name}</span>
               </>
             ) : (
-              <span style={{ ...styles.mutedText, fontSize: 12 }}>—</span>
+              <span style={{ ...styles.mutedText, fontSize: 14 }}>—</span>
             )}
           </div>
         );
@@ -9993,7 +9728,7 @@ function CmReview({ history, heroById, side }) {
                 <span style={styles.matchupName}>
                   {h.action === "ban" ? "Бан" : "Пик"} {hero.localized_name}
                 </span>
-                <span style={{ ...styles.rolePct, color: "#35D68A" }}>лучший вариант</span>
+                <span style={{ ...styles.rolePct, color: "#35D399" }}>лучший вариант</span>
               </div>
             );
           })}
@@ -10014,7 +9749,7 @@ function CmReview({ history, heroById, side }) {
                   <span style={styles.matchupName}>
                     {h.action === "ban" ? "Бан" : "Пик"} {hero.localized_name}
                   </span>
-                  <span style={{ ...styles.rolePct, color: "#F06464" }}>
+                  <span style={{ ...styles.rolePct, color: "#F06B75" }}>
                     −{Math.round(h.loss * 100)}%
                   </span>
                 </div>
@@ -10096,19 +9831,19 @@ function CompareTab({ heroes }) {
         )}
         {!leftLoading && headToHead && (
           <div style={styles.h2hRow}>
-            <span style={{ ...styles.h2hSide, color: headToHead.winRate >= 0.5 ? "#35D68A" : "#89939F" }}>
+            <span style={{ ...styles.h2hSide, color: headToHead.winRate >= 0.5 ? "#35D399" : "#9AA6B3" }}>
               {(headToHead.winRate * 100).toFixed(1)}%
             </span>
             <div style={styles.h2hBarTrack}>
               <div style={{ ...styles.h2hBarFill, width: `${headToHead.winRate * 100}%` }} />
             </div>
-            <span style={{ ...styles.h2hSide, color: headToHead.winRate < 0.5 ? "#35D68A" : "#89939F" }}>
+            <span style={{ ...styles.h2hSide, color: headToHead.winRate < 0.5 ? "#35D399" : "#9AA6B3" }}>
               {((1 - headToHead.winRate) * 100).toFixed(1)}%
             </span>
           </div>
         )}
         {headToHead && (
-          <div style={{ ...styles.mutedText, fontSize: 11, textAlign: "center", marginTop: 6 }}>
+          <div style={{ ...styles.mutedText, fontSize: 13, textAlign: "center", marginTop: 6 }}>
             По {headToHead.games} проф. матчам, где герои встречались
           </div>
         )}
@@ -10123,11 +9858,11 @@ function CompareTab({ heroes }) {
           const rWins = row.l != null && row.r != null && row.l !== row.r && !lWins;
           return (
             <div key={row.label} style={styles.compareRow}>
-              <span style={{ ...styles.compareVal, color: lWins ? "#35D68A" : "#E9EDF2" }}>
+              <span style={{ ...styles.compareVal, color: lWins ? "#35D399" : "#F1F4F7" }}>
                 {row.fmt(row.l)}
               </span>
               <span style={styles.compareLabel}>{row.label}</span>
-              <span style={{ ...styles.compareVal, textAlign: "right", color: rWins ? "#35D68A" : "#E9EDF2" }}>
+              <span style={{ ...styles.compareVal, textAlign: "right", color: rWins ? "#35D399" : "#F1F4F7" }}>
                 {row.fmt(row.r)}
               </span>
             </div>
@@ -10193,60 +9928,60 @@ function DeepComparePanels({ left, right, leftMatchups, rightMatchups, heroes })
 
   return (
     <>
-      <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
+      <div style={{ ...styles.panel, borderLeft: "4px solid #D9AE55" }}>
         <div style={styles.panelHeader}>
-          <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>Винрейт по рангам</span>
+          <span style={{ ...styles.panelTitle, color: "#D9AE55" }}>Винрейт по рангам</span>
         </div>
         <div style={{ width: "100%", height: 240 }}>
           <ResponsiveContainer>
             <BarChart data={rankData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
-              <XAxis dataKey="rank" tick={{ fill: "#89939F", fontSize: 10 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
-              <YAxis domain={[0, 70]} tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#2A3744" vertical={false} />
+              <XAxis dataKey="rank" tick={{ fill: "#9AA6B3", fontSize: 13 }} axisLine={{ stroke: "#2A3744" }} tickLine={false} />
+              <YAxis domain={[0, 70]} tick={{ fill: "#9AA6B3", fontSize: 13 }} axisLine={false} tickLine={false} unit="%" />
               <Tooltip isAnimationActive={false}
-                contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
-                    itemStyle={{ color: "#E9EDF2" }}
+                contentStyle={{ background: "#202B36", border: "1px solid #2A3744", borderRadius: 10, fontSize: 14, padding: "8px 12px" }}
+                    itemStyle={{ color: "#F1F4F7" }}
                     cursor={{ fill: "rgba(53,214,138,0.10)" }}
-                labelStyle={{ color: "#E9EDF2" }}
+                labelStyle={{ color: "#F1F4F7" }}
               />
-              <Bar isAnimationActive={false} dataKey={left.localized_name} fill="#35D68A" radius={[3, 3, 0, 0]} />
-              <Bar isAnimationActive={false} dataKey={right.localized_name} fill="#E5B33D" radius={[3, 3, 0, 0]} />
+              <Bar isAnimationActive={false} dataKey={left.localized_name} fill="#35D399" radius={[3, 3, 0, 0]} />
+              <Bar isAnimationActive={false} dataKey={right.localized_name} fill="#D9AE55" radius={[3, 3, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
         <div style={styles.compareLegend}>
-          <span style={styles.legendItem}><span style={{ ...styles.legendLine, background: "#35D68A" }} /> {left.localized_name}</span>
-          <span style={styles.legendItem}><span style={{ ...styles.legendLine, background: "#E5B33D" }} /> {right.localized_name}</span>
+          <span style={styles.legendItem}><span style={{ ...styles.legendLine, background: "#35D399" }} /> {left.localized_name}</span>
+          <span style={styles.legendItem}><span style={{ ...styles.legendLine, background: "#D9AE55" }} /> {right.localized_name}</span>
         </div>
       </div>
 
       <div className="two-col" style={styles.twoCol}>
-        <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
+        <div style={{ ...styles.panel, borderLeft: "4px solid #D9AE55" }}>
           <div style={styles.panelHeader}>
-            <span style={{ ...styles.panelTitle, color: "#F06464" }}>Общие проблемы</span>
+            <span style={{ ...styles.panelTitle, color: "#F06B75" }}>Общие проблемы</span>
           </div>
           {shared.length === 0 && <div style={styles.emptyState}>Общих сложных матчапов не нашлось.</div>}
           {shared.map((s) => (
             <div key={s.enemy.id} style={styles.roleRow}>
               <HeroIcon hero={s.enemy} style={styles.matchupIcon} />
               <span style={styles.matchupName}>{s.enemy.localized_name}</span>
-              <span style={{ ...styles.matchupPct, color: "#F06464" }}>
+              <span style={{ ...styles.matchupPct, color: "#F06B75" }}>
                 {(s.lw * 100).toFixed(0)}% / {(s.rw * 100).toFixed(0)}%
               </span>
             </div>
           ))}
         </div>
 
-        <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
+        <div style={{ ...styles.panel, borderLeft: "4px solid #D9AE55" }}>
           <div style={styles.panelHeader}>
-            <span style={{ ...styles.panelTitle, color: "#35D68A" }}>Общие жертвы</span>
+            <span style={{ ...styles.panelTitle, color: "#35D399" }}>Общие жертвы</span>
           </div>
           {victims.length === 0 && <div style={styles.emptyState}>Общих удобных матчапов не нашлось.</div>}
           {victims.map((s) => (
             <div key={s.enemy.id} style={styles.roleRow}>
               <HeroIcon hero={s.enemy} style={styles.matchupIcon} />
               <span style={styles.matchupName}>{s.enemy.localized_name}</span>
-              <span style={{ ...styles.matchupPct, color: "#35D68A" }}>
+              <span style={{ ...styles.matchupPct, color: "#35D399" }}>
                 {(s.lw * 100).toFixed(0)}% / {(s.rw * 100).toFixed(0)}%
               </span>
             </div>
@@ -10287,7 +10022,7 @@ function ComparePicker({ heroes, selectedId, onSelect, align }) {
           <div style={styles.menuBackdrop} onClick={() => setOpen(false)} />
           <div style={{ ...styles.dropdown, left: align === "right" ? "auto" : 0, right: align === "right" ? 0 : "auto" }}>
             <div style={styles.dropdownSearch}>
-              <Search size={14} color="#89939F" />
+              <Search size={14} color="#9AA6B3" />
               <input
                 autoFocus
                 style={styles.dropdownInput}
@@ -10304,7 +10039,7 @@ function ComparePicker({ heroes, selectedId, onSelect, align }) {
                   onClick={() => { onSelect(h.id); setOpen(false); setQuery(""); }}
                 >
                   <HeroIcon hero={h} style={styles.dropdownIcon} />
-                  <span style={{ fontSize: 13 }}>{h.localized_name}</span>
+                  <span style={{ fontSize: 14 }}>{h.localized_name}</span>
                 </div>
               ))}
             </div>
@@ -10316,42 +10051,43 @@ function ComparePicker({ heroes, selectedId, onSelect, align }) {
 }
 
 /* Единая шкала цвета текста — на все страницы:
-   #E9EDF2  заголовки, значения, важные числа
-   #E9EDF2  основной текст, описания
-   #89939F  подписи, второстепенное
-   #35D68A  акцент (заголовки разделов, иконки)
-   #35D68A / #F06464  положительное / отрицательное
-   #E5B33D  премиум
+   #F1F4F7  заголовки, значения, важные числа
+   #F1F4F7  основной текст, описания
+   #9AA6B3  подписи, второстепенное
+   #35D399  акцент (заголовки разделов, иконки)
+   #35D399 / #F06B75  положительное / отрицательное
+   #D9AE55  премиум
    Цвета атрибутов героев (ATTR) — отдельная смысловая шкала, к тексту не относится. */
 const styles = {
+  menuBackdrop: { position: "fixed", inset: 0, zIndex: 40 },
   crashWrap: {
     minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center",
-    padding: 20, background: "#0B0E12",
+    padding: 20, background: "#0B0F14",
   },
   crashCard: {
-    maxWidth: 560, width: "100%", background: "#141920", border: "1px solid #5A2C30",
-    borderRadius: 14, padding: 22, color: "#E9EDF2", fontFamily: "'Onest', sans-serif",
+    maxWidth: 560, width: "100%", background: "#202B36", border: "1px solid #5A2C30",
+    borderRadius: 14, padding: 22, color: "#F1F4F7", fontFamily: "'Onest', sans-serif",
   },
   crashTitle: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 22, marginBottom: 8 },
-  crashText: { fontSize: 13, color: "#E9EDF2", lineHeight: 1.5, marginBottom: 12 },
+  crashText: { fontSize: 14, color: "#F1F4F7", lineHeight: 1.5, marginBottom: 12 },
   crashPre: {
-    background: "#0B0E12", border: "1px solid #1C242C", borderRadius: 8, padding: 12,
-    fontSize: 12, color: "#F06464", whiteSpace: "pre-wrap", wordBreak: "break-word",
+    background: "#0B0F14", border: "1px solid #2A3744", borderRadius: 8, padding: 12,
+    fontSize: 14, color: "#F06B75", whiteSpace: "pre-wrap", wordBreak: "break-word",
     maxHeight: 200, overflow: "auto",
   },
   crashBtn: {
-    marginTop: 14, background: "transparent", border: "1px solid #2E3843", color: "#E9EDF2",
-    fontSize: 13, padding: "9px 16px", borderRadius: 10, cursor: "pointer",
+    marginTop: 14, background: "transparent", border: "1px solid #3A4857", color: "#F1F4F7",
+    fontSize: 14, padding: "9px 16px", borderRadius: 10, cursor: "pointer",
   },
   /* toast */
   toast: {
     position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", zIndex: 200,
     display: "flex", alignItems: "center", gap: 10, background: "#24181B", border: "1px solid #5A2C30",
-    color: "#E9EDF2", borderRadius: 10, padding: "11px 14px", fontSize: 13,
+    color: "#F1F4F7", borderRadius: 10, padding: "11px 14px", fontSize: 14,
     boxShadow: "0 12px 30px rgba(0,0,0,0.55)", maxWidth: "min(420px, calc(100vw - 32px))",
     animation: "toastIn 0.2s ease-out",
   },
-  toastClose: { background: "transparent", border: "none", color: "#89939F", cursor: "pointer", display: "flex", padding: 2 },
+  toastClose: { background: "transparent", border: "none", color: "#9AA6B3", cursor: "pointer", display: "flex", padding: 2 },
 
   /* tour */
   tourBackdrop: {
@@ -10359,139 +10095,120 @@ const styles = {
     display: "flex", alignItems: "center", justifyContent: "center", padding: 20,
   },
   tourCard: {
-    position: "relative", background: "#141920", border: "1px solid #1C242C", borderRadius: 16,
+    position: "relative", background: "#202B36", border: "1px solid #2A3744", borderRadius: 16,
     padding: "28px 26px 22px", width: "min(420px, 92vw)", textAlign: "center",
     boxShadow: "0 24px 60px rgba(0,0,0,0.6)",
   },
   tourClose: {
     position: "absolute", top: 12, right: 12, background: "transparent", border: "none",
-    color: "#89939F", cursor: "pointer", display: "flex", padding: 4,
+    color: "#9AA6B3", cursor: "pointer", display: "flex", padding: 4,
   },
   tourIconBadge: {
     width: 52, height: 52, borderRadius: 14, margin: "0 auto 14px",
     display: "flex", alignItems: "center", justifyContent: "center",
-    background: "#1C242C",
-    border: "1px solid #2E3843",
+    background: "#2A3744",
+    border: "1px solid #3A4857",
   },
   tourTitle: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 20, marginBottom: 8 },
-  tourText: { fontSize: 13, color: "#E9EDF2", lineHeight: 1.55 },
+  tourText: { fontSize: 14, color: "#F1F4F7", lineHeight: 1.55 },
   tourDots: { display: "flex", gap: 6, justifyContent: "center", margin: "18px 0 16px" },
   tourDot: { width: 7, height: 7, borderRadius: "50%" },
   tourBtnRow: { display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" },
-  tourSkip: { background: "transparent", border: "none", color: "#89939F", fontSize: 12, cursor: "pointer" },
-  tourGo: { background: "transparent", border: "1px solid #2E3843", color: "#E9EDF2", fontSize: 14, minHeight: 42, padding: "0 16px", borderRadius: 6, cursor: "pointer" },
+  tourSkip: { background: "transparent", border: "none", color: "#9AA6B3", fontSize: 14, cursor: "pointer" },
+  tourGo: { whiteSpace: "nowrap", background: "transparent", border: "1px solid #3A4857", color: "#F1F4F7", fontSize: 14, minHeight: 42, padding: "0 16px", borderRadius: 0, cursor: "pointer" },
 
   /* compare */
   compareHeadRow: { display: "flex", alignItems: "center", gap: 12 },
-  compareLegend: { display: "flex", gap: 16, justifyContent: "center", fontSize: 11, color: "#89939F", marginTop: 6, flexWrap: "wrap" },
-  compareVs: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 28, color: "#89939F", flexShrink: 0 },
-  compareCard: { width: "100%", display: "flex", flexDirection: "column", gap: 8, padding: 0, background: "transparent", border: "none", cursor: "pointer", color: "#E9EDF2", textAlign: "left" },
+  compareLegend: { display: "flex", gap: 16, justifyContent: "center", fontSize: 13, color: "#9AA6B3", marginTop: 6, flexWrap: "wrap" },
+  compareVs: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 28, color: "#9AA6B3", flexShrink: 0 },
+  compareCard: { width: "100%", display: "flex", flexDirection: "column", gap: 8, padding: 0, background: "transparent", border: "none", cursor: "pointer", color: "#F1F4F7", textAlign: "left" },
   comparePortrait: { width: "100%", maxWidth: 420, height: "auto", aspectRatio: "16 / 9", objectFit: "cover" },
   compareName: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 34, lineHeight: 1 },
-  compareRow: { display: "flex", alignItems: "center", gap: 10, minHeight: 48, borderBottom: "1px solid #1C242C" },
+  compareRow: { display: "flex", alignItems: "center", gap: 10, minHeight: 48, borderBottom: "1px solid #2A3744" },
   compareVal: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, width: 96, flexShrink: 0 },
-  compareLabel: { flex: 1, textAlign: "center", fontSize: 14, color: "#89939F" },
+  compareLabel: { flex: 1, textAlign: "center", fontSize: 14, color: "#9AA6B3" },
   h2hRow: { display: "flex", alignItems: "center", gap: 12 },
   h2hSide: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 44, lineHeight: 1, flexShrink: 0 },
-  h2hBarTrack: { flex: 1, height: 8, background: "#F06464", overflow: "hidden", minWidth: 40 },
-  h2hBarFill: { height: "100%", background: "#35D68A" },
+  h2hBarTrack: { flex: 1, height: 8, background: "#F06B75", overflow: "hidden", minWidth: 40 },
+  h2hBarFill: { height: "100%", background: "#35D399" },
 
   /* reference */
   abilityRow: {
-    display: "flex", gap: 12, padding: "12px 0", borderBottom: "1px solid #1C242C", alignItems: "flex-start",
+    display: "flex", gap: 12, padding: "12px 0", borderBottom: "1px solid #2A3744", alignItems: "flex-start",
   },
-  abilityIcon: { width: 42, height: 42, borderRadius: 8, flexShrink: 0, background: "#0B0E12" },
-  itemIconLg: { width: 48, height: 36, borderRadius: 6, objectFit: "cover", flexShrink: 0, background: "#0B0E12" },
+  abilityIcon: { width: 42, height: 42, borderRadius: 8, flexShrink: 0, background: "#0B0F14" },
+  itemIconLg: { width: 48, height: 36, borderRadius: 6, objectFit: "cover", flexShrink: 0, background: "#0B0F14" },
   abilityName: { fontWeight: 600, fontSize: 17, marginBottom: 4 },
-  abilityDesc: { fontSize: 14, color: "#89939F", lineHeight: 1.5 },
-  abilityMeta: { fontSize: 13, color: "#89939F", marginTop: 4 },
-  itemCost: { fontSize: 11, color: "#E5B33D", fontWeight: 600, marginLeft: 6 },
+  abilityDesc: { fontSize: 14, color: "#9AA6B3", lineHeight: 1.5 },
+  abilityMeta: { fontSize: 14, color: "#9AA6B3", marginTop: 4 },
+  itemCost: { fontSize: 13, color: "#D9AE55", fontWeight: 600, marginLeft: 6 },
 
   /* patches */
-  patchBlock: { borderBottom: "1px solid #1C242C" },
+  patchBlock: { borderBottom: "1px solid #2A3744" },
   patchRowBtn: {
     display: "flex", alignItems: "center", gap: 10, padding: "11px 0", width: "100%",
-    background: "transparent", border: "none", color: "#E9EDF2", cursor: "pointer", textAlign: "left",
+    background: "transparent", border: "none", color: "#F1F4F7", cursor: "pointer", textAlign: "left",
   },
   patchBullet: {
     width: 4, height: 4, borderRadius: "50%", background: "#5B6672", flexShrink: 0, marginTop: 7,
   },
-  langDivider: { width: 1, background: "#1C242C", margin: "10px 0" },
-  localeStatus: { fontSize: 13, color: "#89939F" },
-  localeError: { borderLeft: "3px solid #F06464", padding: "4px 0 4px 12px", fontSize: 14, color: "#E9EDF2" },
-  localeTried: { marginTop: 6, fontSize: 10, color: "#E9EDF2", wordBreak: "break-all", lineHeight: 1.5 },
-  origName: { fontSize: 11, color: "#89939F", marginBottom: 4 },
+  langDivider: { width: 1, background: "#2A3744", margin: "10px 0" },
+  localeStatus: { fontSize: 14, color: "#9AA6B3" },
+  localeError: { borderLeft: "3px solid #F06B75", padding: "4px 0 4px 12px", fontSize: 14, color: "#F1F4F7" },
+  localeTried: { marginTop: 6, fontSize: 13, color: "#F1F4F7", wordBreak: "break-all", lineHeight: 1.5 },
+  origName: { fontSize: 13, color: "#9AA6B3", marginBottom: 4 },
 
   /* premium */
-  premiumLockCard: { borderTop: "2px solid #E5B33D", padding: "18px 0 4px" },
+  premiumLockCard: { background: "linear-gradient(240deg, transparent 21px, #171F28 21.5px)", borderLeft: "4px solid #D9AE55", padding: "20px 22px" },
   premiumLockHead: { display: "flex", alignItems: "center", gap: 8, marginBottom: 8 },
-  savedDraftRow: { display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #1C242C" },
+  savedDraftRow: { display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #2A3744" },
   savedDraftIcons: { display: "flex", alignItems: "center", gap: 3, flex: 1, flexWrap: "wrap", minWidth: 0 },
   savedDraftIcon: { width: 20, height: 20, borderRadius: 4 },
-  savedVs: { fontSize: 10, color: "#89939F", margin: "0 4px" },
+  savedVs: { fontSize: 13, color: "#9AA6B3", margin: "0 4px" },
 
   /* patches (legacy row, kept for spacing) */
   patchName: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 30, lineHeight: 1 },
-  patchCurrent: { fontSize: 13, color: "#35D68A", fontWeight: 600 },
-  patchDate: { marginLeft: "auto", fontSize: 14, color: "#89939F" },
+  patchCurrent: { fontSize: 14, color: "#35D399", fontWeight: 600 },
+  patchDate: { marginLeft: "auto", fontSize: 14, color: "#9AA6B3" },
 
   /* pricing */
   pricingHead: { maxWidth: 620 },
   pricingTitle: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 64, lineHeight: 0.95, margin: "0 0 8px" },
   pricingGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "28px 40px" },
   pricingPrice: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 72, lineHeight: 1, marginBottom: 14 },
-  pricingPer: { fontFamily: "'Onest', sans-serif", fontSize: 15, color: "#89939F", fontWeight: 400 },
-  pricingRow: { display: "flex", gap: 10, alignItems: "flex-start", fontSize: 15, padding: "10px 0", lineHeight: 1.45, borderBottom: "1px solid #1C242C" },
+  pricingPer: { fontFamily: "'Onest', sans-serif", fontSize: 15, color: "#9AA6B3", fontWeight: 400 },
+  pricingRow: { display: "flex", gap: 10, alignItems: "flex-start", fontSize: 15, padding: "10px 0", lineHeight: 1.45, borderBottom: "1px solid #2A3744" },
 
-  page: { minHeight: "100vh", width: "100%", overflowX: "clip", backgroundColor: "#0B0E12", color: "#E9EDF2", fontFamily: "'Onest', sans-serif" },
+  page: { minHeight: "100vh", width: "100%", overflowX: "clip", backgroundColor: "#0B0F14", color: "#F1F4F7", fontFamily: "'Onest', sans-serif" },
 
-  menuTrigger: {
-    display: "flex", alignItems: "center", gap: 8, background: "#0B0E12", border: "1px solid #1C242C",
-    borderRadius: 10, padding: "9px 14px", color: "#E9EDF2", fontSize: 13, cursor: "pointer",
-  },
-  menuBackdrop: { position: "fixed", inset: 0, zIndex: 40 },
-  menuDropdown: {
-    position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 50, minWidth: 220, maxWidth: "calc(100vw - 32px)",
-    background: "#141920", border: "1px solid #1C242C", borderRadius: 12, padding: 6,
-    boxShadow: "0 20px 50px rgba(0,0,0,0.55)", display: "flex", flexDirection: "column", gap: 2,
-  },
-  menuGroupTitle: {
-    fontSize: 10, color: "#89939F", letterSpacing: "0.06em",
-    padding: "10px 12px 4px", fontFamily: "'Onest', sans-serif", fontWeight: 700,
-  },
-  menuItem: {
-    display: "flex", alignItems: "center", gap: 10, background: "transparent", border: "none",
-    color: "#89939F", fontSize: 13, padding: "10px 12px", borderRadius: 8, cursor: "pointer", textAlign: "left",
-  },
-  menuItemActive: { background: "#1C242C", color: "#E9EDF2" },
 
-  centerMsg: { display: "flex", alignItems: "center", justifyContent: "center", padding: "60px 0", color: "#89939F" },
-  errorBox: { background: "#24181B", border: "1px solid #F06464", color: "#E9EDF2", borderRadius: 8, padding: 16 },
+  centerMsg: { display: "flex", alignItems: "center", justifyContent: "center", padding: "60px 0", color: "#9AA6B3" },
+  errorBox: { background: "#24181B", border: "1px solid #F06B75", color: "#F1F4F7", borderRadius: 8, padding: 16 },
 
   homeTitle: { margin: 0, fontWeight: 800, fontSize: "clamp(34px, 4.2vw, 54px)", lineHeight: 1.05, letterSpacing: "-0.028em", textWrap: "balance" },
-  homeTagline: { maxWidth: 390, fontSize: 17, lineHeight: 1.45, color: "#E9EDF2", margin: "16px 0 0" },
+  homeTagline: { maxWidth: 390, fontSize: 17, lineHeight: 1.45, color: "#F1F4F7", margin: "16px 0 0" },
   homeCta: {
-    display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 20, minHeight: 46,
-    background: "#35D68A", border: "none", color: "#0B0E12", fontWeight: 600, fontSize: 15,
-    padding: "0 22px", borderRadius: 6, cursor: "pointer",
+    display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 20, minHeight: 50,
+    background: "linear-gradient(240deg, transparent 10px, #35D399 10.5px)", border: "none", color: "#06130E", fontWeight: 700, fontSize: 16,
+    padding: "0 26px", borderRadius: 0, cursor: "pointer",
   },
   homeGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: 20, marginTop: 20 },
-  homeSearchWrap: { display: "flex", alignItems: "center", gap: 10, height: 48, padding: "0 16px", borderRadius: 10, background: "#0B0E12" },
-  homeSearchInput: { flex: 1, minWidth: 0, height: 44, background: "transparent", border: "none", color: "#E9EDF2", fontFamily: "inherit" },
+  homeSearchWrap: { display: "flex", alignItems: "center", gap: 10, height: 48, padding: "0 16px", borderRadius: 10, background: "#0B0F14" },
+  homeSearchInput: { flex: 1, minWidth: 0, height: 44, background: "transparent", border: "none", color: "#F1F4F7", fontFamily: "inherit" },
   homeSearchResults: {
     position: "absolute", top: 54, left: 0, right: 0, zIndex: 20, padding: 6, borderRadius: 10,
-    background: "#141920", border: "1px solid #2E3843",
+    background: "#202B36", border: "1px solid #3A4857",
   },
   homeActions: { display: "flex", gap: 10, flexWrap: "wrap", marginTop: 20 },
   homeSecondary: {
-    minHeight: 46, padding: "0 22px", border: "none", borderRadius: 10, background: "#0B0E12", color: "#E9EDF2",
-    fontWeight: 600, fontSize: 15, cursor: "pointer",
+    minHeight: 50, padding: "0 26px", border: "none", borderRadius: 0, background: "linear-gradient(240deg, transparent 10px, #2A3744 10.5px)", color: "#F1F4F7",
+    fontWeight: 700, fontSize: 16, cursor: "pointer",
   },
 
   layout: { display: "grid", gridTemplateColumns: "260px minmax(0, 1fr)", gap: 20, alignItems: "start" },
   sidebar: { display: "flex", flexDirection: "column", gap: 8, minWidth: 0 },
   chipList: { display: "flex", flexDirection: "column", maxHeight: "min(640px, calc(100vh - 160px))", overflowY: "auto" },
-  heroChip: { display: "flex", alignItems: "center", gap: 10, minHeight: 42, padding: "4px 8px", border: "none", borderBottom: "1px solid #1C242C", borderLeft: "3px solid transparent", borderRadius: 0, cursor: "pointer", textAlign: "left", color: "#E9EDF2", flexShrink: 0 },
+  heroChip: { display: "flex", alignItems: "center", gap: 10, minHeight: 42, padding: "4px 8px", border: "none", borderBottom: "1px solid #2A3744", borderLeft: "3px solid transparent", borderRadius: 0, cursor: "pointer", textAlign: "left", color: "#F1F4F7", flexShrink: 0 },
   heroChipIcon: { width: 28, height: 28, flexShrink: 0 },
   heroChipName: { fontSize: 15, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   attrBadge: { width: 8, height: 8, borderRadius: "50%", flexShrink: 0 },
@@ -10500,187 +10217,187 @@ const styles = {
   statsGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "16px 24px", marginTop: 18 },
   statBox: { minWidth: 0 },
   statValue: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 40, lineHeight: 1 },
-  statLabel: { fontSize: 13, color: "#89939F", marginTop: 2 },
-  twoCol: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "28px 40px", minWidth: 0 },
-  panel: { background: "transparent", border: "none", borderTop: "2px solid #E9EDF2", borderRadius: 0, padding: "18px 0 4px", minWidth: 0 },
+  statLabel: { fontSize: 14, color: "#9AA6B3", marginTop: 2 },
+  twoCol: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, minWidth: 0 },
+  panel: { background: "linear-gradient(240deg, transparent 21px, #171F28 21.5px)", padding: "clamp(18px, 2.2vw, 26px) clamp(16px, 2.4vw, 28px)", minWidth: 0 },
   panelHeader: { display: "flex", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" },
-  panelTitle: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 32, lineHeight: 1, color: "#E9EDF2" },
-  mutedText: { fontSize: 13, color: "#89939F" },
-  matchupRow: { display: "flex", alignItems: "center", gap: 12, minHeight: 46, padding: "4px 0", borderBottom: "1px solid #1C242C" },
+  panelTitle: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 32, lineHeight: 1, color: "#F1F4F7" },
+  mutedText: { fontSize: 14, color: "#9AA6B3" },
+  matchupRow: { display: "flex", alignItems: "center", gap: 12, minHeight: 46, padding: "4px 0", borderBottom: "1px solid #2A3744" },
   matchupIcon: { width: 32, height: 32, objectFit: "cover", flexShrink: 0 },
   itemCatGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 16, marginTop: 4 },
   itemCatCol: { display: "flex", flexDirection: "column", gap: 6 },
-  itemCatLabel: { fontSize: 11, color: "#89939F", letterSpacing: "0.03em", marginBottom: 4 },
+  itemCatLabel: { fontSize: 13, color: "#9AA6B3", letterSpacing: "0.03em", marginBottom: 4 },
   itemRow: { display: "flex", alignItems: "center", gap: 8 },
-  itemIcon: { width: 28, height: 21, borderRadius: 4, objectFit: "cover", flexShrink: 0, background: "#0B0E12" },
-  itemName: { fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  itemIcon: { width: 28, height: 21, borderRadius: 4, objectFit: "cover", flexShrink: 0, background: "#0B0F14" },
+  itemName: { fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   matchupName: { fontSize: 15, fontWeight: 600, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   matchupPct: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1, whiteSpace: "nowrap", flexShrink: 0 },
-  body: { maxWidth: 1120, margin: "0 auto", display: "flex", flexDirection: "column", gap: 28, minWidth: 0, width: "100%" },
+  body: { maxWidth: 1180, margin: "0 auto", display: "flex", flexDirection: "column", gap: 22, minWidth: 0, width: "100%" },
   heroSelectWrap: { position: "relative", display: "flex", alignItems: "center", gap: 10 },
-  heroSelectBtn: { display: "flex", alignItems: "center", gap: 12, background: "transparent", border: "none", padding: 0, cursor: "pointer", color: "#E9EDF2" },
+  heroSelectBtn: { display: "flex", alignItems: "center", gap: 12, background: "transparent", border: "none", padding: 0, cursor: "pointer", color: "#F1F4F7" },
   heroSelectIcon: { width: 40, height: 40 },
   heroSelectName: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 40, lineHeight: 1 },
   dropdown: {
-    position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 45, width: "min(280px, 90vw)", background: "#141920",
-    border: "1px solid #1C242C", borderRadius: 10, boxShadow: "0 12px 30px rgba(0,0,0,0.5)", overflow: "hidden",
+    position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 45, width: "min(280px, 90vw)", background: "#202B36",
+    border: "1px solid #2A3744", borderRadius: 10, boxShadow: "0 12px 30px rgba(0,0,0,0.5)", overflow: "hidden",
   },
-  dropdownSearch: { display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderBottom: "1px solid #1C242C" },
-  dropdownInput: { background: "transparent", border: "none", outline: "none", color: "#E9EDF2", fontSize: 13, width: "100%" },
+  dropdownSearch: { display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderBottom: "1px solid #2A3744" },
+  dropdownInput: { background: "transparent", border: "none", outline: "none", color: "#F1F4F7", fontSize: 14, width: "100%" },
   dropdownList: { maxHeight: 260, overflowY: "auto" },
   dropdownItem: { display: "flex", alignItems: "center", gap: 8, padding: "7px 12px", cursor: "pointer" },
   dropdownIcon: { width: 22, height: 22, borderRadius: 4 },
   toolbar: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" },
-  sourceBar: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 13, color: "#89939F" },
-  sourceDot: { width: 7, height: 7, borderRadius: "50%", background: "#35D68A", flexShrink: 0 },
-  sourceStale: { fontSize: 13, color: "#E5B33D" },
-  sourceTime: { fontSize: 11, color: "#89939F" },
-  sourceRefresh: { marginLeft: "auto", background: "transparent", border: "none", color: "#35D68A", fontSize: 14, minHeight: 40, padding: 0, cursor: "pointer" },
-  segment: { display: "flex", gap: 22, borderBottom: "1px solid #1C242C", overflowX: "auto", WebkitOverflowScrolling: "touch", maxWidth: "100%", minWidth: 0, scrollbarWidth: "none" },
-  segmentBtn: { background: "transparent", border: "none", borderBottom: "3px solid transparent", color: "#89939F", fontSize: 15, fontWeight: 600, minHeight: 44, padding: "0 0 2px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" },
-  segmentBtnActive: { color: "#E9EDF2", borderBottom: "3px solid #35D68A" },
+  sourceBar: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 14, color: "#9AA6B3" },
+  sourceDot: { width: 7, height: 7, borderRadius: "50%", background: "#35D399", flexShrink: 0 },
+  sourceStale: { fontSize: 14, color: "#D9AE55" },
+  sourceTime: { fontSize: 13, color: "#9AA6B3" },
+  sourceRefresh: { marginLeft: "auto", background: "transparent", border: "none", color: "#35D399", fontSize: 14, minHeight: 40, padding: 0, cursor: "pointer" },
+  segment: { display: "flex", gap: 8, overflowX: "auto", WebkitOverflowScrolling: "touch", maxWidth: "100%", minWidth: 0, scrollbarWidth: "none" },
+  segmentBtn: { background: "#202B36", border: "none", borderRadius: 0, color: "#9AA6B3", fontSize: 15, fontWeight: 600, minHeight: 44, padding: "0 16px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" },
+  segmentBtnActive: { background: "#F1F4F7", color: "#0B0F14" },
   controls: { display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" },
-  searchWrap: { display: "flex", alignItems: "center", gap: 8, background: "#141920", border: "none", borderRadius: 6, minHeight: 44, padding: "0 12px" },
-  searchInput: { background: "transparent", border: "none", outline: "none", color: "#E9EDF2", fontSize: 16, width: "100%", minWidth: 0 },
-  gamesLabel: { fontSize: 12, color: "#89939F", display: "flex", alignItems: "center", gap: 8 },
-  slider: { accentColor: "#35D68A" },
+  searchWrap: { display: "flex", alignItems: "center", gap: 8, background: "#202B36", border: "none", borderRadius: 6, minHeight: 44, padding: "0 12px" },
+  searchInput: { background: "transparent", border: "none", outline: "none", color: "#F1F4F7", fontSize: 16, width: "100%", minWidth: 0 },
+  gamesLabel: { fontSize: 14, color: "#9AA6B3", display: "flex", alignItems: "center", gap: 8 },
+  slider: { accentColor: "#35D399" },
   tableWrap: { minWidth: 0 },
   tableInner: { minWidth: 0 },
-  tableHeader: { display: "flex", alignItems: "flex-end", gap: 10, paddingBottom: 8, borderBottom: "2px solid #E9EDF2", fontSize: 13, color: "#89939F" },
-  colGames: { width: 46, textAlign: "right", flexShrink: 0, color: "#89939F", fontSize: 14 },
+  tableHeader: { display: "flex", alignItems: "flex-end", gap: 10, paddingBottom: 8, borderBottom: "1px solid #3A4857", fontSize: 14, color: "#9AA6B3" },
+  colGames: { width: 46, textAlign: "right", flexShrink: 0, color: "#9AA6B3", fontSize: 14 },
   colWinrate: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, width: 68, textAlign: "right", flexShrink: 0, fontSize: 26, lineHeight: 1 },
-  colScoreHeader: { textAlign: "right", background: "transparent", border: "none", color: "#89939F", fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4, padding: 0, flexShrink: 0 },
-  row: { display: "flex", alignItems: "center", gap: 10, minHeight: 50, borderBottom: "1px solid #1C242C" },
+  colScoreHeader: { textAlign: "right", background: "transparent", border: "none", color: "#9AA6B3", fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4, padding: 0, flexShrink: 0 },
+  row: { display: "flex", alignItems: "center", gap: 10, minHeight: 50, borderBottom: "1px solid #2A3744" },
   enemyCell: { flex: 1, display: "flex", alignItems: "center", gap: 12, minWidth: 0 },
   enemyIcon: { width: 32, height: 32, flexShrink: 0 },
   enemyName: { fontSize: 15, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   colScore: { display: "flex", alignItems: "center", gap: 10, justifyContent: "flex-end", flexShrink: 0 },
-  scoreBarTrack: { flex: 1, height: 6, background: "#1C242C" },
+  scoreBarTrack: { flex: 1, height: 6, background: "#2A3744" },
   scoreBarFill: { height: "100%" },
   scoreNum: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1, width: 34, textAlign: "right" },
-  emptyState: { padding: "10px 0", color: "#89939F", fontSize: 14 },
-  patchBadge: { display: "flex", alignItems: "center", gap: 8, fontSize: 12 },
+  emptyState: { padding: "10px 0", color: "#9AA6B3", fontSize: 14 },
+  patchBadge: { display: "flex", alignItems: "center", gap: 8, fontSize: 14 },
   profileForm: { display: "flex", gap: 10, flexWrap: "wrap" },
-  profileInput: { flex: 1, minWidth: 220, minHeight: 46, background: "#141920", border: "none", borderRadius: 6, padding: "0 14px", color: "#E9EDF2", fontSize: 16 },
-  steamLoginBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 46, background: "#1C242C", border: "none", color: "#E9EDF2", fontWeight: 600, fontSize: 15, padding: "0 20px", borderRadius: 6, textDecoration: "none", cursor: "pointer" },
+  profileInput: { flex: 1, minWidth: 220, minHeight: 46, background: "#202B36", border: "none", borderRadius: 6, padding: "0 14px", color: "#F1F4F7", fontSize: 16 },
+  steamLoginBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 46, background: "#2A3744", border: "none", color: "#F1F4F7", fontWeight: 600, fontSize: 15, padding: "0 20px", borderRadius: 6, textDecoration: "none", cursor: "pointer" },
   signOutBtn: {
     position: "absolute", top: 12, right: 12, background: "transparent",
-    border: "1px solid #2E3843", color: "#89939F", fontSize: 11,
+    border: "1px solid #3A4857", color: "#9AA6B3", fontSize: 13,
     padding: "4px 10px", borderRadius: 10, cursor: "pointer",
   },
-  roleGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "28px 40px" },
+  roleGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: 20 },
   banGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 4, columnGap: 24 },
-  roleRow: { display: "flex", alignItems: "center", gap: 12, minHeight: 46, padding: "4px 0", borderBottom: "1px solid #1C242C", cursor: "pointer" },
+  roleRow: { display: "flex", alignItems: "center", gap: 12, minHeight: 46, padding: "4px 0", borderBottom: "1px solid #2A3744", cursor: "pointer" },
   suggestionItem: { padding: "4px 0 10px", cursor: "pointer" },
   suggestionMeta: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginTop: 6 },
-  suggestionReason: { fontSize: 13, color: "#89939F" },
-  trustBadge: { fontSize: 12, fontWeight: 600, marginLeft: "auto" },
-  premiumBtn: { display: "inline-flex", alignItems: "center", gap: 6, marginTop: 8, minHeight: 36, background: "transparent", border: "1px solid #4A3D1E", color: "#E9EDF2", fontSize: 13, padding: "0 12px", borderRadius: 6, cursor: "pointer" },
-  premiumTag: { fontSize: 13, color: "#E5B33D" },
-  premiumTeaser: { display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 13, color: "#E9EDF2", borderLeft: "3px solid #E5B33D", padding: "4px 0 4px 10px", lineHeight: 1.4 },
-  roleRank: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 24, color: "#89939F", width: 18, flexShrink: 0 },
-  rolePct: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1, color: "#35D68A", marginLeft: "auto", whiteSpace: "nowrap", flexShrink: 0 },
+  suggestionReason: { fontSize: 14, color: "#9AA6B3" },
+  trustBadge: { fontSize: 14, fontWeight: 600, marginLeft: "auto" },
+  premiumBtn: { display: "inline-flex", alignItems: "center", gap: 6, marginTop: 8, minHeight: 36, background: "transparent", border: "1px solid #4A3D1E", color: "#F1F4F7", fontSize: 14, padding: "0 12px", borderRadius: 6, cursor: "pointer" },
+  premiumTag: { fontSize: 14, color: "#D9AE55" },
+  premiumTeaser: { display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 14, color: "#F1F4F7", borderLeft: "3px solid #D9AE55", padding: "4px 0 4px 10px", lineHeight: 1.4 },
+  roleRank: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 24, color: "#9AA6B3", width: 18, flexShrink: 0 },
+  rolePct: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1, color: "#35D399", marginLeft: "auto", whiteSpace: "nowrap", flexShrink: 0 },
   draftToolbar: { display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" },
-  poolToggle: { display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#89939F", cursor: "pointer" },
+  poolToggle: { display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "#9AA6B3", cursor: "pointer" },
   draftGrid: { display: "grid", gridTemplateColumns: "1fr 170px 1fr", gap: 28, alignItems: "start" },
   vsCol: { display: "flex", alignItems: "center", justifyContent: "center", height: "100%", paddingTop: 30 },
   vsGauge: { textAlign: "center", width: "100%" },
   vsPct: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 72, lineHeight: 0.95 },
   vsWinner: { fontWeight: 600, fontSize: 16, marginTop: 4 },
-  forecastRow: { display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: "1px solid #1C242C" },
-  forecastLabel: { fontSize: 12, color: "#E9EDF2", width: 96, flexShrink: 0 },
-  forecastBarTrack: { flex: 1, height: 8, background: "#F06464", overflow: "hidden", minWidth: 40 },
-  forecastBarFill: { height: "100%", background: "#35D68A" },
+  forecastRow: { display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: "1px solid #2A3744" },
+  forecastLabel: { fontSize: 14, color: "#F1F4F7", width: 96, flexShrink: 0 },
+  forecastBarTrack: { flex: 1, height: 8, background: "#F06B75", overflow: "hidden", minWidth: 40 },
+  forecastBarFill: { height: "100%", background: "#35D399" },
   forecastValue: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 13, width: 96,
+    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 14, width: 96,
     textAlign: "right", flexShrink: 0, whiteSpace: "nowrap",
   },
-  filterInput: { flex: 1, minWidth: 0, width: "100%", minHeight: 44, background: "#141920", border: "none", borderRadius: 6, padding: "0 12px", color: "#E9EDF2", fontSize: 16, fontFamily: "inherit" },
-  matchTopBar: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" },
+  filterInput: { flex: 1, minWidth: 0, width: "100%", minHeight: 44, background: "#202B36", border: "none", borderRadius: 6, padding: "0 12px", color: "#F1F4F7", fontSize: 16, fontFamily: "inherit" },
+  matchTopBar: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "nowrap" },
   matchScore: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 },
   matchSide: { textAlign: "center", flex: 1, minWidth: 0 },
   matchSideName: { fontWeight: 600, fontSize: 16 },
   matchSideScore: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 84, lineHeight: 0.9 },
   matchWinTag: { fontSize: 14 },
-  matchMeta: { textAlign: "center", flexShrink: 0, fontSize: 13, color: "#E9EDF2" },
+  matchMeta: { textAlign: "center", flexShrink: 0, fontSize: 14, color: "#F1F4F7" },
   matchPlayer: {
     display: "flex", alignItems: "center", gap: 10, padding: "8px 0",
-    borderBottom: "1px solid #1C242C", cursor: "pointer",
+    borderBottom: "1px solid #2A3744", cursor: "pointer",
   },
   parseBlock: {
     background: "#1A1508", border: "1px solid #4A3D1E", borderRadius: 12, padding: 14,
   },
   matchTag: { display: "inline-block", fontSize: 14, fontWeight: 600 },
-  deepRow: { background: "transparent", borderTop: "1px solid #1C242C", padding: "11px 0" },
+  deepRow: { background: "transparent", borderTop: "1px solid #2A3744", padding: "11px 0" },
   battleTitle: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, margin: "0 0 14px", fontSize: 40, lineHeight: 1 },
   battleHead: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, margin: 0, fontSize: 34, lineHeight: 1, textWrap: "balance" },
-  battleText: { margin: "8px 0 16px", fontSize: 14, lineHeight: 1.5, color: "#89939F" },
+  battleText: { margin: "8px 0 16px", fontSize: 14, lineHeight: 1.5, color: "#9AA6B3" },
   homeRow: { display: "flex", flexWrap: "wrap", gap: 20, alignItems: "flex-start" },
   homeMain: { flex: "3 1 440px", maxWidth: "100%" },
   homeAside: { flex: "2 1 280px", maxWidth: "100%" },
   homeCardHead: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 8 },
   homeH2: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, margin: 0, fontSize: 32, lineHeight: 1 },
-  homeText: { margin: "8px 0 4px", fontSize: 15, lineHeight: 1.5, color: "#89939F", maxWidth: 520 },
-  linkBtn: { minHeight: 40, padding: 0, border: "none", background: "transparent", color: "#35D68A", fontSize: 14, cursor: "pointer", whiteSpace: "nowrap" },
+  homeText: { margin: "8px 0 4px", fontSize: 15, lineHeight: 1.5, color: "#9AA6B3", maxWidth: 520 },
+  linkBtn: { minHeight: 40, padding: 0, border: "none", background: "transparent", color: "#35D399", fontSize: 14, cursor: "pointer", whiteSpace: "nowrap" },
   lastMatchLine: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 14px" },
   lastMatchImg: { width: 71, height: 40, borderRadius: 6, objectFit: "cover" },
-  momentRow: { display: "flex", gap: 16, padding: "12px 0", borderTop: "1px solid #1C242C", fontSize: 15, lineHeight: 1.4 },
+  momentRow: { display: "flex", gap: 16, padding: "12px 0", borderTop: "1px solid #2A3744", fontSize: 15, lineHeight: 1.4 },
   metaRow: {
     display: "flex", alignItems: "center", gap: 14, width: "100%", minHeight: 56, padding: 0, border: "none",
-    borderTop: "1px solid #1C242C", background: "transparent", color: "#E9EDF2", fontSize: 15, textAlign: "left", cursor: "pointer",
+    borderTop: "1px solid #2A3744", background: "transparent", color: "#F1F4F7", fontSize: 15, textAlign: "left", cursor: "pointer",
   },
   metaImg: { width: 60, height: 34, borderRadius: 5, objectFit: "cover", flexShrink: 0 },
   searchHit: {
     display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 44, padding: "0 10px", border: "none",
-    borderRadius: 6, background: "transparent", color: "#E9EDF2", fontSize: 15, textAlign: "left", cursor: "pointer",
+    borderRadius: 6, background: "transparent", color: "#F1F4F7", fontSize: 15, textAlign: "left", cursor: "pointer",
   },
   deepHead: { display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" },
   deepIcon: { width: 32, height: 32 },
-  deepName: { fontWeight: 600, fontSize: 16, color: "#E9EDF2" },
-  deepBadge: { fontSize: 13, marginLeft: 4 },
-  deepLine: { fontSize: 14, lineHeight: 1.5, color: "#E9EDF2" },
-  deepNote: { fontSize: 13, color: "#89939F", margin: "6px 0 8px" },
+  deepName: { fontWeight: 600, fontSize: 16, color: "#F1F4F7" },
+  deepBadge: { fontSize: 14, marginLeft: 4 },
+  deepLine: { fontSize: 14, lineHeight: 1.5, color: "#F1F4F7" },
+  deepNote: { fontSize: 14, color: "#9AA6B3", margin: "6px 0 8px" },
   deepChips: { display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 },
   deepScroll: { maxHeight: 420, overflowY: "auto" },
-  deepEvent: { display: "flex", alignItems: "baseline", gap: 10, padding: "8px 0", borderTop: "1px solid #1C242C", fontSize: 14, color: "#E9EDF2" },
-  deepTime: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 20, color: "#E9EDF2", minWidth: 44 },
+  deepEvent: { display: "flex", alignItems: "baseline", gap: 10, padding: "8px 0", borderTop: "1px solid #2A3744", fontSize: 14, color: "#F1F4F7" },
+  deepTime: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 20, color: "#F1F4F7", minWidth: 44 },
   deepDot: { width: 7, height: 7, borderRadius: 4, flexShrink: 0 },
   phaseRow: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24, marginBottom: 12 },
   phaseCard: { minWidth: 0 },
-  phaseName: { fontSize: 13, color: "#89939F" },
+  phaseName: { fontSize: 14, color: "#9AA6B3" },
   phaseValue: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 30, lineHeight: 1, marginTop: 2 },
   laneMatchRow: {
     display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap",
-    padding: "9px 0", borderTop: "1px solid #1C242C",
+    padding: "9px 0", borderTop: "1px solid #2A3744",
   },
   laneMatchHeroes: { display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" },
   laneMatchVerdict: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 13, marginLeft: "auto",
+    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 14, marginLeft: "auto",
     whiteSpace: "nowrap",
   },
-  laneMatchTitle: { fontSize: 13, color: "#89939F", width: "100%" },
-  laneRow: { padding: "12px 0", borderBottom: "1px solid #1C242C", textAlign: "center" },
+  laneMatchTitle: { fontSize: 14, color: "#9AA6B3", width: "100%" },
+  laneRow: { padding: "12px 0", borderBottom: "1px solid #2A3744", textAlign: "center" },
   laneHeroes: { display: "flex", alignItems: "center", justifyContent: "center", gap: 5, flexWrap: "wrap" },
   laneIcon: { width: 30, height: 30, borderRadius: 6 },
-  laneVs: { fontSize: 13, color: "#89939F", margin: "0 6px" },
+  laneVs: { fontSize: 14, color: "#9AA6B3", margin: "0 6px" },
   laneVerdict: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1, marginTop: 8 },
-  laneDiff: { fontFamily: "'Onest', sans-serif", fontSize: 14, color: "#89939F", marginLeft: 8, fontWeight: 400 },
-  laneTitle: { fontSize: 13, color: "#89939F" },
+  laneDiff: { fontFamily: "'Onest', sans-serif", fontSize: 14, color: "#9AA6B3", marginLeft: 8, fontWeight: 400 },
+  laneTitle: { fontSize: 14, color: "#9AA6B3" },
   fightTabs: { display: "flex", gap: 6, overflowX: "auto", padding: "12px 0 4px" },
   fightTab: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, flexShrink: 0, minHeight: 42, padding: "0 12px", borderRadius: 0, border: "none", borderBottom: "3px solid transparent", background: "transparent", fontSize: 22, cursor: "pointer", whiteSpace: "nowrap" },
   fightMap: { width: "100%", height: "auto", display: "block", borderRadius: 8 },
-  fightMapLegend: { display: "flex", flexWrap: "wrap", gap: "4px 16px", marginTop: 10, fontSize: 12, color: "#89939F" },
+  fightMapLegend: { display: "flex", flexWrap: "wrap", gap: "4px 16px", marginTop: 10, fontSize: 14, color: "#9AA6B3" },
   verdictHead: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" },
   verdictLabel: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 32, lineHeight: 1 },
-  verdictReason: { fontSize: 15, color: "#E9EDF2", marginTop: 6, lineHeight: 1.5 },
+  verdictReason: { fontSize: 15, color: "#F1F4F7", marginTop: 6, lineHeight: 1.5 },
   personalTop: { display: "flex", gap: 14, alignItems: "center", marginBottom: 14 },
   personalPortrait: { width: 128, height: 72, objectFit: "cover", flexShrink: 0 },
   personalHero: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 34, lineHeight: 1 },
-  personalKda: { fontSize: 15, color: "#E9EDF2", marginTop: 4 },
-  benchIntro: { fontSize: 14, color: "#89939F", marginBottom: 8 },
+  personalKda: { fontSize: 15, color: "#F1F4F7", marginTop: 4 },
+  benchIntro: { fontSize: 14, color: "#9AA6B3", marginBottom: 8 },
   benchRow: { display: "flex", alignItems: "center", gap: 10, padding: "5px 0" },
-  benchLabel: { fontSize: 14, color: "#E9EDF2", width: 138, flexShrink: 0 },
-  benchTrack: { flex: 1, height: 6, background: "#1C242C", overflow: "hidden", minWidth: 40 },
+  benchLabel: { fontSize: 14, color: "#F1F4F7", width: 138, flexShrink: 0 },
+  benchTrack: { flex: 1, height: 6, background: "#2A3744", overflow: "hidden", minWidth: 40 },
   benchFill: { height: "100%" },
   benchPct: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1, width: 50, textAlign: "right", flexShrink: 0 },
   killScroll: { overflowX: "auto", marginTop: 12 },
@@ -10689,109 +10406,109 @@ const styles = {
   killHeadCell: { padding: 0, textAlign: "center" },
   killRowHead: { padding: 0 },
   killIcon: { width: 30, height: 30, borderRadius: 6, display: "block" },
-  killCell: { background: "#141920", padding: "6px 10px", textAlign: "center", minWidth: 38 },
-  killValue: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 20, color: "#E9EDF2" },
-  killTotalLabel: { fontSize: 10, color: "#89939F" },
-  skillIcon: { width: 30, height: 30, borderRadius: 5, border: "1px solid #1C242C", background: "#0B0E12" },
-  timelineWrap: { marginTop: 14, paddingTop: 14, borderTop: "1px solid #1C242C" },
+  killCell: { background: "#202B36", padding: "6px 10px", textAlign: "center", minWidth: 38 },
+  killValue: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 20, color: "#F1F4F7" },
+  killTotalLabel: { fontSize: 13, color: "#9AA6B3" },
+  skillIcon: { width: 30, height: 30, borderRadius: 5, border: "1px solid #2A3744", background: "#0B0F14" },
+  timelineWrap: { marginTop: 14, paddingTop: 14, borderTop: "1px solid #2A3744" },
   timelineTitle: { fontWeight: 600, fontSize: 15, marginBottom: 8 },
   timelineRow: { display: "flex", gap: 8, overflowX: "auto", paddingBottom: 6 },
   timelineItem: { display: "flex", flexDirection: "column", alignItems: "center", gap: 3, flexShrink: 0 },
   timelineMin: {
-    fontSize: 10, color: "#89939F", fontFamily: "'Onest', sans-serif", fontWeight: 600,
+    fontSize: 13, color: "#9AA6B3", fontFamily: "'Onest', sans-serif", fontWeight: 600,
   },
   benchSummary: {
-    fontSize: 12, color: "#E9EDF2", lineHeight: 1.5, marginTop: 12,
-    paddingTop: 12, borderTop: "1px solid #1C242C",
+    fontSize: 14, color: "#F1F4F7", lineHeight: 1.5, marginTop: 12,
+    paddingTop: 12, borderTop: "1px solid #2A3744",
   },
-  playerNick: { fontSize: 13, color: "#89939F", marginTop: 1 },
+  playerNick: { fontSize: 14, color: "#9AA6B3", marginTop: 1 },
   playerStatsRow: { display: "flex", gap: 10, flexWrap: "wrap", marginTop: 4 },
-  playerStat: { display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, color: "#89939F" },
+  playerStat: { display: "inline-flex", alignItems: "center", gap: 4, fontSize: 14, color: "#9AA6B3" },
   itemRowMatch: { display: "flex", gap: 3, flexWrap: "wrap", marginTop: 5 },
   matchItemIcon: {
     width: 30, height: 22, borderRadius: 3, objectFit: "cover",
-    border: "1px solid #1C242C", background: "#0B0E12",
+    border: "1px solid #2A3744", background: "#0B0F14",
   },
   advSummary: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10 },
   advChip: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1 },
   checkpointRow: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(100px, 1fr))", gap: 10 },
   checkpointCard: { minWidth: 0 },
-  checkpointMin: { fontSize: 13, color: "#89939F" },
+  checkpointMin: { fontSize: 14, color: "#9AA6B3" },
   checkpointLead: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 30, lineHeight: 1, margin: "2px 0" },
-  laneTag: { marginLeft: 8, fontSize: 13, fontWeight: 400, color: "#89939F" },
+  laneTag: { marginLeft: 8, fontSize: 14, fontWeight: 400, color: "#9AA6B3" },
   cmSetupRow: { display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 14 },
-  cmSetupLabel: { fontSize: 13, color: "#89939F", width: 90, flexShrink: 0 },
+  cmSetupLabel: { fontSize: 14, color: "#9AA6B3", width: 90, flexShrink: 0 },
   cmHeader: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" },
   cmStepLabel: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 34, lineHeight: 1 },
-  cmNeedRole: { fontSize: 13, color: "#35D68A", marginLeft: 8 },
-  cmTurn: { fontSize: 13, marginTop: 2 },
-  cmYou: { fontSize: 13, color: "#35D68A", marginLeft: "auto" },
+  cmNeedRole: { fontSize: 14, color: "#35D399", marginLeft: 8 },
+  cmTurn: { fontSize: 14, marginTop: 2 },
+  cmYou: { fontSize: 14, color: "#35D399", marginLeft: "auto" },
   cmBanRow: { display: "flex", gap: 6, flexWrap: "wrap" },
   cmBanned: { opacity: 0.45, filter: "grayscale(70%)" },
   cmGrid: {
     display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(88px, 1fr))",
     gap: 8, marginTop: 12, maxHeight: 340, overflowY: "auto",
   },
-  cmCell: { display: "flex", flexDirection: "column", alignItems: "center", gap: 5, padding: "8px 4px", background: "transparent", border: "none", borderRadius: 0, cursor: "pointer", color: "#E9EDF2" },
+  cmCell: { display: "flex", flexDirection: "column", alignItems: "center", gap: 5, padding: "8px 4px", background: "transparent", border: "none", borderRadius: 0, cursor: "pointer", color: "#F1F4F7" },
   cmCellIcon: { width: 44, height: 44 },
   cmCellName: {
-    fontSize: 10, textAlign: "center", lineHeight: 1.2, overflow: "hidden",
+    fontSize: 13, textAlign: "center", lineHeight: 1.2, overflow: "hidden",
     display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
   },
-  cmReviewHeading: { fontWeight: 600, fontSize: 15, color: "#E9EDF2", margin: "16px 0 6px" },
+  cmReviewHeading: { fontWeight: 600, fontSize: 15, color: "#F1F4F7", margin: "16px 0 6px" },
   cmGroups: { display: "flex", flexDirection: "column", gap: 14, marginTop: 12, maxHeight: 420, overflowY: "auto" },
   cmGroupTitle: { fontWeight: 600, fontSize: 15, borderLeft: "3px solid", paddingLeft: 8, marginBottom: 8 },
   cmVerdictRow: { display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" },
   cmVerdictBarWrap: { flex: 1, minWidth: 180 },
-  cmVerdictBar: { height: 10, background: "#F06464", overflow: "hidden" },
-  cmVerdictFill: { height: "100%", background: "#35D68A" },
-  cmVerdictLegend: { display: "flex", justifyContent: "space-between", fontSize: 11, marginTop: 6 },
-  cmMistake: { padding: "6px 0", borderBottom: "1px solid #1C242C" },
-  cmMistakeNote: { fontSize: 12, color: "#E9EDF2", marginLeft: 30, marginTop: 2 },
-  reasonRow: { display: "flex", gap: 10, fontSize: 15, color: "#E9EDF2", lineHeight: 1.5, padding: "8px 0", borderBottom: "1px solid #1C242C" },
-  slotRow: { display: "flex", alignItems: "center", gap: 12, minHeight: 50, borderBottom: "1px solid #1C242C" },
-  slotPos: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 24, color: "#89939F", width: 18, flexShrink: 0 },
-  planLine: { padding: "10px 0", borderBottom: "1px solid #1C242C" },
+  cmVerdictBar: { height: 10, background: "#F06B75", overflow: "hidden" },
+  cmVerdictFill: { height: "100%", background: "#35D399" },
+  cmVerdictLegend: { display: "flex", justifyContent: "space-between", fontSize: 13, marginTop: 6 },
+  cmMistake: { padding: "6px 0", borderBottom: "1px solid #2A3744" },
+  cmMistakeNote: { fontSize: 14, color: "#F1F4F7", marginLeft: 30, marginTop: 2 },
+  reasonRow: { display: "flex", gap: 10, fontSize: 15, color: "#F1F4F7", lineHeight: 1.5, padding: "8px 0", borderBottom: "1px solid #2A3744" },
+  slotRow: { display: "flex", alignItems: "center", gap: 12, minHeight: 50, borderBottom: "1px solid #2A3744" },
+  slotPos: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 24, color: "#9AA6B3", width: 18, flexShrink: 0 },
+  planLine: { padding: "10px 0", borderBottom: "1px solid #2A3744" },
   planLineHeader: { display: "flex", alignItems: "center", gap: 6, marginBottom: 6 },
-  planLineLabel: { fontSize: 13, color: "#89939F" },
+  planLineLabel: { fontSize: 14, color: "#9AA6B3" },
   planLineRow: { display: "flex", alignItems: "center", gap: 8, cursor: "pointer" },
-  planLineNote: { fontSize: 13, color: "#89939F", marginTop: 4, marginLeft: 44 },
-  slotEmpty: { display: "flex", alignItems: "center", gap: 10, background: "transparent", border: "none", color: "#89939F", padding: 0, minHeight: 48, fontSize: 15, cursor: "pointer", width: "100%", textAlign: "left" },
-  slotClear: { marginLeft: "auto", minWidth: 40, minHeight: 40, alignItems: "center", justifyContent: "center", background: "transparent", border: "none", color: "#89939F", cursor: "pointer", display: "flex" },
+  planLineNote: { fontSize: 14, color: "#9AA6B3", marginTop: 4, marginLeft: 44 },
+  slotEmpty: { display: "flex", alignItems: "center", gap: 10, background: "transparent", border: "none", color: "#9AA6B3", padding: 0, minHeight: 48, fontSize: 15, cursor: "pointer", width: "100%", textAlign: "left" },
+  slotClear: { marginLeft: "auto", minWidth: 40, minHeight: 40, alignItems: "center", justifyContent: "center", background: "transparent", border: "none", color: "#9AA6B3", cursor: "pointer", display: "flex" },
   pickerOverlay: {
     position: "fixed", inset: 0, background: "rgba(11,14,18,0.7)", display: "flex",
     alignItems: "flex-start", justifyContent: "center", zIndex: 50, padding: "5vh 16px 16px",
   },
   pickerModal: {
-    background: "#141920", border: "1px solid #1C242C", borderRadius: 14, width: "min(360px, 92vw)",
+    background: "#202B36", border: "1px solid #2A3744", borderRadius: 14, width: "min(360px, 92vw)",
     // фиксированная высота: список виден сразу, не нужно листать после открытия клавиатуры
     height: "min(560px, 78vh)",
     display: "flex", flexDirection: "column", boxShadow: "0 20px 60px rgba(0,0,0,0.6)",
   },
-  pickerHeader: { display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: "1px solid #1C242C" },
-  pickerClose: { marginLeft: "auto", background: "transparent", border: "none", color: "#89939F", cursor: "pointer", display: "flex" },
+  pickerHeader: { display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: "1px solid #2A3744" },
+  pickerClose: { marginLeft: "auto", background: "transparent", border: "none", color: "#9AA6B3", cursor: "pointer", display: "flex" },
   pickerList: { overflowY: "auto", padding: 6, flex: 1, WebkitOverflowScrolling: "touch" },
   pickerItem: { display: "flex", alignItems: "center", gap: 6, padding: "4px 8px", borderRadius: 6 },
   pickerItemMain: { display: "flex", alignItems: "center", gap: 8, flex: 1, cursor: "pointer", padding: "5px 0" },
   starBtn: { background: "transparent", border: "none", cursor: "pointer", display: "flex", padding: 6 },
-  progressTrack: { flex: 1, minWidth: 120, height: 6, background: "#1C242C", borderRadius: 3, overflow: "hidden" },
-  progressFill: { height: "100%", background: "#35D68A", transition: "width 0.2s ease" },
+  progressTrack: { flex: 1, minWidth: 120, height: 6, background: "#2A3744", borderRadius: 3, overflow: "hidden" },
+  progressFill: { height: "100%", background: "#35D399", transition: "width 0.2s ease" },
   legendItem: { display: "flex", alignItems: "center", gap: 6 },
   legendLine: { width: 16, height: 3, borderRadius: 2, display: "inline-block" },
-  footer: { marginTop: 32, paddingTop: 20, borderTop: "1px solid #1C242C", fontSize: 11, color: "#89939F", textAlign: "center" },
+  footer: { marginTop: 32, paddingTop: 20, borderTop: "1px solid #2A3744", fontSize: 13, color: "#9AA6B3", textAlign: "center" },
   footerLinks: { display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap", alignItems: "center" },
   footerLink: {
-    background: "transparent", border: "none", color: "#E9EDF2", fontSize: 12,
+    background: "transparent", border: "none", color: "#F1F4F7", fontSize: 14,
     cursor: "pointer", padding: 0, textDecoration: "underline", textUnderlineOffset: 3,
   },
-  footerSep: { color: "#89939F" },
+  footerSep: { color: "#9AA6B3" },
   legalTitle: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 24, margin: "0 0 4px" },
-  legalMeta: { fontSize: 12, color: "#89939F", marginBottom: 16 },
+  legalMeta: { fontSize: 14, color: "#9AA6B3", marginBottom: 16 },
   legalDraftNote: {
     background: "#1A1508", border: "1px solid #4A3D1E", borderRadius: 10, padding: 12,
-    fontSize: 12, color: "#E9EDF2", marginBottom: 18, lineHeight: 1.5,
+    fontSize: 14, color: "#F1F4F7", marginBottom: 18, lineHeight: 1.5,
   },
   legalSection: { marginBottom: 18 },
-  legalHeading: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 15, color: "#35D68A", marginBottom: 6 },
-  legalText: { fontSize: 13, color: "#E9EDF2", lineHeight: 1.6, margin: "0 0 8px" },
+  legalHeading: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 15, color: "#35D399", marginBottom: 6 },
+  legalText: { fontSize: 14, color: "#F1F4F7", lineHeight: 1.6, margin: "0 0 8px" },
 };
