@@ -5872,6 +5872,7 @@ function ParseRequestBlock({ matchId, startTime }) {
 function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
   const [state, setState] = useState({ loading: true, data: null, error: null });
   const [itemCatalog, setItemCatalog] = useState(null);
+  const [stepMode, setStepMode] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -5917,6 +5918,11 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
       });
   }, [advantage]);
 
+  const parsed = Array.isArray(m?.teamfights) && m.teamfights.length > 0;
+  if (stepMode && parsed) {
+    return <StepReview match={m} accountId={accountId} heroById={heroById} itemCatalog={itemCatalog} onClose={() => setStepMode(false)} />;
+  }
+
   return (
     <>
       <div style={styles.matchTopBar}>
@@ -5960,6 +5966,12 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
               </div>
             </div>
           </div>
+
+          {parsed && (
+            <button style={{ ...styles.homeCta, marginTop: 0, justifyContent: "center" }} onClick={() => { setStepMode(true); window.scrollTo(0, 0); }}>
+              Разобрать по шагам <ArrowRight size={16} />
+            </button>
+          )}
 
           <TeamfightsPanel key={matchId} match={m} heroById={heroById} itemCatalog={itemCatalog} />
 
@@ -6078,6 +6090,247 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
         </>
       )}
     </>
+  );
+}
+
+/* ===== Пошаговый разбор =====
+   Факты берутся из разобранного реплея. Советы выводятся из этих фактов по правилам,
+   поэтому помечены «вероятно»: намерения и прицеливание в данных не записаны. */
+function buildSteps(match, me, heroById, itemCatalog, abilityCatalog, abilityIds) {
+  const players = match.players || [];
+  const player = players[me];
+  if (!player) return { steps: [], habits: [] };
+  const mine = player.player_slot < 128;
+  const myName = heroById(player.hero_id)?.name;
+  const nameByNpc = {};
+  const sideByNpc = {};
+  players.forEach((p) => {
+    const h = heroById(p.hero_id);
+    if (!h) return;
+    nameByNpc[h.name] = h.localized_name;
+    sideByNpc[h.name] = p.player_slot < 128;
+  });
+  const deaths = players
+    .flatMap((p) => (p.kills_log || []).map((k) => ({ time: k.time, victim: k.key, killer: heroById(p.hero_id)?.localized_name })))
+    .filter((k) => k.victim in sideByNpc)
+    .sort((a, b) => a.time - b.time);
+  const itemName = (key) => itemCatalog?.items?.[key]?.dname || key.replace(/_/g, " ");
+
+  const habit = { first: [], bkb: [], skills: [], absent: [] };
+  const fights = (match.teamfights || []).map((tf) => {
+    const points = [];
+    (tf.players || []).forEach((pl, i) => {
+      Object.entries(pl?.deaths_pos || {}).forEach(([x, ys]) =>
+        Object.keys(ys || {}).forEach((y) => points.push({ x: Number(x), y: Number(y), radiant: i < 5 })));
+    });
+    return { raw: tf, start: tf.start, end: tf.end, points };
+  });
+
+  const steps = [];
+  fights.forEach((fight) => {
+    const tf = fight.raw;
+    const f = tf.players?.[me];
+    if (!f || !(tf.deaths > 0 || fight.points.length)) return;
+    const swing = fightGoldSwing(tf) * (mine ? 1 : -1);
+    const inside = deaths.filter((d) => d.time >= tf.start && d.time <= tf.end + 1);
+    const lost = inside.filter((d) => sideByNpc[d.victim] === mine);
+    const got = inside.filter((d) => sideByNpc[d.victim] !== mine);
+    const used = f.ability_uses || {};
+    const items = f.item_uses || {};
+    const took = (f.damage || 0) > 0 || (f.healing || 0) > 0 || (f.deaths || 0) > 0 || Object.keys(used).length > 0;
+    const first = f.deaths > 0 && inside.length > 0 && inside[0].victim === myName;
+    const owned = took ? itemsOwnedAt(player, tf.start).filter((k) => !items[k]) : [];
+    const level = XP_LEVELS.filter((x) => x <= (f.xp_start || 0)).length;
+    const skills = took && myName && abilityCatalog && abilityIds
+      ? learnedActives(player, myName, level, abilityCatalog, abilityIds)
+          .filter((k) => !used[k]).map((k) => abilityCatalog.abilities[k].dname)
+      : [];
+    const kills = Object.entries(f.killed || {}).filter(([k]) => k.startsWith("npc_dota_hero_")).reduce((t, [, n]) => t + n, 0);
+
+    const what = [
+      `Погибли у вас: ${lost.length ? lost.map((d) => nameByNpc[d.victim]).join(", ") : "никто"}.`,
+      `Погибли у соперника: ${got.length ? got.map((d) => nameByNpc[d.victim]).join(", ") : "никто"}.`,
+      Math.abs(swing) < 500 ? "По золоту размен почти равный." : `Твоя команда ${swing > 0 ? "получила" : "потеряла"} на этом ${fmtThousands(Math.abs(swing))} золота разницы.`,
+    ];
+    const role = [];
+    const advice = [];
+    if (!took) {
+      role.push("Ты в этой драке не участвовал: ни урона, ни лечения, ни способностей.");
+      if (swing < -500) {
+        habit.absent.push(tf.start);
+        advice.push("Вероятно, команде не хватило тебя. Следи за картой и держи телепорт, а если фармишь далеко, дай своим знак не драться.");
+      } else advice.push("Команда справилась без тебя. Если в это время ты фармил или ломал башню, это хороший обмен.");
+    } else {
+      role.push(`Урон: ${fmtThousands(f.damage || 0)}${f.healing ? `, лечение: ${fmtThousands(f.healing)}` : ""}. Убийств: ${kills}.`);
+      if (f.deaths > 0) {
+        const killer = inside.find((d) => d.victim === myName)?.killer;
+        role.push(`Ты погиб${first ? " первым в драке" : ""}${killer ? `, добил ${killer}` : ""}.`);
+      }
+      if (first) {
+        habit.first.push(tf.start);
+        advice.push("Вероятно, ты оказался впереди команды. Дождись, пока соперник потратит контроль на другого, и входи вторым.");
+      }
+      if (f.deaths > 0 && owned.includes("black_king_bar")) {
+        habit.bkb.push(tf.start);
+        role.push("Black King Bar был куплен, но не нажат.");
+        advice.push("Нажимай Black King Bar на входе в драку, не дожидаясь, пока тебя возьмут в контроль.");
+      }
+      const rest = owned.filter((k) => k !== "black_king_bar");
+      if (rest.length) role.push(`Не нажаты предметы: ${rest.map(itemName).join(", ")}.`);
+      if (skills.length) {
+        skills.forEach(() => habit.skills.push(tf.start));
+        role.push(`Не использованы способности: ${skills.join(", ")}.`);
+        advice.push(`Если ${skills.join(", ")} не были на перезарядке и хватало маны, их стоило отдать в этой драке.`);
+      }
+      if (!advice.length) {
+        advice.push(f.deaths > 0
+          ? "Явной ошибки по данным не видно. Посмотри повтор с этой минуты: стоило ли вообще начинать эту драку."
+          : "Хорошо сыграно: ты участвовал, выжил и использовал то, что было.");
+      }
+    }
+    const bad = advice.length > 0 && (first || (f.deaths > 0 && owned.includes("black_king_bar")) || (!took && swing < -500));
+    steps.push({
+      time: tf.start, fight, bad,
+      good: !bad && swing > 500,
+      title: swing > 500 ? "Выигранная драка" : swing < -500 ? "Проигранная драка" : "Равная драка",
+      what, role, advice,
+      weight: Math.abs(swing) / 1000 + (bad ? 4 : 0) + (f.deaths > 0 ? 1 : 0) + kills,
+    });
+  });
+
+  (match.objectives || []).forEach((o) => {
+    if (o.type !== "CHAT_MESSAGE_ROSHAN_KILL") return;
+    const ours = (o.team === 2) === mine;
+    const before = deaths.filter((d) => d.time >= o.time - 60 && d.time <= o.time && sideByNpc[d.victim] === mine);
+    const meDead = before.some((d) => d.victim === myName);
+    steps.push({
+      time: o.time, fight: null, good: ours, bad: !ours,
+      title: ours ? "Ваш Рошан" : "Соперник забрал Рошана",
+      what: [before.length ? `За минуту до этого у вас погибли: ${before.map((d) => nameByNpc[d.victim]).join(", ")}.` : "За минуту до этого у вас никто не погибал."],
+      role: [meDead ? "Ты был среди погибших." : "За минуту до этого ты не погибал."],
+      advice: [ours
+        ? "С Аегисом идите на башню или хайграунд, пока он не пропал."
+        : before.length
+          ? "Вероятно, Рошана отдали из-за этих смертей. Когда Рошан жив, не деритесь далеко от него по одному."
+          : "Вероятно, не было обзора у Рошана. Ставьте вард у логова и проверяйте его, когда соперник пропал с карты."],
+      weight: ours ? 2 : 5,
+    });
+  });
+
+  const picked = steps.sort((a, b) => b.weight - a.weight).slice(0, 7).sort((a, b) => a.time - b.time);
+  const times = (list) => [...new Set(list)].map(fmtClock).join(", ");
+  const habits = [
+    habit.bkb.length && { n: habit.bkb.length, title: "Black King Bar не нажат перед смертью", text: `Моменты: ${times(habit.bkb)}.` },
+    habit.first.length && { n: habit.first.length, title: "Ты умирал в драке первым", text: `Моменты: ${times(habit.first)}.` },
+    habit.absent.length && { n: habit.absent.length, title: "Проигранные драки без тебя", text: `Моменты: ${times(habit.absent)}.` },
+    habit.skills.length && { n: habit.skills.length, title: "Способности остались неиспользованными", text: "Часть из них могла быть на перезарядке." },
+  ].filter(Boolean).slice(0, 3);
+  return { steps: picked, habits };
+}
+
+function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
+  const players = match.players || [];
+  const own = players.findIndex((p) => accountId && String(p.account_id) === String(accountId));
+  const [me, setMe] = useState(own);
+  const [step, setStep] = useState(0);
+  const [abilities, setAbilities] = useState({ catalog: null, ids: null, done: false });
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([getAbilitiesCatalog(), getAbilityIds()])
+      .then(([catalog, ids]) => { if (!cancelled) setAbilities({ catalog, ids, done: true }); })
+      .catch(() => { if (!cancelled) setAbilities({ catalog: null, ids: null, done: true }); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const { steps, habits } = useMemo(
+    () => (me < 0 ? { steps: [], habits: [] } : buildSteps(match, me, heroById, itemCatalog, abilities.catalog, abilities.ids)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [match, me, itemCatalog, abilities]
+  );
+
+  const close = <button style={styles.tourGo} onClick={onClose}>← Ко всему матчу</button>;
+
+  if (me < 0) {
+    return (
+      <div>
+        {close}
+        <h2 className="pf-h" style={{ marginTop: 18 }}>За кого разбирать?</h2>
+        {players.map((p, i) => (
+          <button key={p.player_slot} className="pf-row" onClick={() => setMe(i)}>
+            <HeroIcon hero={heroById(p.hero_id)} field="img" />
+            <span style={{ flex: 1 }}>{heroById(p.hero_id)?.localized_name || "Герой"}</span>
+            <span className="pf-games" style={{ flex: "none", color: p.player_slot < 128 ? "#35D68A" : "#F06464" }}>{p.player_slot < 128 ? "Radiant" : "Dire"}</span>
+          </button>
+        ))}
+      </div>
+    );
+  }
+  if (!abilities.done) return <div style={styles.panel}><SkeletonRows count={6} /></div>;
+
+  const total = steps.length + 1;
+  const current = steps[step];
+  const hero = heroById(players[me]?.hero_id);
+  const block = (title, lines) => (
+    <div className="pf-issue">
+      <strong style={{ marginTop: 0 }}>{title}</strong>
+      {lines.map((line) => <div key={line} style={{ marginTop: 4 }}>{line}</div>)}
+    </div>
+  );
+
+  return (
+    <div>
+      {close}
+      <div style={{ display: "flex", gap: 3, margin: "16px 0" }} aria-label={`Шаг ${step + 1} из ${total}`}>
+        {Array.from({ length: total }).map((_, i) => (
+          <button key={i} aria-label={`Шаг ${i + 1}`} onClick={() => setStep(i)}
+            style={{ flex: 1, height: 8, border: 0, padding: 0, cursor: "pointer", background: i <= step ? "#35D68A" : "#1C242C" }} />
+        ))}
+      </div>
+
+      {current ? (
+        <>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap" }}>
+            <span className="pf-num" style={{ fontSize: 64, color: current.good ? "#35D68A" : current.bad ? "#F06464" : "#E9EDF2" }}>{fmtClock(current.time)}</span>
+            <span className="pf-num" style={{ fontSize: 30 }}>{current.title}</span>
+          </div>
+          <div className="pf-note">{hero?.localized_name} · шаг {step + 1} из {total}</div>
+          <div className="pf-cols" style={{ marginTop: 12 }}>
+            {current.fight && current.fight.points.length > 0 && (
+              <section><div style={{ maxWidth: 420 }}><FightMap fights={[current.fight]} active={current.fight} /></div></section>
+            )}
+            <section>
+              {block("Что случилось", current.what)}
+              {block(current.fight ? "Твоя роль" : "Ты", current.role)}
+              {block("Как стоило сыграть", current.advice)}
+            </section>
+          </div>
+        </>
+      ) : (
+        <>
+          <h2 className="pf-h">Что взять в следующую игру</h2>
+          {habits.length === 0 && <p className="pf-note">Повторяющихся ошибок по данным матча не нашлось.</p>}
+          {habits.map((h) => (
+            <div className="pf-issue" key={h.title}>
+              <div className="pf-num">{h.n}×</div>
+              <strong>{h.title}</strong>
+              <p>{h.text}</p>
+            </div>
+          ))}
+        </>
+      )}
+
+      <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
+        <button style={styles.tourGo} disabled={step === 0} onClick={() => setStep(step - 1)}>Назад</button>
+        <button style={{ ...styles.homeCta, marginTop: 0, flex: 1, justifyContent: "center" }}
+          onClick={() => (current ? setStep(step + 1) : onClose())}>
+          {current ? "Далее" : "Готово"}
+        </button>
+      </div>
+      <p className="pf-note" style={{ marginTop: 10 }}>
+        Факты взяты из реплея. Советы выведены по правилам из этих фактов и могут не учитывать, что происходило в игре.
+      </p>
+    </div>
   );
 }
 
