@@ -1025,9 +1025,9 @@ function App() {
           display: flex; flex-direction: column; justify-content: space-between; gap: 28px;
         }
         .home-inner { padding: 24px 28px 0; }
-        .battle { display: flex; flex-wrap: wrap; }
-        .battle-map { flex: 3 1 440px; min-width: 0; padding: 24px; }
-        .battle-side { flex: 2 1 320px; min-width: 0; padding: 24px; border-left: 1px solid #0B0E12; }
+        .battle { display: flex; flex-wrap: wrap; gap: 24px 40px; }
+        .battle-map { flex: 3 1 440px; min-width: 0; }
+        .battle-side { flex: 2 1 320px; min-width: 0; }
         @media (min-width: 1200px) {
           .battle-side { max-height: 900px; overflow-y: auto; }
         }
@@ -1057,8 +1057,7 @@ function App() {
           .hero-band-text { padding: 16px 16px 0; gap: 26px; }
           .hero-band-bg { height: 270px; }
           .hero-band-art { position: relative; display: block; right: auto; bottom: auto; width: 104%; max-width: none; margin: 4px 0 -36px 4%; }
-          .battle-map, .battle-side { flex-basis: 100%; padding: 18px; }
-          .battle-side { border-left: 0; }
+          .battle-map, .battle-side { flex-basis: 100%; }
         }
         input:focus-visible, button:focus-visible { outline: 2px solid #35D68A; outline-offset: 2px; }
         .row, .role-row, .matchup-row, .side-row, .hero-chip, .suggestion-item {
@@ -1279,6 +1278,17 @@ function App() {
         .dr-better { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-bottom: 8px; }
         .dr-better > span { display: inline-flex; align-items: center; gap: 8px; }
         .dr-better b { color: #35D68A; font-size: 20px; }
+
+        .hc-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 18px 32px; margin-bottom: 14px; }
+        .hc-art { flex: 1 1 280px; max-width: 460px; }
+        .hc-art > * { display: block; width: 100% !important; height: auto !important; aspect-ratio: 16 / 9; object-fit: cover; }
+        .hc-name { margin: 0; font-size: clamp(44px, 8vw, 68px); }
+        .hc-wr { font-size: 88px; margin-top: 10px; }
+        .score-col { width: 170px; }
+        @media (max-width: 700px) { .score-col { width: 46px; } .score-bar { display: none; } }
+
+        .ref-pick > div > button { flex-direction: row !important; align-items: center !important; gap: 14px !important; }
+        .ref-pick > div > button > :first-child { width: 128px !important; flex-shrink: 0; }
         .rank-scroll { overflow-x: auto; scrollbar-width: none; }
         .rank-scroll::-webkit-scrollbar { display: none; }
         @media (max-width: 480px) {
@@ -2519,18 +2529,16 @@ function HeroCardTab({ heroes, selected, selectedId, setSelectedId }) {
                 onClick={() => setSelectedId(h.id)}
                 style={{
                   ...styles.heroChip,
-                  borderColor: isActive ? a.color : "#1C242C",
-                  background: isActive ? "#1C242C" : "#141920",
+                  borderLeftColor: isActive ? a.color : "transparent",
+                  background: isActive ? "#1C242C" : "transparent",
                 }}
               >
                 <HeroIcon hero={h} style={styles.heroChipIcon} />
                 <span style={styles.heroChipName}>{h.localized_name}</span>
                 <span
-                  style={{ ...styles.attrBadge, color: a.color, borderColor: a.color }}
+                  style={{ ...styles.attrBadge, background: a.color }}
                   title={a.label}
-                >
-                  {a.label[0]}
-                </span>
+                />
               </button>
             );
           })}
@@ -2538,19 +2546,20 @@ function HeroCardTab({ heroes, selected, selectedId, setSelectedId }) {
       </div>
 
       <div style={styles.detail}>
-        <div style={{ ...styles.card, borderLeft: `4px solid ${attr.color}` }}>
-          <div style={styles.cardTop}>
-            <HeroIcon hero={selected} field="img" style={styles.portrait} alt={selected.localized_name} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={styles.heroName}>{selected.localized_name}</div>
-              <div style={styles.tagRow}>
-                <span style={{ ...styles.tag, color: attr.color, borderColor: attr.color }}>{attr.label}</span>
-                {selected.roles.slice(0, 3).map((r) => (
-                  <span key={r} style={styles.tagMuted}>{ROLE_RU[r] || r}</span>
-                ))}
+        <div>
+          <div className="hc-top">
+            <div className="hc-art"><HeroIcon hero={selected} field="img" alt={selected.localized_name} /></div>
+            <div style={{ flex: "1 1 260px", minWidth: 0 }}>
+              <h1 className="pf-num hc-name">{selected.localized_name}</h1>
+              <div style={{ color: "#89939F" }}>
+                <b style={{ color: attr.color, fontWeight: 600 }}>{attr.label}</b>
+                {selected.roles.slice(0, 3).map((r) => `, ${(ROLE_RU[r] || r).toLowerCase()}`)}
               </div>
+              <div className="pf-num hc-wr" style={{ color: !cardWinRate ? "#89939F" : cardWinRate >= 50 ? "#35D68A" : "#F06464" }}>
+                {cardWinRate ? `${cardWinRate.toFixed(1).replace(".", ",")}%` : "—"}
+              </div>
+              <div className="pf-note">побед на выбранном ранге</div>
             </div>
-            <RatingGauge value={cardWinRate} color={attr.color} />
           </div>
 
           <div className="rank-scroll" style={styles.segment}>
@@ -2566,7 +2575,6 @@ function HeroCardTab({ heroes, selected, selectedId, setSelectedId }) {
           </div>
 
           <div className="stats-grid" style={styles.statsGrid}>
-            <Stat label="Винрейт" value={cardWinRate ? `${cardWinRate.toFixed(1)}%` : "нет данных"} />
             <Stat label="Матчей" value={bStats.picks ? bStats.picks.toLocaleString("ru-RU") : "—"} />
             <Stat label="Баны в про" value={selected.pro_ban ?? "—"} />
             <Stat label="Тип атаки" value={selected.attack_type === "Melee" ? "Ближний бой" : "Дальний бой"} />
@@ -2578,7 +2586,6 @@ function HeroCardTab({ heroes, selected, selectedId, setSelectedId }) {
         <div className="two-col" style={styles.twoCol}>
           <MatchupPanel
             title="Худшие матчапы"
-            icon={<TrendingDown size={16} color="#F06464" />}
             accent="#F06464"
             items={worst}
             loading={matchupsLoading}
@@ -2587,7 +2594,6 @@ function HeroCardTab({ heroes, selected, selectedId, setSelectedId }) {
           />
           <MatchupPanel
             title="Лучшие матчапы"
-            icon={<TrendingUp size={16} color="#35D68A" />}
             accent="#35D68A"
             items={best}
             loading={matchupsLoading}
@@ -2835,32 +2841,12 @@ function Stat({ label, value }) {
   );
 }
 
-function RatingGauge({ value, color }) {
-  const pct = value == null ? 0 : Math.max(0, Math.min(100, value));
-  const r = 30;
-  const c = 2 * Math.PI * r;
-  const offset = c - (pct / 100) * c;
-  return (
-    <div style={{ position: "relative", width: 76, height: 76, flexShrink: 0 }}>
-      <svg width="76" height="76" viewBox="0 0 76 76">
-        <circle cx="38" cy="38" r={r} fill="none" stroke="#1C242C" strokeWidth="6" />
-        <circle
-          cx="38" cy="38" r={r} fill="none" stroke={color} strokeWidth="6" strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={offset} transform="rotate(-90 38 38)"
-          style={{ transition: "stroke-dashoffset 0.6s ease" }}
-        />
-      </svg>
-      <div style={styles.gaugeLabel}>{value == null ? "—" : `${pct.toFixed(0)}%`}</div>
-    </div>
-  );
-}
 
-function MatchupPanel({ title, icon, accent, items, loading, heroById, labelFor }) {
+function MatchupPanel({ title, accent, items, loading, heroById, labelFor }) {
   return (
     <div style={styles.panel}>
       <div style={styles.panelHeader}>
-        {icon}
-        <span style={{ ...styles.panelTitle, color: accent }}>{title}</span>
+        <span style={styles.panelTitle}>{title}</span>
       </div>
       {loading && <SkeletonRows count={4} />}
       {!loading && items.length === 0 && <div style={styles.emptyState}>Недостаточно данных про-матчей.</div>}
@@ -3412,7 +3398,7 @@ function DraftTab({ heroes, onOpenCard }) {
       {premium && <TimelineForecast radiant={radiant} dire={dire} heroById={heroById} />}
 
       {premium ? (
-        <div style={{ ...styles.panel, border: "1px solid #4A3D1E" }}>
+        <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
           <div style={styles.panelHeader}>
             <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>История драфтов</span>
             <button style={{ ...styles.tourGo, marginLeft: "auto" }} onClick={saveCurrentDraft}>
@@ -3503,7 +3489,7 @@ function TeamPanel({ title, color, team, heroById, onSlotClick, onClear }) {
         const pos = POSITIONS[i];
         return (
           <div key={i} style={styles.slotRow}>
-            <span style={styles.slotPos}>{pos.label}</span>
+            <span style={styles.slotPos} title={pos.label}>{i + 1}</span>
             {h ? (
               <>
                 <HeroIcon hero={h} style={styles.matchupIcon} />
@@ -3607,7 +3593,7 @@ function TimelineForecast({ radiant, dire, heroById }) {
   if (ids.length < 2) return null;
 
   return (
-    <div style={{ ...styles.panel, border: "1px solid #4A3D1E" }}>
+    <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
       <div style={styles.panelHeader}>
         <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>Прогноз по ходу игры</span>
       </div>
@@ -3651,7 +3637,6 @@ function GamePlanPanel({ title, color, plan, heroById, onOpenCard }) {
   return (
     <div style={styles.panel}>
       <div style={styles.panelHeader}>
-        <Swords size={16} color={color} />
         <span style={{ ...styles.panelTitle, color }}>{title}</span>
       </div>
 
@@ -3711,7 +3696,6 @@ function SuggestionPanel({ title, color, items, heroById, onOpenCard }) {
   return (
     <div style={styles.panel}>
       <div style={styles.panelHeader}>
-        <Sparkles size={16} color={color} />
         <span style={{ ...styles.panelTitle, color }}>{title}</span>
       </div>
       {items.length === 0 && (
@@ -3754,7 +3738,7 @@ function AiExplainButton() {
     <div onClick={(e) => e.stopPropagation()}>
       {!showTeaser && (
         <button style={styles.premiumBtn} onClick={() => setShowTeaser(true)}>
-          <Lock size={11} /> Почему AI? <span style={styles.premiumTag}>PREMIUM</span>
+          <Lock size={11} /> Почему AI? <span style={styles.premiumTag}>Premium</span>
         </button>
       )}
       {showTeaser && (
@@ -3918,7 +3902,7 @@ function RolesTab({ heroes, onPick }) {
                         <span style={{ ...styles.mutedText, fontSize: 11 }}>
                           {matches > 1000 ? `${Math.round(matches / 1000)}k` : matches}
                         </span>
-                        <span style={styles.rolePct}>{(winRate * 100).toFixed(1)}%</span>
+                        <span style={{ ...styles.rolePct, color: winRate >= 0.5 ? "#35D68A" : "#F06464" }}>{(winRate * 100).toFixed(1)}%</span>
                       </div>
                     ))}
                   </div>
@@ -3959,7 +3943,7 @@ function RolesTab({ heroes, onPick }) {
                       <span style={styles.roleRank}>{i + 1}</span>
                       <HeroIcon hero={hero} style={styles.matchupIcon} />
                       <span style={styles.matchupName}>{hero.localized_name}</span>
-                      <span style={styles.rolePct}>{(winRate * 100).toFixed(1)}%</span>
+                      <span style={{ ...styles.rolePct, color: winRate >= 0.5 ? "#35D68A" : "#F06464" }}>{(winRate * 100).toFixed(1)}%</span>
                     </div>
                   ))}
                 </div>
@@ -4061,8 +4045,7 @@ function CounterTableTab({ heroes, selected, selectedId, setSelectedId }) {
   return (
     <div style={styles.body}>
       <div style={styles.heroSelectWrap}>
-        <span style={styles.heroSelectLabel}>Анализируем героя:</span>
-        <button style={{ ...styles.heroSelectBtn, borderColor: attr.color }} onClick={() => setPickerOpen((v) => !v)}>
+        <button aria-label="Выбрать героя" style={styles.heroSelectBtn} onClick={() => setPickerOpen((v) => !v)}>
           <HeroIcon hero={selected} style={styles.heroSelectIcon} />
           <span style={styles.heroSelectName}>{selected.localized_name}</span>
           <ChevronDown size={16} color="#89939F" />
@@ -4168,6 +4151,11 @@ function CounterTableTab({ heroes, selected, selectedId, setSelectedId }) {
         </div>
       </div>
 
+      <p className="pf-note" style={{ margin: "-12px 0 -14px" }}>
+        {direction === "counters"
+          ? `Винрейт: как часто этот герой побеждает ${selected.localized_name}. Сила: насколько надёжно он контрит, от 0 до 100.`
+          : `Винрейт: как часто ${selected.localized_name} побеждает этого героя. Сила: насколько надёжно он его контрит, от 0 до 100.`}
+      </p>
       <div style={styles.tableWrap}>
         {loading && (
           <div style={{ padding: 14 }}>
@@ -4179,10 +4167,10 @@ function CounterTableTab({ heroes, selected, selectedId, setSelectedId }) {
           <div style={styles.tableInner}>
             <div style={styles.tableHeader}>
               <span style={{ flex: 1 }}>Герой</span>
-              <span style={styles.colGames}>Игр</span>
-              <span style={styles.colWinrate}>Винрейт {direction === "counters" ? "врага" : selected.localized_name}</span>
-              <button style={styles.colScoreHeader} onClick={() => setSortDesc((v) => !v)}>
-                Скор контра <ArrowUpDown size={12} />
+              <span style={{ width: 46, textAlign: "right", flexShrink: 0 }}>Игр</span>
+              <span style={{ width: 68, textAlign: "right", flexShrink: 0 }}>Винрейт</span>
+              <button className="score-col" style={styles.colScoreHeader} onClick={() => setSortDesc((v) => !v)}>
+                Сила <ArrowUpDown size={12} />
               </button>
             </div>
             {rows.length === 0 && (
@@ -4199,8 +4187,8 @@ function CounterTableTab({ heroes, selected, selectedId, setSelectedId }) {
                   </div>
                   <span style={styles.colGames}>{r.games}</span>
                   <span style={styles.colWinrate}>{(enemyWinRate * 100).toFixed(1)}%</span>
-                  <div style={styles.colScore}>
-                    <div style={styles.scoreBarTrack}>
+                  <div className="score-col" style={styles.colScore}>
+                    <div className="score-bar" style={styles.scoreBarTrack}>
                       <div style={{ ...styles.scoreBarFill, width: `${r.score}%`, background: barColor }} />
                     </div>
                     <span style={styles.scoreNum}>{r.score}</span>
@@ -4723,7 +4711,7 @@ function PremiumLock({ title, text }) {
       <div style={styles.premiumLockHead}>
         <Lock size={14} color="#E5B33D" />
         <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>{title}</span>
-        <span style={styles.premiumTag}>PREMIUM</span>
+        <span style={styles.premiumTag}>Premium</span>
       </div>
       <div style={{ ...styles.mutedText, fontSize: 12 }}>{text}</div>
     </div>
@@ -4818,7 +4806,7 @@ function HeroSynergyPanel({ accountId, matches, heroes }) {
   }, [state.data, heroes]);
 
   return (
-    <div style={{ ...styles.panel, border: "1px solid #4A3D1E" }}>
+    <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
       <div style={styles.panelHeader}>
         <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>Синергия по героям союзников</span>
         {state.status === "idle" && (
@@ -4915,7 +4903,7 @@ function PremiumProfilePanels({ matches, accountId, heroes }) {
 
   return (
     <>
-      <div style={{ ...styles.panel, border: "1px solid #4A3D1E" }}>
+      <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
         <div style={styles.panelHeader}>
           <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>Разбор по линиям</span>
         </div>
@@ -4935,7 +4923,7 @@ function PremiumProfilePanels({ matches, accountId, heroes }) {
       <HeroSynergyPanel accountId={accountId} matches={matches} heroes={heroes} />
 
       {form.length > 3 && (
-        <div style={{ ...styles.panel, border: "1px solid #4A3D1E" }}>
+        <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
           <div style={styles.panelHeader}>
             <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>Форма: золото и опыт в минуту</span>
           </div>
@@ -5119,8 +5107,7 @@ function ReferenceTab({ heroes }) {
 
       {!state.loading && !state.error && mode === "abilities" && hero && (
         <>
-          <div style={styles.heroSelectWrap}>
-            <span style={styles.heroSelectLabel}>Герой:</span>
+          <div className="ref-pick" style={styles.heroSelectWrap}>
             <ComparePicker heroes={heroes} selectedId={heroId} onSelect={setHeroId} align="left" />
           </div>
 
@@ -5458,7 +5445,7 @@ function PricingTab({ onOpenLegal }) {
           ))}
         </div>
 
-        <div style={{ ...styles.panel, border: "1px solid #4A3D1E" }}>
+        <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
           <div style={styles.panelHeader}>
             <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>Premium</span>
           </div>
@@ -5473,7 +5460,7 @@ function PricingTab({ onOpenLegal }) {
           ))}
           {onOpenLegal && (
             <button
-              style={{ ...styles.footerLink, marginTop: 12, alignSelf: "flex-start" }}
+              style={{ ...styles.footerLink, display: "block", marginTop: 14 }}
               onClick={() => onOpenLegal("offer")}
             >
               Условия подписки (оферта)
@@ -6254,27 +6241,49 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
 /* ===== Позиции, оценки и роли в драках ===== */
 const POSITION_NAMES = { 1: "Керри", 2: "Мид", 3: "Оффлейн", 4: "Поддержка 4", 5: "Поддержка 5" };
 
-/* lane_role говорит только о линии (лёгкая, мид, сложная). Позицию внутри команды
-   определяем по фарму: на линии с двумя героями кор тот, у кого золота больше. */
+/* Позиции 1–5. Свежие матчи приходят с готовой оценкой OpenDota (position_est). Для
+   остальных повторяем тот же расчёт: трое с лучшим ранним фармом коры, двое поддержка,
+   дальше роль уточняет линия. */
 function positionsOf(match) {
   const players = match.players || [];
-  const farm = (p) => p.gold_t?.[10] ?? (p.lh_t?.[10] != null ? p.lh_t[10] * 40 : p.gold_per_min || 0);
   const result = players.map(() => null);
+  const early = (list, p, fallback) => {
+    if (!Array.isArray(list) || list.length < 11) return fallback;
+    const part = list.slice(10, 13);
+    return part.reduce((a, b) => a + b, 0) / part.length;
+  };
   [true, false].forEach((radiant) => {
-    const team = players.map((p, i) => ({ p, i })).filter(({ p }) => (p.player_slot < 128) === radiant)
-      .sort((a, b) => (farm(b.p) || b.p.gold_per_min || 0) - (farm(a.p) || a.p.gold_per_min || 0));
-    const free = new Set(team);
-    const take = (pos, entry) => { if (entry) { result[entry.i] = pos; free.delete(entry); } };
-    [[2, 2], [1, 1], [3, 3]].forEach(([pos, lane]) => take(pos, team.find((e) => free.has(e) && e.p.lane_role === lane)));
-    [1, 2, 3].forEach((pos) => {
-      if (!team.some((e) => result[e.i] === pos)) take(pos, team.find((e) => free.has(e)));
+    const team = players.map((p, i) => ({ p, i })).filter(({ p }) => (p.player_slot < 128) === radiant);
+    const given = team.map(({ p }) => p.position_est);
+    if (team.length === 5 && new Set(given.filter((v) => v >= 1 && v <= 5)).size === 5) {
+      team.forEach(({ p, i }) => { result[i] = p.position_est; });
+      return;
+    }
+    const rows = team.map(({ p, i }) => ({
+      p, i,
+      gold: early(p.gold_t, p, p.gold_per_min || 0),
+      lh: early(p.lh_t, p, p.last_hits || 0),
+      wards: (p.purchase_log || []).filter((e) => (e.key === "ward_observer" || e.key === "ward_sentry") && e.time <= 720).length,
+      rank: 0,
+    }));
+    ["gold", "lh"].forEach((key) => {
+      const sorted = [...rows].sort((a, b) => b[key] - a[key]);
+      rows.forEach((r) => { r.rank += sorted.indexOf(r); });
     });
-    const rest = team.filter((e) => free.has(e));
-    const safe = rest.find((e) => e.p.lane_role === 1);
-    const off = rest.find((e) => e.p.lane_role === 3 && e !== safe);
-    const four = off || rest.find((e) => e !== safe);
-    take(4, four);
-    take(5, rest.find((e) => free.has(e)));
+    rows.sort((a, b) => a.rank - b.rank || a.wards - b.wards);
+    const assign = (group, wanted, prefer) => {
+      const free = [...wanted];
+      const rest = group.filter((r) => {
+        const want = prefer(r.p.lane_role);
+        if (!free.includes(want)) return true;
+        result[r.i] = want;
+        free.splice(free.indexOf(want), 1);
+        return false;
+      });
+      rest.forEach((r, k) => { result[r.i] = free[k]; });
+    };
+    assign(rows.slice(0, 3), [1, 2, 3], (role) => role);
+    assign(rows.slice(3), [4, 5], (role) => (role === 1 ? 5 : role === 2 || role === 3 ? 4 : null));
   });
   return result;
 }
@@ -6292,19 +6301,20 @@ function rateMatch(match) {
     const pct = (key) => p.benchmarks?.[key]?.pct;
     const keys = support
       ? ["hero_damage_per_min", "xp_per_min", "kills_per_min"]
-      : ["gold_per_min", "xp_per_min", "hero_damage_per_min", "last_hits_per_min", "tower_damage"];
+      : ["gold_per_min", "xp_per_min", "hero_damage_per_min", "last_hits_per_min", "kills_per_min", "tower_damage"];
     const known = keys.map(pct).filter((v) => typeof v === "number");
     const bench = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 0.5;
     const part = teamKills ? ((p.kills || 0) + (p.assists || 0)) / teamKills : 0;
-    const partScore = Math.min(1, part / 0.75);
+    /* когда у команды всего несколько убийств, доля участия ничего не доказывает */
+    const partScore = Math.min(1, ((p.kills || 0) + (p.assists || 0) + 4) / (teamKills + 10) / 0.75);
     const alive = 1 - Math.min(1, ((p.deaths || 0) / minutes) * 40 / 12);
     const wards = (p.obs_placed || 0) + (p.sen_placed || 0);
-    const wardScore = Math.min(1, wards / (minutes * 0.5));
+    const wardScore = Math.min(1, wards / (minutes * 0.6));
     const x = support
       ? 0.25 * bench + 0.35 * partScore + 0.2 * alive + 0.2 * wardScore
       : 0.5 * bench + 0.25 * partScore + 0.25 * alive;
     const facts = [
-      { good: part >= 0.6, bad: part < 0.4, text: `участие в убийствах ${Math.round(part * 100)}%` },
+      { good: part >= 0.6 && teamKills >= 12, bad: part < 0.4 && teamKills >= 12, text: `участие в убийствах ${Math.round(part * 100)}%` },
       { good: (p.deaths || 0) <= minutes / 10, bad: (p.deaths || 0) >= minutes / 5, text: `смертей ${p.deaths || 0}` },
       support
         ? { good: wardScore >= 0.8, bad: wardScore < 0.35, text: `вардов ${wards}` }
@@ -6374,7 +6384,10 @@ function eventsBetween(match, from, to, mine) {
       out.push({ time: o.time, ours, text: what, weight: m[3] ? Number(m[3]) : 6 });
     }
   });
-  return out.sort((a, b) => b.weight - a.weight).slice(0, 5).sort((a, b) => a.time - b.time);
+  // казармы падают парой: ближний и дальний бой дают две одинаковые строки
+  const seen = new Set();
+  const unique = out.filter((e) => { const k = `${e.ours}${e.text}`; return !seen.has(k) && seen.add(k); });
+  return unique.sort((a, b) => b.weight - a.weight).slice(0, 5).sort((a, b) => a.time - b.time);
 }
 
 /* ===== Разбор пиков в матче =====
@@ -6687,8 +6700,9 @@ function buildSteps(match, me, heroById, abilityCatalog, abilityIds) {
     else if (!took) { verdict = "Справились без тебя"; action = "Если в это время ты фармил или бил башню, это хороший обмен."; }
     else if (skills.length) { verdict = "Не все кнопки нажаты"; action = "Если способности не были на перезарядке, отдавай их в драке."; }
     else if (died && swing < -500) { verdict = "Неудачный размен"; action = "Вероятно, драку не стоило начинать. Проверь перед входом, кто рядом."; }
-    else if (kills >= 2) { verdict = `Сильная игра: ${kills} убийства`; action = "Так и держи. Сразу забирайте башню или Рошана."; }
+    else if (kills >= 2) { verdict = `Сильная игра: ${kills} ${plural(kills, "убийство", "убийства", "убийств")}`; action = "Так и держи. Сразу забирайте башню или Рошана."; }
     else if (swing > 500) { verdict = "Драка выиграна"; action = "Превращай перевес в башни, пока соперник мёртв."; }
+    else if (swing < -500) { verdict = "Драка проиграна"; action = lost.length > got.length ? "Ты выжил, но команда потеряла больше. Не затягивай такие драки: отходите вместе." : "Посмотри повтор: стоило ли сюда идти."; }
     else { verdict = "Равный размен"; action = "Явной ошибки по данным нет."; }
 
     const bad = noBkb || first || absent || (died && swing < -500);
@@ -6704,6 +6718,7 @@ function buildSteps(match, me, heroById, abilityCatalog, abilityIds) {
 
   (match.objectives || []).forEach((o) => {
     if (o.type !== "CHAT_MESSAGE_ROSHAN_KILL") return;
+    if (o.time > (match.duration || Infinity) - 90) return; // под самый конец Рошан уже ничего не решает
     const ours = (o.team === 2) === mine;
     const before = deaths.filter((d) => d.time >= o.time - 60 && d.time <= o.time && sideByNpc[d.victim] === mine);
     steps.push({
@@ -7184,7 +7199,7 @@ function TeamfightsPanel({ match, heroById, itemCatalog }) {
   const roshans = (match.objectives || []).filter((o) => o.type === "CHAT_MESSAGE_ROSHAN_KILL");
 
   return (
-    <div style={{ ...styles.panel, padding: 0 }}>
+    <div style={{ borderTop: "2px solid #E9EDF2", paddingTop: 18 }}>
       <div className="battle">
         <div className="battle-map">
           <h2 style={styles.battleTitle}>Матч на карте</h2>
@@ -7201,7 +7216,7 @@ function TeamfightsPanel({ match, heroById, itemCatalog }) {
                   style={{
                     ...styles.fightTab,
                     background: i === index ? "#1C242C" : "transparent",
-                    borderColor: i === index ? color : "#2E3843",
+                    borderBottomColor: i === index ? color : "transparent",
                     color: i === index ? color : "#89939F",
                   }}
                   onClick={() => setOpenIndex(i)}
@@ -7677,7 +7692,6 @@ function PersonalReview({ match, accountId, heroById, itemCatalog }) {
   return (
     <div style={{ ...styles.panel, borderTop: `3px solid ${won ? "#35D68A" : "#F06464"}` }}>
       <div style={styles.panelHeader}>
-        <User size={16} color={won ? "#35D68A" : "#F06464"} />
         <span style={{ ...styles.panelTitle, color: won ? "#35D68A" : "#F06464" }}>
           Твоя игра — {won ? "победа" : "поражение"}
         </span>
@@ -8427,7 +8441,6 @@ function CaptainsModeTab({ heroes }) {
       {bans.length > 0 && (
         <div style={styles.panel}>
           <div style={styles.panelHeader}>
-            <X size={16} color="#F06464" />
             <span style={{ ...styles.panelTitle, color: "#F06464" }}>Забанены ({bans.length})</span>
           </div>
           <div style={styles.cmBanRow}>
@@ -8547,7 +8560,6 @@ function CmVerdict({ radiant, dire, side, pairWinRate, heroById }) {
   return (
     <div style={{ ...styles.panel, borderTop: `3px solid ${color}` }}>
       <div style={styles.panelHeader}>
-        <Swords size={16} color={color} />
         <span style={{ ...styles.panelTitle, color }}>Итог драфта</span>
       </div>
 
@@ -8774,11 +8786,11 @@ function CompareTab({ heroes }) {
           const rWins = row.l != null && row.r != null && row.l !== row.r && !lWins;
           return (
             <div key={row.label} style={styles.compareRow}>
-              <span style={{ ...styles.compareVal, color: lWins ? "#35D68A" : "#E9EDF2", fontWeight: lWins ? 700 : 500 }}>
+              <span style={{ ...styles.compareVal, color: lWins ? "#35D68A" : "#E9EDF2" }}>
                 {row.fmt(row.l)}
               </span>
               <span style={styles.compareLabel}>{row.label}</span>
-              <span style={{ ...styles.compareVal, textAlign: "right", color: rWins ? "#35D68A" : "#E9EDF2", fontWeight: rWins ? 700 : 500 }}>
+              <span style={{ ...styles.compareVal, textAlign: "right", color: rWins ? "#35D68A" : "#E9EDF2" }}>
                 {row.fmt(row.r)}
               </span>
             </div>
@@ -8844,7 +8856,7 @@ function DeepComparePanels({ left, right, leftMatchups, rightMatchups, heroes })
 
   return (
     <>
-      <div style={{ ...styles.panel, border: "1px solid #4A3D1E" }}>
+      <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
         <div style={styles.panelHeader}>
           <span style={{ ...styles.panelTitle, color: "#E5B33D" }}>Винрейт по рангам</span>
         </div>
@@ -8872,7 +8884,7 @@ function DeepComparePanels({ left, right, leftMatchups, rightMatchups, heroes })
       </div>
 
       <div className="two-col" style={styles.twoCol}>
-        <div style={{ ...styles.panel, border: "1px solid #4A3D1E" }}>
+        <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
           <div style={styles.panelHeader}>
             <span style={{ ...styles.panelTitle, color: "#F06464" }}>Общие проблемы</span>
           </div>
@@ -8888,7 +8900,7 @@ function DeepComparePanels({ left, right, leftMatchups, rightMatchups, heroes })
           ))}
         </div>
 
-        <div style={{ ...styles.panel, border: "1px solid #4A3D1E" }}>
+        <div style={{ ...styles.panel, borderTop: "2px solid #E5B33D" }}>
           <div style={styles.panelHeader}>
             <span style={{ ...styles.panelTitle, color: "#35D68A" }}>Общие жертвы</span>
           </div>
@@ -9030,31 +9042,21 @@ const styles = {
   tourDot: { width: 7, height: 7, borderRadius: "50%" },
   tourBtnRow: { display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" },
   tourSkip: { background: "transparent", border: "none", color: "#89939F", fontSize: 12, cursor: "pointer" },
-  tourGo: {
-    background: "transparent", border: "1px solid #2E3843", color: "#E9EDF2", fontSize: 12,
-    padding: "9px 14px", borderRadius: 10, cursor: "pointer",
-  },
+  tourGo: { background: "transparent", border: "1px solid #2E3843", color: "#E9EDF2", fontSize: 14, minHeight: 42, padding: "0 16px", borderRadius: 6, cursor: "pointer" },
 
   /* compare */
   compareHeadRow: { display: "flex", alignItems: "center", gap: 12 },
   compareLegend: { display: "flex", gap: 16, justifyContent: "center", fontSize: 11, color: "#89939F", marginTop: 6, flexWrap: "wrap" },
-  compareVs: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 18, color: "#89939F", flexShrink: 0,
-  },
-  compareCard: {
-    width: "100%", display: "flex", flexDirection: "column", gap: 8, padding: 16,
-    background: "#141920", border: "1px solid", borderRadius: 14, cursor: "pointer", color: "#E9EDF2",
-  },
-  comparePortrait: { width: 64, height: 64, borderRadius: 10, objectFit: "cover" },
-  compareName: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 17 },
-  compareRow: {
-    display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: "1px solid #1C242C",
-  },
-  compareVal: { fontSize: 14, width: 90, flexShrink: 0, fontFamily: "'Onest', sans-serif" },
-  compareLabel: { flex: 1, textAlign: "center", fontSize: 12, color: "#89939F" },
+  compareVs: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 28, color: "#89939F", flexShrink: 0 },
+  compareCard: { width: "100%", display: "flex", flexDirection: "column", gap: 8, padding: 0, background: "transparent", border: "none", cursor: "pointer", color: "#E9EDF2", textAlign: "left" },
+  comparePortrait: { width: "100%", maxWidth: 420, height: "auto", aspectRatio: "16 / 9", objectFit: "cover" },
+  compareName: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 34, lineHeight: 1 },
+  compareRow: { display: "flex", alignItems: "center", gap: 10, minHeight: 48, borderBottom: "1px solid #1C242C" },
+  compareVal: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, width: 96, flexShrink: 0 },
+  compareLabel: { flex: 1, textAlign: "center", fontSize: 14, color: "#89939F" },
   h2hRow: { display: "flex", alignItems: "center", gap: 12 },
-  h2hSide: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 17, width: 62, flexShrink: 0 },
-  h2hBarTrack: { flex: 1, height: 8, borderRadius: 4, background: "#F06464", overflow: "hidden" },
+  h2hSide: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 44, lineHeight: 1, flexShrink: 0 },
+  h2hBarTrack: { flex: 1, height: 8, background: "#F06464", overflow: "hidden", minWidth: 40 },
   h2hBarFill: { height: "100%", background: "#35D68A" },
 
   /* reference */
@@ -9063,9 +9065,9 @@ const styles = {
   },
   abilityIcon: { width: 42, height: 42, borderRadius: 8, flexShrink: 0, background: "#0B0E12" },
   itemIconLg: { width: 48, height: 36, borderRadius: 6, objectFit: "cover", flexShrink: 0, background: "#0B0E12" },
-  abilityName: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 15, marginBottom: 4 },
-  abilityDesc: { fontSize: 12, color: "#89939F", lineHeight: 1.5 },
-  abilityMeta: { fontSize: 11, color: "#89939F", marginTop: 4 },
+  abilityName: { fontWeight: 600, fontSize: 17, marginBottom: 4 },
+  abilityDesc: { fontSize: 14, color: "#89939F", lineHeight: 1.5 },
+  abilityMeta: { fontSize: 13, color: "#89939F", marginTop: 4 },
   itemCost: { fontSize: 11, color: "#E5B33D", fontWeight: 600, marginLeft: 6 },
 
   /* patches */
@@ -9076,36 +9078,21 @@ const styles = {
   },
   patchBody: { padding: "2px 0 14px 18px" },
   patchSection: { marginBottom: 12 },
-  patchSectionTitle: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 13, color: "#35D68A",
-    marginBottom: 6, letterSpacing: "0.03em",
-  },
+  patchSectionTitle: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 24, color: "#35D68A", marginBottom: 6 },
   patchGroup: { marginBottom: 10 },
-  patchGroupName: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 13, color: "#E9EDF2",
-    marginBottom: 3,
-  },
-  patchLine: { display: "flex", gap: 8, fontSize: 12, color: "#E9EDF2", lineHeight: 1.5, padding: "2px 0" },
+  patchGroupName: { fontWeight: 600, fontSize: 15, color: "#E9EDF2", marginBottom: 3 },
+  patchLine: { display: "flex", gap: 8, fontSize: 14, color: "#E9EDF2", lineHeight: 1.5, padding: "3px 0" },
   patchBullet: {
     width: 4, height: 4, borderRadius: "50%", background: "#5B6672", flexShrink: 0, marginTop: 7,
   },
-  langDivider: { width: 1, background: "#1C242C", margin: "2px 4px" },
-  localeStatus: {
-    background: "#0B0E12", border: "1px solid #1C242C", borderRadius: 10, padding: 12,
-    fontSize: 12, color: "#89939F",
-  },
-  localeError: {
-    background: "#24181B", border: "1px solid #5A2C30", borderRadius: 10, padding: 12,
-    fontSize: 12, color: "#E9EDF2",
-  },
+  langDivider: { width: 1, background: "#1C242C", margin: "10px 0" },
+  localeStatus: { fontSize: 13, color: "#89939F" },
+  localeError: { borderLeft: "3px solid #F06464", padding: "4px 0 4px 12px", fontSize: 14, color: "#E9EDF2" },
   localeTried: { marginTop: 6, fontSize: 10, color: "#E9EDF2", wordBreak: "break-all", lineHeight: 1.5 },
   origName: { fontSize: 11, color: "#89939F", marginBottom: 4 },
 
   /* premium */
-  premiumLockCard: {
-    background: "linear-gradient(160deg, #1A1508, #120D06)", border: "1px dashed #4A3D1E",
-    borderRadius: 14, padding: 18,
-  },
+  premiumLockCard: { borderTop: "2px solid #E5B33D", padding: "18px 0 4px" },
   premiumLockHead: { display: "flex", alignItems: "center", gap: 8, marginBottom: 8 },
   savedDraftRow: { display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #1C242C" },
   savedDraftIcons: { display: "flex", alignItems: "center", gap: 3, flex: 1, flexWrap: "wrap", minWidth: 0 },
@@ -9114,20 +9101,17 @@ const styles = {
 
   /* patches (legacy row, kept for spacing) */
   patchDot: { width: 8, height: 8, borderRadius: "50%", flexShrink: 0 },
-  patchName: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 14 },
-  patchCurrent: {
-    fontSize: 9, color: "#35D68A", border: "1px solid #35D68A", borderRadius: 999,
-    padding: "1px 7px", fontWeight: 600, letterSpacing: "0.04em",
-  },
-  patchDate: { marginLeft: "auto", fontSize: 12, color: "#89939F" },
+  patchName: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 30, lineHeight: 1 },
+  patchCurrent: { fontSize: 13, color: "#35D68A", fontWeight: 600 },
+  patchDate: { marginLeft: "auto", fontSize: 14, color: "#89939F" },
 
   /* pricing */
-  pricingHead: { textAlign: "center", maxWidth: 560, margin: "0 auto" },
-  pricingTitle: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 30, margin: "0 0 8px" },
-  pricingGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16 },
-  pricingPrice: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 28, marginBottom: 14 },
-  pricingPer: { fontSize: 12, color: "#89939F", fontWeight: 500 },
-  pricingRow: { display: "flex", gap: 9, alignItems: "flex-start", fontSize: 13, padding: "6px 0", lineHeight: 1.45 },
+  pricingHead: { maxWidth: 620 },
+  pricingTitle: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 64, lineHeight: 0.95, margin: "0 0 8px" },
+  pricingGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "28px 40px" },
+  pricingPrice: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 72, lineHeight: 1, marginBottom: 14 },
+  pricingPer: { fontFamily: "'Onest', sans-serif", fontSize: 15, color: "#89939F", fontWeight: 400 },
+  pricingRow: { display: "flex", gap: 10, alignItems: "flex-start", fontSize: 15, padding: "10px 0", lineHeight: 1.45, borderBottom: "1px solid #1C242C" },
 
   page: { minHeight: "100vh", width: "100%", overflowX: "clip", backgroundColor: "#0B0E12", color: "#E9EDF2", fontFamily: "'Onest', sans-serif" },
 
@@ -9159,7 +9143,7 @@ const styles = {
   homeCta: {
     display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 20, minHeight: 46,
     background: "#35D68A", border: "none", color: "#0B0E12", fontWeight: 600, fontSize: 15,
-    padding: "0 22px", borderRadius: 10, cursor: "pointer",
+    padding: "0 22px", borderRadius: 6, cursor: "pointer",
   },
   homeGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: 20, marginTop: 20 },
   homeSearchWrap: { display: "flex", alignItems: "center", gap: 10, height: 48, padding: "0 16px", borderRadius: 10, background: "#0B0E12" },
@@ -9175,59 +9159,49 @@ const styles = {
   },
 
   layout: { display: "grid", gridTemplateColumns: "260px minmax(0, 1fr)", gap: 20, alignItems: "start" },
-  sidebar: { background: "#0B0E12", border: "1px solid #1C242C", borderRadius: 10, padding: 8, display: "flex", flexDirection: "column", gap: 8 },
-  chipList: { display: "flex", flexDirection: "column", gap: 4, maxHeight: "min(420px, calc(100vh - 260px))", overflowY: "auto" },
-  heroChip: {
-    display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", borderRadius: 6, border: "1px solid #1C242C",
-    cursor: "pointer", textAlign: "left", color: "#E9EDF2",
-  },
-  heroChipIcon: { width: 24, height: 24, borderRadius: 4, flexShrink: 0 },
-  heroChipName: { fontSize: 13, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  attrBadge: {
-    width: 18, height: 18, borderRadius: 5, border: "1px solid", flexShrink: 0,
-    display: "flex", alignItems: "center", justifyContent: "center",
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 11, lineHeight: 1,
-  },
-  detail: { display: "flex", flexDirection: "column", gap: 20, minWidth: 0 },
-  card: { background: "#141920", border: "none", borderRadius: 12, padding: 22, minWidth: 0, overflow: "hidden" },
+  sidebar: { display: "flex", flexDirection: "column", gap: 8, minWidth: 0 },
+  chipList: { display: "flex", flexDirection: "column", maxHeight: "min(640px, calc(100vh - 160px))", overflowY: "auto" },
+  heroChip: { display: "flex", alignItems: "center", gap: 10, minHeight: 42, padding: "4px 8px", border: "none", borderBottom: "1px solid #1C242C", borderLeft: "3px solid transparent", borderRadius: 0, cursor: "pointer", textAlign: "left", color: "#E9EDF2", flexShrink: 0 },
+  heroChipIcon: { width: 28, height: 28, flexShrink: 0 },
+  heroChipName: { fontSize: 15, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  attrBadge: { width: 8, height: 8, borderRadius: "50%", flexShrink: 0 },
+  detail: { display: "flex", flexDirection: "column", gap: 28, minWidth: 0 },
+  card: { background: "transparent", border: "none", borderTop: "2px solid #E9EDF2", borderRadius: 0, padding: "18px 0 4px", minWidth: 0 },
   cardTop: { display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" },
   portrait: { width: 76, height: 76, borderRadius: 10, objectFit: "cover", flexShrink: 0 },
   heroName: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 26, letterSpacing: "0.01em" },
   tagRow: { display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 },
-  tag: { fontSize: 11, padding: "2px 8px", borderRadius: 999, border: "1px solid", fontWeight: 600 },
-  tagMuted: { fontSize: 11, padding: "2px 8px", borderRadius: 999, border: "1px solid #2E3843", color: "#89939F" },
-  statsGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 12, marginTop: 20 },
-  statBox: { background: "#1C242C", border: "1px solid #1C242C", borderRadius: 10, padding: "12px 14px" },
-  statValue: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 18 },
-  statLabel: { fontSize: 11, color: "#89939F", marginTop: 2 },
+  tag: { fontSize: 14, fontWeight: 600 },
+  tagMuted: { fontSize: 14, color: "#89939F" },
+  statsGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "16px 24px", marginTop: 18 },
+  statBox: { minWidth: 0 },
+  statValue: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 40, lineHeight: 1 },
+  statLabel: { fontSize: 13, color: "#89939F", marginTop: 2 },
   gaugeLabel: {
     position: "absolute", top: 0, left: 0, width: 76, height: 76, display: "flex", alignItems: "center",
     justifyContent: "center", fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 15,
   },
-  twoCol: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, minWidth: 0 },
-  panel: { background: "#141920", border: "none", borderRadius: 12, padding: 22, minWidth: 0, overflow: "hidden" },
-  panelHeader: { display: "flex", alignItems: "center", gap: 8, marginBottom: 14 },
-  panelTitle: { fontWeight: 800, fontSize: 19, lineHeight: 1.2, letterSpacing: "-0.01em", color: "#E9EDF2" },
-  mutedText: { fontSize: 12, color: "#89939F" },
-  matchupRow: { display: "flex", alignItems: "center", gap: 8, padding: "5px 0" },
-  matchupIcon: { width: 22, height: 22, borderRadius: 4 },
+  twoCol: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "28px 40px", minWidth: 0 },
+  panel: { background: "transparent", border: "none", borderTop: "2px solid #E9EDF2", borderRadius: 0, padding: "18px 0 4px", minWidth: 0 },
+  panelHeader: { display: "flex", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" },
+  panelTitle: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 32, lineHeight: 1, color: "#E9EDF2" },
+  mutedText: { fontSize: 13, color: "#89939F" },
+  matchupRow: { display: "flex", alignItems: "center", gap: 12, minHeight: 46, padding: "4px 0", borderBottom: "1px solid #1C242C" },
+  matchupIcon: { width: 32, height: 32, objectFit: "cover", flexShrink: 0 },
   itemCatGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 16, marginTop: 4 },
   itemCatCol: { display: "flex", flexDirection: "column", gap: 6 },
   itemCatLabel: { fontSize: 11, color: "#89939F", letterSpacing: "0.03em", marginBottom: 4 },
   itemRow: { display: "flex", alignItems: "center", gap: 8 },
   itemIcon: { width: 28, height: 21, borderRadius: 4, objectFit: "cover", flexShrink: 0, background: "#0B0E12" },
   itemName: { fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  matchupName: { fontSize: 13, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  matchupPct: { fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0, fontFamily: "'Onest', sans-serif" },
-  body: { maxWidth: 1120, margin: "0 auto", display: "flex", flexDirection: "column", gap: 20, minWidth: 0, width: "100%" },
+  matchupName: { fontSize: 15, fontWeight: 600, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  matchupPct: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1, whiteSpace: "nowrap", flexShrink: 0 },
+  body: { maxWidth: 1120, margin: "0 auto", display: "flex", flexDirection: "column", gap: 28, minWidth: 0, width: "100%" },
   heroSelectWrap: { position: "relative", display: "flex", alignItems: "center", gap: 10 },
   heroSelectLabel: { fontSize: 13, color: "#89939F" },
-  heroSelectBtn: {
-    display: "flex", alignItems: "center", gap: 8, background: "#141920", border: "1px solid", borderRadius: 8,
-    padding: "6px 10px", cursor: "pointer", color: "#E9EDF2",
-  },
-  heroSelectIcon: { width: 24, height: 24, borderRadius: 4 },
-  heroSelectName: { fontFamily: "'Onest', sans-serif", fontWeight: 600, fontSize: 15 },
+  heroSelectBtn: { display: "flex", alignItems: "center", gap: 12, background: "transparent", border: "none", padding: 0, cursor: "pointer", color: "#E9EDF2" },
+  heroSelectIcon: { width: 40, height: 40 },
+  heroSelectName: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 40, lineHeight: 1 },
   dropdown: {
     position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 45, width: "min(280px, 90vw)", background: "#141920",
     border: "1px solid #1C242C", borderRadius: 10, boxShadow: "0 12px 30px rgba(0,0,0,0.5)", overflow: "hidden",
@@ -9238,71 +9212,38 @@ const styles = {
   dropdownItem: { display: "flex", alignItems: "center", gap: 8, padding: "7px 12px", cursor: "pointer" },
   dropdownIcon: { width: 22, height: 22, borderRadius: 4 },
   toolbar: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" },
-  sourceBar: {
-    display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap",
-    fontSize: 12, color: "#89939F", background: "#0B0E12",
-    border: "1px solid #1C242C", borderRadius: 8, padding: "8px 12px",
-  },
+  sourceBar: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 13, color: "#89939F" },
   sourceDot: { width: 7, height: 7, borderRadius: "50%", background: "#35D68A", flexShrink: 0 },
-  sourceStale: {
-    fontSize: 10, color: "#E5B33D", border: "1px solid #4A3D1E", borderRadius: 999, padding: "1px 7px",
-  },
+  sourceStale: { fontSize: 13, color: "#E5B33D" },
   sourceTime: { fontSize: 11, color: "#89939F" },
-  sourceRefresh: {
-    marginLeft: "auto", background: "transparent", border: "1px solid #2E3843",
-    color: "#E9EDF2", fontSize: 11, padding: "4px 10px", borderRadius: 10, cursor: "pointer",
-  },
-  segment: {
-    display: "flex", gap: 6, background: "#0B0E12", border: "1px solid #1C242C", borderRadius: 8, padding: 4,
-    overflowX: "auto", WebkitOverflowScrolling: "touch", maxWidth: "100%", minWidth: 0,
-    scrollbarWidth: "none",
-  },
-  segmentBtn: {
-    background: "transparent", border: "none", color: "#89939F", fontSize: 12, padding: "6px 10px", borderRadius: 6,
-    cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap",
-  },
-  segmentBtnActive: { background: "#1C242C", color: "#E9EDF2" },
+  sourceRefresh: { marginLeft: "auto", background: "transparent", border: "none", color: "#35D68A", fontSize: 14, minHeight: 40, padding: 0, cursor: "pointer" },
+  segment: { display: "flex", gap: 22, borderBottom: "1px solid #1C242C", overflowX: "auto", WebkitOverflowScrolling: "touch", maxWidth: "100%", minWidth: 0, scrollbarWidth: "none" },
+  segmentBtn: { background: "transparent", border: "none", borderBottom: "3px solid transparent", color: "#89939F", fontSize: 15, fontWeight: 600, minHeight: 44, padding: "0 0 2px", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" },
+  segmentBtnActive: { color: "#E9EDF2", borderBottom: "3px solid #35D68A" },
   controls: { display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" },
-  searchWrap: { display: "flex", alignItems: "center", gap: 8, background: "#141920", border: "1px solid #1C242C", borderRadius: 8, padding: "6px 10px" },
-  searchInput: { background: "transparent", border: "none", outline: "none", color: "#E9EDF2", fontSize: 13, width: 150 },
+  searchWrap: { display: "flex", alignItems: "center", gap: 8, background: "#141920", border: "none", borderRadius: 6, minHeight: 44, padding: "0 12px" },
+  searchInput: { background: "transparent", border: "none", outline: "none", color: "#E9EDF2", fontSize: 16, width: "100%", minWidth: 0 },
   gamesLabel: { fontSize: 12, color: "#89939F", display: "flex", alignItems: "center", gap: 8 },
   slider: { accentColor: "#35D68A" },
-  tableWrap: { background: "#0B0E12", border: "1px solid #1C242C", borderRadius: 10, overflowX: "auto", overflowY: "hidden" },
-  tableInner: { minWidth: 480 },
-  tableHeader: {
-    display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderBottom: "1px solid #1C242C",
-    fontSize: 11, color: "#89939F", letterSpacing: "0.04em",
-  },
-  colGames: { width: 60, textAlign: "right" },
-  colWinrate: { width: 130, textAlign: "right" },
-  colScoreHeader: {
-    width: 150, textAlign: "right", background: "transparent", border: "none", color: "#89939F", fontSize: 11,
-    letterSpacing: "0.04em", cursor: "pointer", display: "flex", alignItems: "center",
-    justifyContent: "flex-end", gap: 4,
-  },
-  row: { display: "flex", alignItems: "center", gap: 10, padding: "9px 14px", borderBottom: "1px solid #1C242C" },
-  enemyCell: { flex: "1 1 140px", display: "flex", alignItems: "center", gap: 10, minWidth: 100 },
-  enemyIcon: { width: 24, height: 24, borderRadius: 4, flexShrink: 0 },
-  enemyName: { fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  colScore: { width: 150, display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end" },
-  scoreBarTrack: { width: 80, height: 5, borderRadius: 3, background: "#1C242C", overflow: "hidden" },
-  scoreBarFill: { height: "100%", borderRadius: 3 },
-  scoreNum: { fontSize: 12, fontFamily: "'Onest', sans-serif", fontWeight: 700, width: 24, textAlign: "right" },
-  emptyState: {
-    padding: "26px 14px", textAlign: "center", color: "#89939F", fontSize: 13,
-    border: "1px dashed #1C242C", borderRadius: 10, margin: "4px 0",
-  },
+  tableWrap: { minWidth: 0 },
+  tableInner: { minWidth: 0 },
+  tableHeader: { display: "flex", alignItems: "flex-end", gap: 10, paddingBottom: 8, borderBottom: "2px solid #E9EDF2", fontSize: 13, color: "#89939F" },
+  colGames: { width: 46, textAlign: "right", flexShrink: 0, color: "#89939F", fontSize: 14 },
+  colWinrate: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, width: 68, textAlign: "right", flexShrink: 0, fontSize: 26, lineHeight: 1 },
+  colScoreHeader: { textAlign: "right", background: "transparent", border: "none", color: "#89939F", fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4, padding: 0, flexShrink: 0 },
+  row: { display: "flex", alignItems: "center", gap: 10, minHeight: 50, borderBottom: "1px solid #1C242C" },
+  enemyCell: { flex: 1, display: "flex", alignItems: "center", gap: 12, minWidth: 0 },
+  enemyIcon: { width: 32, height: 32, flexShrink: 0 },
+  enemyName: { fontSize: 15, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  colScore: { display: "flex", alignItems: "center", gap: 10, justifyContent: "flex-end", flexShrink: 0 },
+  scoreBarTrack: { flex: 1, height: 6, background: "#1C242C" },
+  scoreBarFill: { height: "100%" },
+  scoreNum: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1, width: 34, textAlign: "right" },
+  emptyState: { padding: "10px 0", color: "#89939F", fontSize: 14 },
   patchBadge: { display: "flex", alignItems: "center", gap: 8, fontSize: 12 },
   profileForm: { display: "flex", gap: 10, flexWrap: "wrap" },
-  profileInput: {
-    flex: 1, minWidth: 220, background: "#141920", border: "1px solid #1C242C", borderRadius: 8,
-    padding: "10px 14px", color: "#E9EDF2", fontSize: 13, outline: "none",
-  },
-  steamLoginBtn: {
-    display: "flex", alignItems: "center", gap: 8, background: "#141920", border: "1px solid #2E3843",
-    color: "#E9EDF2", fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 14, padding: "11px 20px",
-    borderRadius: 999, textDecoration: "none", cursor: "pointer",
-  },
+  profileInput: { flex: 1, minWidth: 220, minHeight: 46, background: "#141920", border: "none", borderRadius: 6, padding: "0 14px", color: "#E9EDF2", fontSize: 16 },
+  steamLoginBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 46, background: "#1C242C", border: "none", color: "#E9EDF2", fontWeight: 600, fontSize: 15, padding: "0 20px", borderRadius: 6, textDecoration: "none", cursor: "pointer" },
   profileHeader: { display: "flex", alignItems: "center", gap: 14 },
   profileAvatar: { width: 56, height: 56, borderRadius: 12, border: "2px solid #35D68A" },
   donutCenter: {
@@ -9346,42 +9287,28 @@ const styles = {
     fontFamily: "'Onest', sans-serif", letterSpacing: "0.03em",
   },
   profileName: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 18 },
-  roleGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 },
+  roleGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "28px 40px" },
   banGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 4, columnGap: 24 },
-  roleRow: { display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", margin: "0 -8px", cursor: "pointer" },
-  suggestionItem: { padding: "6px 0", borderBottom: "1px solid #1C242C", cursor: "pointer" },
-  suggestionMeta: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 4, marginLeft: 30 },
-  suggestionReason: { fontSize: 11, color: "#89939F" },
-  trustBadge: {
-    fontSize: 10, padding: "2px 7px", borderRadius: 999, border: "1px solid", fontWeight: 600, marginLeft: "auto",
-  },
-  premiumBtn: {
-    display: "flex", alignItems: "center", gap: 5, marginLeft: 30, marginTop: 6, background: "transparent",
-    border: "1px solid #4A3D1E", color: "#E9EDF2", fontSize: 11, padding: "4px 9px", borderRadius: 10, cursor: "pointer",
-  },
-  premiumTag: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 9, letterSpacing: "0.05em",
-    color: "#E5B33D", marginLeft: 2,
-  },
-  premiumTeaser: {
-    display: "flex", alignItems: "center", gap: 6, marginLeft: 30, marginTop: 6, fontSize: 11, color: "#E9EDF2",
-    background: "#1A1508", border: "1px solid #4A3D1E", borderRadius: 8, padding: "6px 10px", lineHeight: 1.4,
-  },
-  roleRank: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 13, color: "#89939F", width: 14 },
-  rolePct: { fontSize: 13, fontWeight: 700, color: "#35D68A", marginLeft: "auto", whiteSpace: "nowrap", flexShrink: 0, fontFamily: "'Onest', sans-serif" },
+  roleRow: { display: "flex", alignItems: "center", gap: 12, minHeight: 46, padding: "4px 0", borderBottom: "1px solid #1C242C", cursor: "pointer" },
+  suggestionItem: { padding: "4px 0 10px", cursor: "pointer" },
+  suggestionMeta: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginTop: 6 },
+  suggestionReason: { fontSize: 13, color: "#89939F" },
+  trustBadge: { fontSize: 12, fontWeight: 600, marginLeft: "auto" },
+  premiumBtn: { display: "inline-flex", alignItems: "center", gap: 6, marginTop: 8, minHeight: 36, background: "transparent", border: "1px solid #4A3D1E", color: "#E9EDF2", fontSize: 13, padding: "0 12px", borderRadius: 6, cursor: "pointer" },
+  premiumTag: { fontSize: 13, color: "#E5B33D" },
+  premiumTeaser: { display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 13, color: "#E9EDF2", borderLeft: "3px solid #E5B33D", padding: "4px 0 4px 10px", lineHeight: 1.4 },
+  roleRank: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 24, color: "#89939F", width: 18, flexShrink: 0 },
+  rolePct: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1, color: "#35D68A", marginLeft: "auto", whiteSpace: "nowrap", flexShrink: 0 },
   draftToolbar: { display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" },
   poolToggle: { display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#89939F", cursor: "pointer" },
-  draftGrid: { display: "grid", gridTemplateColumns: "1fr 160px 1fr", gap: 16, alignItems: "start" },
+  draftGrid: { display: "grid", gridTemplateColumns: "1fr 170px 1fr", gap: 28, alignItems: "start" },
   vsCol: { display: "flex", alignItems: "center", justifyContent: "center", height: "100%", paddingTop: 30 },
-  vsGauge: {
-    background: "#0B0E12", border: "1px solid #1C242C", borderRadius: 12, padding: "20px 14px",
-    textAlign: "center", width: "100%",
-  },
-  vsPct: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 34, lineHeight: 1.1 },
-  vsWinner: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 14, marginTop: 2 },
+  vsGauge: { textAlign: "center", width: "100%" },
+  vsPct: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 72, lineHeight: 0.95 },
+  vsWinner: { fontWeight: 600, fontSize: 16, marginTop: 4 },
   forecastRow: { display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: "1px solid #1C242C" },
   forecastLabel: { fontSize: 12, color: "#E9EDF2", width: 96, flexShrink: 0 },
-  forecastBarTrack: { flex: 1, height: 8, borderRadius: 4, background: "#F06464", overflow: "hidden", minWidth: 60 },
+  forecastBarTrack: { flex: 1, height: 8, background: "#F06464", overflow: "hidden", minWidth: 40 },
   forecastBarFill: { height: "100%", background: "#35D68A" },
   forecastValue: {
     fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 13, width: 96,
@@ -9389,17 +9316,13 @@ const styles = {
   },
   filterRow: { display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" },
   filterLabel: { fontSize: 12, color: "#89939F", width: 70, flexShrink: 0 },
-  filterInput: {
-    flex: 1, minWidth: 150, background: "#141920", border: "1px solid #1C242C", borderRadius: 8,
-    padding: "9px 12px", color: "#E9EDF2", fontSize: 13, outline: "none",
-    fontFamily: "'Onest', sans-serif",
-  },
+  filterInput: { flex: 1, minWidth: 0, width: "100%", minHeight: 44, background: "#141920", border: "none", borderRadius: 6, padding: "0 12px", color: "#E9EDF2", fontSize: 16, fontFamily: "inherit" },
   matchTopBar: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" },
   matchScore: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 },
   matchSide: { textAlign: "center", flex: 1, minWidth: 0 },
-  matchSideName: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 14, letterSpacing: "0.04em" },
-  matchSideScore: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 30, lineHeight: 1.1 },
-  matchWinTag: { fontSize: 10, letterSpacing: "0.05em" },
+  matchSideName: { fontWeight: 600, fontSize: 16 },
+  matchSideScore: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 84, lineHeight: 0.9 },
+  matchWinTag: { fontSize: 14 },
   matchMeta: { textAlign: "center", flexShrink: 0, fontSize: 13, color: "#E9EDF2" },
   matchPlayer: {
     display: "flex", alignItems: "center", gap: 10, padding: "8px 0",
@@ -9408,20 +9331,16 @@ const styles = {
   parseBlock: {
     background: "#1A1508", border: "1px solid #4A3D1E", borderRadius: 12, padding: 14,
   },
-  matchTag: {
-    display: "inline-block", fontSize: 10, fontWeight: 600, border: "1px solid",
-    borderRadius: 999, padding: "1px 8px", marginTop: 4,
-    fontFamily: "'Onest', sans-serif", letterSpacing: "0.03em",
-  },
+  matchTag: { display: "inline-block", fontSize: 14, fontWeight: 600 },
   deepRow: { background: "transparent", borderTop: "1px solid #1C242C", padding: "11px 0" },
-  battleTitle: { margin: "0 0 16px", fontWeight: 800, fontSize: "clamp(24px, 3vw, 34px)", lineHeight: 1.1, letterSpacing: "-0.02em" },
-  battleHead: { margin: 0, fontWeight: 800, fontSize: 23, lineHeight: 1.2, letterSpacing: "-0.015em", textWrap: "balance" },
+  battleTitle: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, margin: "0 0 14px", fontSize: 40, lineHeight: 1 },
+  battleHead: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, margin: 0, fontSize: 34, lineHeight: 1, textWrap: "balance" },
   battleText: { margin: "8px 0 16px", fontSize: 14, lineHeight: 1.5, color: "#89939F" },
   homeRow: { display: "flex", flexWrap: "wrap", gap: 20, alignItems: "flex-start" },
   homeMain: { flex: "3 1 440px", maxWidth: "100%" },
   homeAside: { flex: "2 1 280px", maxWidth: "100%" },
   homeCardHead: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 8 },
-  homeH2: { margin: 0, fontWeight: 800, fontSize: 21, lineHeight: 1.2, letterSpacing: "-0.015em" },
+  homeH2: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, margin: 0, fontSize: 32, lineHeight: 1 },
   homeText: { margin: "8px 0 4px", fontSize: 15, lineHeight: 1.5, color: "#89939F", maxWidth: 520 },
   linkBtn: { minHeight: 40, padding: 0, border: "none", background: "transparent", color: "#35D68A", fontSize: 14, cursor: "pointer", whiteSpace: "nowrap" },
   lastMatchLine: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 14px" },
@@ -9437,28 +9356,20 @@ const styles = {
     borderRadius: 6, background: "transparent", color: "#E9EDF2", fontSize: 15, textAlign: "left", cursor: "pointer",
   },
   deepHead: { display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" },
-  deepIcon: { width: 24, height: 24, borderRadius: 5 },
-  deepName: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 14, color: "#E9EDF2" },
-  deepBadge: { fontSize: 11, marginLeft: 4 },
-  deepLine: { fontSize: 12, lineHeight: 1.5, color: "#E9EDF2" },
-  deepNote: { fontSize: 11, color: "#89939F", margin: "6px 0 8px" },
+  deepIcon: { width: 32, height: 32 },
+  deepName: { fontWeight: 600, fontSize: 16, color: "#E9EDF2" },
+  deepBadge: { fontSize: 13, marginLeft: 4 },
+  deepLine: { fontSize: 14, lineHeight: 1.5, color: "#E9EDF2" },
+  deepNote: { fontSize: 13, color: "#89939F", margin: "6px 0 8px" },
   deepChips: { display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 },
   deepScroll: { maxHeight: 420, overflowY: "auto" },
-  deepEvent: {
-    display: "flex", alignItems: "baseline", gap: 8, padding: "6px 0",
-    borderTop: "1px solid #1C242C", fontSize: 12, color: "#E9EDF2",
-  },
-  deepTime: { fontFamily: "'Onest', sans-serif", fontWeight: 700, color: "#E9EDF2", minWidth: 40 },
+  deepEvent: { display: "flex", alignItems: "baseline", gap: 10, padding: "8px 0", borderTop: "1px solid #1C242C", fontSize: 14, color: "#E9EDF2" },
+  deepTime: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 20, color: "#E9EDF2", minWidth: 44 },
   deepDot: { width: 7, height: 7, borderRadius: 4, flexShrink: 0 },
-  phaseRow: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 },
-  phaseCard: {
-    background: "#0B0E12", border: "1px solid #1C242C", borderRadius: 10,
-    padding: "10px 12px", textAlign: "center",
-  },
-  phaseName: { fontSize: 11, color: "#89939F" },
-  phaseValue: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 17, marginTop: 2,
-  },
+  phaseRow: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24, marginBottom: 12 },
+  phaseCard: { minWidth: 0 },
+  phaseName: { fontSize: 13, color: "#89939F" },
+  phaseValue: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 30, lineHeight: 1, marginTop: 2 },
   laneMatchRow: {
     display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap",
     padding: "9px 0", borderTop: "1px solid #1C242C",
@@ -9468,59 +9379,43 @@ const styles = {
     fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 13, marginLeft: "auto",
     whiteSpace: "nowrap",
   },
-  laneMatchTitle: { fontSize: 11, color: "#89939F", width: "100%" },
+  laneMatchTitle: { fontSize: 13, color: "#89939F", width: "100%" },
   laneRow: { padding: "12px 0", borderBottom: "1px solid #1C242C", textAlign: "center" },
   laneHeroes: { display: "flex", alignItems: "center", justifyContent: "center", gap: 5, flexWrap: "wrap" },
   laneIcon: { width: 30, height: 30, borderRadius: 6 },
-  laneVs: { fontSize: 11, color: "#89939F", margin: "0 6px" },
-  laneVerdict: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 14, marginTop: 6,
-  },
-  laneDiff: { fontSize: 12, color: "#89939F", marginLeft: 8, fontWeight: 500 },
-  laneTitle: { fontSize: 11, color: "#89939F", marginTop: 2 },
+  laneVs: { fontSize: 13, color: "#89939F", margin: "0 6px" },
+  laneVerdict: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1, marginTop: 8 },
+  laneDiff: { fontFamily: "'Onest', sans-serif", fontSize: 14, color: "#89939F", marginLeft: 8, fontWeight: 400 },
+  laneTitle: { fontSize: 13, color: "#89939F" },
   fightTabs: { display: "flex", gap: 6, overflowX: "auto", padding: "12px 0 4px" },
-  fightTab: {
-    flexShrink: 0, minHeight: 40, padding: "0 13px", borderRadius: 8, border: "1px solid", background: "transparent",
-    fontWeight: 600, fontSize: 13, cursor: "pointer", whiteSpace: "nowrap",
-  },
+  fightTab: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, flexShrink: 0, minHeight: 42, padding: "0 12px", borderRadius: 0, border: "none", borderBottom: "3px solid transparent", background: "transparent", fontSize: 22, cursor: "pointer", whiteSpace: "nowrap" },
   fightMap: { width: "100%", height: "auto", display: "block", borderRadius: 8 },
   fightMapLegend: { display: "flex", flexWrap: "wrap", gap: "4px 16px", marginTop: 10, fontSize: 12, color: "#89939F" },
   verdictHead: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" },
-  verdictLabel: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 22, letterSpacing: "0.02em",
-  },
-  verdictReason: { fontSize: 13, color: "#E9EDF2", marginTop: 4, lineHeight: 1.5 },
+  verdictLabel: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 32, lineHeight: 1 },
+  verdictReason: { fontSize: 15, color: "#E9EDF2", marginTop: 6, lineHeight: 1.5 },
   personalTop: { display: "flex", gap: 14, alignItems: "center", marginBottom: 14 },
-  personalPortrait: { width: 64, height: 64, borderRadius: 10, objectFit: "cover", flexShrink: 0 },
-  personalHero: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 18 },
-  personalKda: { fontSize: 13, color: "#E9EDF2", marginTop: 2 },
-  benchIntro: { fontSize: 12, color: "#89939F", marginBottom: 8 },
+  personalPortrait: { width: 128, height: 72, objectFit: "cover", flexShrink: 0 },
+  personalHero: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 34, lineHeight: 1 },
+  personalKda: { fontSize: 15, color: "#E9EDF2", marginTop: 4 },
+  benchIntro: { fontSize: 14, color: "#89939F", marginBottom: 8 },
   benchRow: { display: "flex", alignItems: "center", gap: 10, padding: "5px 0" },
-  benchLabel: { fontSize: 12, color: "#E9EDF2", width: 130, flexShrink: 0 },
-  benchTrack: { flex: 1, height: 7, borderRadius: 4, background: "#1C242C", overflow: "hidden", minWidth: 50 },
-  benchFill: { height: "100%", borderRadius: 4 },
-  benchPct: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 13,
-    width: 42, textAlign: "right", flexShrink: 0,
-  },
+  benchLabel: { fontSize: 14, color: "#E9EDF2", width: 138, flexShrink: 0 },
+  benchTrack: { flex: 1, height: 6, background: "#1C242C", overflow: "hidden", minWidth: 40 },
+  benchFill: { height: "100%" },
+  benchPct: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1, width: 50, textAlign: "right", flexShrink: 0 },
   killScroll: { overflowX: "auto", marginTop: 12 },
   killTable: { borderCollapse: "separate", borderSpacing: 4, minWidth: "100%" },
   killCorner: { width: 38 },
   killHeadCell: { padding: 0, textAlign: "center" },
   killRowHead: { padding: 0 },
   killIcon: { width: 30, height: 30, borderRadius: 6, display: "block" },
-  killCell: {
-    background: "#0B0E12", border: "1px solid #1C242C", borderRadius: 6,
-    padding: "6px 10px", textAlign: "center", minWidth: 38,
-  },
-  killValue: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 14, color: "#E9EDF2" },
+  killCell: { background: "#141920", padding: "6px 10px", textAlign: "center", minWidth: 38 },
+  killValue: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 20, color: "#E9EDF2" },
   killTotalLabel: { fontSize: 10, color: "#89939F" },
   skillIcon: { width: 30, height: 30, borderRadius: 5, border: "1px solid #1C242C", background: "#0B0E12" },
   timelineWrap: { marginTop: 14, paddingTop: 14, borderTop: "1px solid #1C242C" },
-  timelineTitle: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 13, color: "#89939F",
-    letterSpacing: "0.04em", marginBottom: 8,
-  },
+  timelineTitle: { fontWeight: 600, fontSize: 15, marginBottom: 8 },
   timelineRow: { display: "flex", gap: 8, overflowX: "auto", paddingBottom: 6 },
   timelineItem: { display: "flex", flexDirection: "column", alignItems: "center", gap: 3, flexShrink: 0 },
   timelineMin: {
@@ -9530,93 +9425,60 @@ const styles = {
     fontSize: 12, color: "#E9EDF2", lineHeight: 1.5, marginTop: 12,
     paddingTop: 12, borderTop: "1px solid #1C242C",
   },
-  playerNick: { fontSize: 12, color: "#E9EDF2", marginTop: 1 },
+  playerNick: { fontSize: 13, color: "#89939F", marginTop: 1 },
   playerStatsRow: { display: "flex", gap: 10, flexWrap: "wrap", marginTop: 4 },
-  playerStat: {
-    display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: "#89939F",
-    fontFamily: "'Onest', sans-serif", fontWeight: 600,
-  },
+  playerStat: { display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, color: "#89939F" },
   itemRowMatch: { display: "flex", gap: 3, flexWrap: "wrap", marginTop: 5 },
   matchItemIcon: {
     width: 30, height: 22, borderRadius: 3, objectFit: "cover",
     border: "1px solid #1C242C", background: "#0B0E12",
   },
   advSummary: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10 },
-  advChip: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 13,
-    border: "1px solid", borderRadius: 8, padding: "4px 10px",
-  },
+  advChip: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1 },
   checkpointRow: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(100px, 1fr))", gap: 10 },
-  checkpointCard: {
-    background: "#0B0E12", border: "1px solid #1C242C", borderRadius: 10,
-    padding: "10px 12px", textAlign: "center",
-  },
-  checkpointMin: { fontSize: 11, color: "#89939F" },
-  checkpointLead: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 16, margin: "2px 0",
-  },
-  laneTag: {
-    marginLeft: 8, fontSize: 10, color: "#89939F", border: "1px solid #2E3843",
-    borderRadius: 999, padding: "1px 7px",
-  },
+  checkpointCard: { minWidth: 0 },
+  checkpointMin: { fontSize: 13, color: "#89939F" },
+  checkpointLead: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 30, lineHeight: 1, margin: "2px 0" },
+  laneTag: { marginLeft: 8, fontSize: 13, fontWeight: 400, color: "#89939F" },
   cmSetupRow: { display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 14 },
   cmSetupLabel: { fontSize: 13, color: "#89939F", width: 90, flexShrink: 0 },
   cmHeader: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" },
-  cmStepLabel: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 18 },
-  cmNeedRole: {
-    marginLeft: 8, fontSize: 11, color: "#35D68A", border: "1px solid #2E3843",
-    borderRadius: 999, padding: "1px 8px",
-  },
+  cmStepLabel: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 34, lineHeight: 1 },
+  cmNeedRole: { fontSize: 13, color: "#35D68A", marginLeft: 8 },
   cmTurn: { fontSize: 13, marginTop: 2 },
-  cmYou: {
-    fontSize: 10, color: "#35D68A", border: "1px solid #35D68A", borderRadius: 999,
-    padding: "1px 8px", marginLeft: "auto",
-  },
+  cmYou: { fontSize: 13, color: "#35D68A", marginLeft: "auto" },
   cmBanRow: { display: "flex", gap: 6, flexWrap: "wrap" },
   cmBanned: { opacity: 0.45, filter: "grayscale(70%)" },
   cmGrid: {
     display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(88px, 1fr))",
     gap: 8, marginTop: 12, maxHeight: 340, overflowY: "auto",
   },
-  cmCell: {
-    display: "flex", flexDirection: "column", alignItems: "center", gap: 4, padding: 8,
-    background: "#141920", border: "1px solid #1C242C", borderRadius: 10, cursor: "pointer",
-    color: "#E9EDF2",
-  },
-  cmCellIcon: { width: 34, height: 34, borderRadius: 6 },
+  cmCell: { display: "flex", flexDirection: "column", alignItems: "center", gap: 5, padding: "8px 4px", background: "transparent", border: "none", borderRadius: 0, cursor: "pointer", color: "#E9EDF2" },
+  cmCellIcon: { width: 44, height: 44 },
   cmCellName: {
     fontSize: 10, textAlign: "center", lineHeight: 1.2, overflow: "hidden",
     display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
   },
-  cmReviewHeading: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 13, color: "#89939F",
-    letterSpacing: "0.04em", margin: "14px 0 6px",
-  },
+  cmReviewHeading: { fontWeight: 600, fontSize: 15, color: "#E9EDF2", margin: "16px 0 6px" },
   cmGroups: { display: "flex", flexDirection: "column", gap: 14, marginTop: 12, maxHeight: 420, overflowY: "auto" },
-  cmGroupTitle: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 12, textTransform: "uppercase",
-    letterSpacing: "0.04em", borderLeft: "3px solid", paddingLeft: 8, marginBottom: 8,
-  },
+  cmGroupTitle: { fontWeight: 600, fontSize: 15, borderLeft: "3px solid", paddingLeft: 8, marginBottom: 8 },
   cmVerdictRow: { display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" },
   cmVerdictBarWrap: { flex: 1, minWidth: 180 },
-  cmVerdictBar: { height: 10, borderRadius: 5, background: "#F06464", overflow: "hidden" },
+  cmVerdictBar: { height: 10, background: "#F06464", overflow: "hidden" },
   cmVerdictFill: { height: "100%", background: "#35D68A" },
   cmVerdictLegend: { display: "flex", justifyContent: "space-between", fontSize: 11, marginTop: 6 },
   cmMistake: { padding: "6px 0", borderBottom: "1px solid #1C242C" },
   cmMistakeNote: { fontSize: 12, color: "#E9EDF2", marginLeft: 30, marginTop: 2 },
-  reasonRow: { display: "flex", gap: 8, fontSize: 13, color: "#E9EDF2", lineHeight: 1.5, padding: "5px 0" },
-  slotRow: { display: "flex", alignItems: "center", gap: 8, padding: "6px 0", minHeight: 32 },
-  slotPos: { fontSize: 10, color: "#89939F", width: 62, flexShrink: 0, letterSpacing: "0.03em" },
+  reasonRow: { display: "flex", gap: 10, fontSize: 15, color: "#E9EDF2", lineHeight: 1.5, padding: "8px 0", borderBottom: "1px solid #1C242C" },
+  slotRow: { display: "flex", alignItems: "center", gap: 12, minHeight: 50, borderBottom: "1px solid #1C242C" },
+  slotPos: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 24, color: "#89939F", width: 18, flexShrink: 0 },
   planLine: { padding: "10px 0", borderBottom: "1px solid #1C242C" },
   planLineHeader: { display: "flex", alignItems: "center", gap: 6, marginBottom: 6 },
-  planLineLabel: { fontSize: 11, color: "#89939F", letterSpacing: "0.03em" },
+  planLineLabel: { fontSize: 13, color: "#89939F" },
   planLineRow: { display: "flex", alignItems: "center", gap: 8, cursor: "pointer" },
-  planLineNote: { fontSize: 11, color: "#89939F", marginTop: 4, marginLeft: 30 },
-  slotEmpty: {
-    display: "flex", alignItems: "center", gap: 6, background: "transparent", border: "1px dashed #2E3843",
-    color: "#89939F", borderRadius: 6, padding: "6px 10px", fontSize: 12, cursor: "pointer", width: "100%",
-  },
-  slotClear: { marginLeft: "auto", background: "transparent", border: "none", color: "#89939F", cursor: "pointer", display: "flex" },
+  planLineNote: { fontSize: 13, color: "#89939F", marginTop: 4, marginLeft: 44 },
+  slotEmpty: { display: "flex", alignItems: "center", gap: 10, background: "transparent", border: "none", color: "#89939F", padding: 0, minHeight: 48, fontSize: 15, cursor: "pointer", width: "100%", textAlign: "left" },
+  slotClear: { marginLeft: "auto", minWidth: 40, minHeight: 40, alignItems: "center", justifyContent: "center", background: "transparent", border: "none", color: "#89939F", cursor: "pointer", display: "flex" },
   pickerOverlay: {
     position: "fixed", inset: 0, background: "rgba(11,14,18,0.7)", display: "flex",
     alignItems: "flex-start", justifyContent: "center", zIndex: 50, padding: "5vh 16px 16px",
@@ -9633,39 +9495,36 @@ const styles = {
   pickerItem: { display: "flex", alignItems: "center", gap: 6, padding: "4px 8px", borderRadius: 6 },
   pickerItemMain: { display: "flex", alignItems: "center", gap: 8, flex: 1, cursor: "pointer", padding: "5px 0" },
   starBtn: { background: "transparent", border: "none", cursor: "pointer", display: "flex", padding: 6 },
-  scopeRow: { display: "flex", gap: 6, background: "#0B0E12", border: "1px solid #1C242C", borderRadius: 8, padding: 4, width: "fit-content", marginBottom: 14 },
-  scopeBtn: { background: "transparent", border: "none", color: "#89939F", fontSize: 12, padding: "6px 10px", borderRadius: 6, cursor: "pointer" },
-  scopeBtnActive: { background: "#1C242C", color: "#E9EDF2" },
+  scopeRow: { display: "flex", gap: 22, borderBottom: "1px solid #1C242C", marginBottom: 14 },
+  scopeBtn: { background: "transparent", border: "none", borderBottom: "3px solid transparent", color: "#89939F", fontSize: 15, fontWeight: 600, minHeight: 44, padding: "0 0 2px", cursor: "pointer" },
+  scopeBtnActive: { color: "#E9EDF2", borderBottom: "3px solid #35D68A" },
   progressBox: {
     display: "flex", alignItems: "center", gap: 10, background: "#0B0E12", border: "1px solid #1C242C", borderRadius: 8,
     padding: "12px 16px", fontSize: 13, flexWrap: "wrap", maxWidth: 980,
   },
   progressTrack: { flex: 1, minWidth: 120, height: 6, background: "#1C242C", borderRadius: 3, overflow: "hidden" },
   progressFill: { height: "100%", background: "#35D68A", transition: "width 0.2s ease" },
-  webLayout: { display: "grid", gridTemplateColumns: "1fr 300px", gap: 16 },
-  graphPanel: { background: "#0B0E12", border: "1px solid #1C242C", borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 8 },
+  webLayout: { display: "grid", gridTemplateColumns: "1fr 300px", gap: 32 },
+  graphPanel: { minWidth: 0, display: "flex", flexDirection: "column", gap: 10 },
   zoomControls: { display: "flex", gap: 6, justifyContent: "flex-end", flexShrink: 0 },
   graphToolbar: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" },
-  graphSearchWrap: {
-    display: "flex", alignItems: "center", gap: 8, background: "#141920", border: "1px solid #1C242C",
-    borderRadius: 8, padding: "6px 10px", minWidth: 180, flex: 1, maxWidth: 260,
-  },
-  zoomBtn: { background: "#141920", border: "1px solid #1C242C", color: "#E9EDF2", borderRadius: 6, padding: 6, cursor: "pointer", display: "flex" },
+  graphSearchWrap: { display: "flex", alignItems: "center", gap: 8, background: "#141920", border: "none", borderRadius: 6, minHeight: 44, padding: "0 12px", minWidth: 180, flex: 1, maxWidth: 300 },
+  zoomBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center", background: "#141920", border: "none", color: "#E9EDF2", borderRadius: 6, cursor: "pointer", display: "flex" },
   svgScroll: { overflow: "hidden", position: "relative", height: "65vh", maxWidth: "100%", background: "#0B0E12", borderRadius: 8 },
   legend: { display: "flex", gap: 16, flexWrap: "wrap", fontSize: 11, color: "#89939F", justifyContent: "center" },
   legendItem: { display: "flex", alignItems: "center", gap: 6 },
   legendLine: { width: 16, height: 3, borderRadius: 2, display: "inline-block" },
-  sidePanel: { background: "#0B0E12", border: "1px solid #1C242C", borderRadius: 12, padding: 16, height: "fit-content" },
+  sidePanel: { borderTop: "2px solid #E9EDF2", paddingTop: 16, height: "fit-content" },
   hintBox: { display: "flex", gap: 8, fontSize: 13, color: "#89939F", alignItems: "flex-start" },
   sideHeroRow: { display: "flex", alignItems: "center", gap: 10, marginBottom: 14 },
   sideHeroIcon: { width: 36, height: 36, borderRadius: 6 },
-  sideHeroName: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 18 },
+  sideHeroName: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 34, lineHeight: 1 },
   sideSection: { marginBottom: 16 },
   sideSectionTitle: { fontSize: 12, fontWeight: 600, marginBottom: 8, letterSpacing: "0.03em" },
   sideRow: { display: "flex", alignItems: "center", gap: 8, padding: "5px 8px", margin: "0 -8px" },
   sideRowIcon: { width: 22, height: 22, borderRadius: 4 },
-  sideRowName: { fontSize: 13, flex: 1 },
-  sideRowScore: { fontSize: 12, fontWeight: 700, fontFamily: "'Onest', sans-serif" },
+  sideRowName: { fontSize: 15, flex: 1 },
+  sideRowScore: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 24, lineHeight: 1 },
   footer: { marginTop: 32, paddingTop: 20, borderTop: "1px solid #1C242C", fontSize: 11, color: "#89939F", textAlign: "center" },
   footerLinks: { display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap", alignItems: "center" },
   footerLink: {
