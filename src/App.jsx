@@ -4,8 +4,13 @@ import {
   XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from "recharts";
 import {
-  Search, Swords, TrendingUp, TrendingDown, Loader2, Info, ChevronDown, ArrowUpDown, IdCard, Network, Table2, Crown, Star, X, Plus, Users, Sparkles, Home, Menu, ArrowRight, User, Lock, GitCompare, BookOpen, History, Gem, Check, Skull, Coins, Lightbulb, Mic,
+  Search, Swords, TrendingUp, TrendingDown, Loader2, Info, ChevronDown, ArrowUpDown, IdCard, Network, Table2, Crown, Star, X, Plus, Users, Sparkles, Home, Menu, ArrowRight, User, Lock, GitCompare, BookOpen, History, Gem, Check, Skull, Coins, Lightbulb, Mic, Camera, Monitor,
 } from "lucide-react";
+import {
+  STAGES, assignPositions, buildPlan, comboOf, currentStats, durationProfile, itemPlan, loadStats, makeStats, onStats, recommend,
+} from "./draftBrain.js";
+import { CAMERA_SPAN, CAMERA_TOP, canReadScreen, canUseCamera, useDraftReader } from "./useDraftReader.js";
+import { createPortal } from "react-dom";
 
 /* ---------- shared design tokens ---------- */
 
@@ -191,32 +196,24 @@ const publicMatchupsCache = new Map();
 const matchupsMeta = new Map();
 
 async function getPublicMatchups(heroId) {
-  if (publicMatchupsCache.has(heroId)) return publicMatchupsCache.get(heroId);
-  const cacheKey = `dw_stratz_mu_${heroId}`;
-  const cached = readLocalCache(cacheKey, CACHE_TTL_MS);
-  if (cached && cached.rows) {
-    publicMatchupsCache.set(heroId, cached.rows);
-    matchupsMeta.set(heroId, cached.meta || null);
-    return cached.rows;
-  }
-
-  const r = await fetch(`/api/stratz-matchups?heroId=${heroId}`);
-  const json = await r.json().catch(() => null);
-  if (!r.ok || !json || !json.rows) {
-    const err = new Error("stratz failed");
-    err.detail = json && (json.detail || json.error) ? String(json.detail || json.error) : `HTTP ${r.status}`;
+  // сводка по всем парам загружается один раз на сайт; если она задержалась, не держим человека
+  const stats = await Promise.race([
+    loadStats(),
+    new Promise((_, fail) => setTimeout(() => fail(new Error("сводка ещё считается")), 15000)),
+  ]);
+  const now = currentStats() || stats;
+  const rows = now.ids.filter((id) => id !== heroId).map((id) => {
+    const cell = now.vsRaw(heroId, id);
+    return { hero_id: id, games_played: cell.games, wins: cell.wins };
+  });
+  if (!rows.some((r) => r.games_played > 0)) {
+    const err = new Error("нет данных о герое");
+    err.detail = err.message;
     throw err;
   }
-
-  const meta = { source: "public", scope: json.scope || null, stale: !!json.stale, fetchedAt: Date.now() };
-  publicMatchupsCache.set(heroId, json.rows);
-  matchupsMeta.set(heroId, meta);
-  try {
-    writeLocalCache(cacheKey, { rows: json.rows, meta });
-  } catch {
-    // quota — refetched next session, backend still caches it
-  }
-  return json.rows;
+  publicMatchupsCache.set(heroId, rows);
+  matchupsMeta.set(heroId, { source: "public", scope: `${Math.round(now.matches / 1000)} тыс. свежих игр`, stale: false, fetchedAt: Date.now() });
+  return rows;
 }
 
 /* source: "public" (STRATZ, ordinary games) or "pro" (OpenDota pro matches) */
@@ -1328,6 +1325,52 @@ function App() {
         .ld-found { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
         .ld-found .ld-hero { display: flex; align-items: center; gap: 10px; aspect-ratio: auto; min-height: 52px; background: #141920; text-align: left; font-weight: 600; font-size: 15px; }
         .ld-found .ld-hero > :first-child { width: 52px !important; height: 52px !important; flex-shrink: 0; }
+
+        .ld-stage { font-size: 15px; line-height: 1.45; color: #89939F; }
+        .ld-stage b { color: #E9EDF2; }
+        .ld-parts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; font-size: 13px; color: #89939F; }
+        .ld-read { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .ld-read button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 16px; border: 0; border-radius: 6px; background: #1C242C; color: #35D68A; font: inherit; font-weight: 600; cursor: pointer; }
+        .ld-read button.on { background: #F06464; color: #0B0E12; }
+        .ld-read > button:only-child { flex: 1; }
+        .ld-read span { font-size: 14px; color: #89939F; }
+        .ld-cam { position: relative; overflow: hidden; background: #000; aspect-ratio: 1.9; }
+        .ld-cam video { position: absolute; left: 0; top: 34%; width: 100%; height: auto; }
+        .ld-frame { position: absolute; left: 0; right: 0; top: 34%; }
+        .ld-frame i { position: absolute; margin-top: 0.73%; aspect-ratio: 1.86; border: 2px solid #35D68A; }
+        .ld-cam p { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; text-align: center; font-size: 14px; font-weight: 600; color: #fff; text-shadow: 0 1px 4px #000; }
+        .ld-confirm { min-height: 56px; border: 0; border-radius: 6px; background: #35D68A; color: #0B0E12; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
+        .ld-confirm small { font-size: 14px; font-weight: 500; }
+        .gp-order { list-style: none; margin: 0; padding: 0; }
+        .gp-order li { display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid #1C242C; }
+        .gp-order li > .pf-num { width: 26px; font-size: 40px; color: #35D68A; }
+        .gp-order small, .gp-targets small { display: block; margin-bottom: 6px; font-size: 14px; color: #89939F; }
+        .gp-faces { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+        .gp-face { display: inline-flex; align-items: center; gap: 10px; }
+        .gp-face > :first-child { width: 64px !important; height: 36px !important; object-fit: cover; }
+        .gp-targets { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 16px; }
+        .gp-targets .gp-face { display: flex; margin-bottom: 6px; }
+        .gp-steps { margin: 12px 0 0; padding: 0; list-style: none; }
+        .gp-steps li { padding: 12px 0; border-bottom: 1px solid #1C242C; font-size: 16px; line-height: 1.5; max-width: 75ch; }
+        .gp-lane { margin-bottom: 14px; padding: 4px 0 4px 12px; border-left: 4px solid; }
+        .gp-lane .dr-icons { align-items: center; flex-wrap: wrap; margin: 6px 0; }
+        .gp-lane .dr-icons span { margin: 0 6px; font-size: 13px; color: #89939F; }
+        .gp-lane p { margin: 0; line-height: 1.45; }
+        .gp-card { padding: 18px 0; border-bottom: 1px solid #1C242C; }
+        .gp-card header { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+        .gp-card header > :first-child { width: 112px !important; height: 63px !important; object-fit: cover; flex-shrink: 0; }
+        .gp-card h3 { margin: 0 0 4px; font-size: 30px; }
+        .gp-card label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; color: #89939F; }
+        .gp-card select { min-height: 34px; padding: 0 6px; border: 0; border-radius: 6px; background: #1C242C; color: #E9EDF2; }
+        .gp-card p { margin: 0 0 8px; line-height: 1.5; max-width: 75ch; }
+        .gp-combo { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; margin: 12px 0; }
+        .gp-combo > span { padding-top: 12px; color: #89939F; font-size: 20px; }
+        .gp-combo .deck-tile { width: 70px; }
+        .gp-combo .deck-tile img { filter: none; border-color: #2E3843; }
+        .gp-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+        .gp-items img { display: block; width: 62px; height: 45px; object-fit: cover; }
+        .gp-items b { display: block; margin-top: 4px; font-size: 22px; color: #35D68A; }
+        .gp-items small { font-size: 13px; color: #89939F; }
         .rank-scroll { overflow-x: auto; scrollbar-width: none; }
         .rank-scroll::-webkit-scrollbar { display: none; }
         @media (max-width: 480px) {
@@ -4275,7 +4318,7 @@ const HERO_ALIASES = {
   terrorblade: "терроблейд,тб,террорблейд", tidehunter: "тайдхантер,тайд,арбуз", tinker: "тинкер,тинк", tiny: "тини,тайни,камень", treant: "трент,дерево,треант",
   troll_warlord: "тролль,троль,тролль варлорд", tusk: "таск,морж,туск", undying: "андаинг,зомби,андай", ursa: "урса,мишка", vengefulspirit: "венга,вс,венджфул",
   venomancer: "веномансер,веник,веномансёр", viper: "вайпер,випер", visage: "визаж,визажа", void_spirit: "войд спирит,инай,войдспирит", warlock: "варлок,гном,варлоцк",
-  weaver: "вивер,ткач,жук", windrunner: "врка,виндренджер,вр,виндранер", winter_wyvern: "виверна,вв,винтер виверна", wisp: "висп,ио,шарик", witch_doctor: "вич доктор,вд,доктор",
+  weaver: "вивер,ткач,жук", windrunner: "врка,виндренджер,вр,виндранер", winter_wyvern: "виверна,вв,винтер виверна", bex: "бекс,бэкс", wisp: "висп,ио,шарик", witch_doctor: "вич доктор,вд,доктор",
   zuus: "зевс,зус",
 };
 const ENEMY_WORDS = /^(враг|враж|против|соперн|они|них|чуж)/;
@@ -4356,18 +4399,22 @@ function parseSpeech(text, index, startSide) {
   return { found: out, side };
 }
 
-/* Если статистика обычных матчей один раз не ответила, дальше сразу берём про-матчи:
-   в драфте каждая секунда ожидания на счету. */
-let publicMatchupsDown = false;
-async function getLiveMatchups(id) {
-  if (!publicMatchupsDown) {
-    try {
-      return { rows: await Promise.race([getPublicMatchups(id), new Promise((_, no) => setTimeout(() => no(new Error("slow")), 2500))]), pro: false };
-    } catch {
-      publicMatchupsDown = true;
-    }
-  }
-  return { rows: await getMatchups(id), pro: true };
+/* Запасной путь, когда сводка обычных матчей недоступна: про-матчи только для отмеченных врагов. */
+async function proStats(enemyIds) {
+  const tables = await Promise.all(enemyIds.map((id) => getMatchups(id)));
+  const ids = [...new Set([...enemyIds, ...tables.flatMap((rows) => rows.map((r) => r.hero_id))])].sort((a, b) => a - b);
+  const n = ids.length, at = new Map(ids.map((id, i) => [id, i]));
+  const size = (n * (n - 1)) / 2;
+  const raw = { ids, matches: 0, vsGames: Array(size).fill(0), vsWins: Array(size).fill(0), withGames: Array(size).fill(0), withWins: Array(size).fill(0) };
+  enemyIds.forEach((id, k) => tables[k].forEach((r) => {
+    const i = at.get(id), j = at.get(r.hero_id);
+    if (i === j) return;
+    const [lo, hi] = i < j ? [i, j] : [j, i];
+    const cell = (lo * (2 * n - lo - 1)) / 2 + (hi - lo - 1);
+    raw.vsGames[cell] = r.games_played;
+    raw.vsWins[cell] = i < j ? r.wins : r.games_played - r.wins;
+  }));
+  return { ...makeStats(raw, null, 40), pro: true };
 }
 
 const DRAFT_TABS = [["live", "Онлайн"], ["draft", "Драфт 5×5"], ["captains", "Тренажёр"]];
@@ -4381,7 +4428,175 @@ function DraftSwitch({ tab, setTab }) {
   );
 }
 
-const LIVE_ROLES = { 1: ["Carry"], 2: ["Nuker", "Carry"], 3: ["Durable", "Initiator"], 4: ["Support"], 5: ["Support"] };
+/* Кадр с камеры и рамка, в которую нужно поймать верхнюю панель Доты. */
+function CameraView({ stream }) {
+  const ref = useRef(null);
+  const [ratio, setRatio] = useState(16 / 9);
+  const measure = (e) => setRatio(e.currentTarget.videoHeight / (e.currentTarget.videoWidth || 1) || 16 / 9);
+  useEffect(() => { if (ref.current) { ref.current.srcObject = stream; ref.current.play?.().catch(() => {}); } }, [stream]);
+  const slot = (left) => ({ left: `${50 + (left / CAMERA_SPAN) * 100}%`, width: `${(0.0931 / CAMERA_SPAN) * 100}%` });
+  return (
+    <div className="ld-cam">
+      {/* отступ в процентах считается от ширины, поэтому рамка совпадает с кадром при любом повороте телефона */}
+      <video ref={ref} muted playsInline autoPlay onLoadedMetadata={measure} onResize={measure} style={{ marginTop: `${-CAMERA_TOP * ratio * 100}%` }} />
+      <div className="ld-frame">
+        {[0, 1, 2, 3, 4].map((i) => <i key={`l${i}`} style={slot(-0.6877 + i * 0.1144)} />)}
+        {[0, 1, 2, 3, 4].map((i) => <i key={`r${i}`} style={slot(0.1345 + i * 0.1144)} />)}
+      </div>
+      <p>Поймай портреты сверху экрана в рамки и подержи пару секунд</p>
+    </div>
+  );
+}
+
+const PACE_TEXT = {
+  early: "Ваш состав сильнее рано. Давите сразу, время работает против вас.",
+  late: "Ваш состав сильнее поздно. Не отдавайте лишнего и тяните игру.",
+  even: "По времени силы равны. Решат линии и первые драки.",
+};
+
+async function cachedJson(key, url) {
+  const saved = readLocalCache(key);
+  if (saved) return saved;
+  const r = await rateLimitedFetch(url);
+  if (!r.ok) throw new Error("network");
+  const data = await r.json();
+  writeLocalCache(key, data);
+  return data;
+}
+
+/* Тактика на игру: порядок входа в драку, кнопки, предметы и три сценария. */
+function GamePlan({ heroes, draft, stats, role, onBack }) {
+  const byId = (id) => heroes.find((h) => h.id === id);
+  const [fixed, setFixed] = useState({});
+  const [extra, setExtra] = useState({ items: {}, durations: {} });
+  const [catalog, setCatalog] = useState({ items: null, abilities: null });
+  const [scene, setScene] = useState("ahead");
+  const allyKey = draft.ally.join(","), enemyKey = draft.enemy.join(",");
+
+  useEffect(() => {
+    let cancelled = false;
+    getItemsCatalog().then((c) => { if (!cancelled) setCatalog((x) => ({ ...x, items: c.items })); }).catch(() => {});
+    getAbilitiesCatalog().then((c) => { if (!cancelled) setCatalog((x) => ({ ...x, abilities: c.abilities })); }).catch(() => {});
+    draft.ally.forEach((id) => cachedJson(`dw_timing_${id}`, `https://api.opendota.com/api/scenarios/itemTimings?hero_id=${id}`)
+      .then((rows) => { if (!cancelled) setExtra((x) => ({ ...x, items: { ...x.items, [id]: rows } })); })
+      .catch(() => { if (!cancelled) setExtra((x) => ({ ...x, items: { ...x.items, [id]: [] } })); }));
+    [...draft.ally, ...draft.enemy].forEach((id) => cachedJson(`dw_dur_${id}`, `https://api.opendota.com/api/heroes/${id}/durations`)
+      .then((rows) => { if (!cancelled) setExtra((x) => ({ ...x, durations: { ...x.durations, [id]: durationProfile(rows) } })); })
+      .catch(() => {}));
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allyKey, enemyKey]);
+
+  const plan = useMemo(() => {
+    const allies = draft.ally.map(byId).filter(Boolean), enemies = draft.enemy.map(byId).filter(Boolean);
+    const a = assignPositions(allies, stats, fixed), e = assignPositions(enemies, stats);
+    return buildPlan({
+      allies: allies.map((hero) => ({ hero, pos: a[hero.id] })), enemies: enemies.map((hero) => ({ hero, pos: e[hero.id] })),
+      stats, durations: extra.durations,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allyKey, enemyKey, stats, fixed, extra.durations]);
+
+  function move(id, pos) {
+    const now = Object.fromEntries(plan.cards.map((c) => [c.hero.id, c.pos]));
+    const other = Object.keys(now).map(Number).find((k) => now[k] === pos);
+    setFixed({ ...now, [id]: pos, ...(other && other !== id ? { [other]: now[id] } : {}) });
+  }
+  const face = (h) => <span className="gp-face" key={h.id}><HeroIcon hero={h} field="img" /><b>{h.localized_name}</b></span>;
+  const step = (n, title, list) => list.length > 0 && <li><span className="pf-num">{n}</span><div><small>{title}</small><div className="gp-faces">{list.map(face)}</div></div></li>;
+  const order = [["Входит первым", [plan.first]], ["Сразу за ним", plan.second], ["Урон, когда враг потратил контроль", plan.damage], ["Сзади: контроль и спасение", plan.back]].filter(([, l]) => l.length > 0);
+  const active = plan.scenarios.find((x) => x.key === scene);
+
+  return (
+    <div style={{ ...styles.body, gap: 28 }}>
+      <div>
+        <button style={styles.tourGo} onClick={onBack}>← Изменить состав</button>
+        <h1 className="pf-num" style={{ fontSize: "clamp(40px, 9vw, 64px)", margin: "16px 0 6px" }}>Тактика на игру</h1>
+        <p style={{ margin: 0, fontSize: 17 }}>{PACE_TEXT[plan.pace]}</p>
+      </div>
+
+      <section style={styles.panel}>
+        <h2 className="pf-h">Драка</h2>
+        <ol className="gp-order">{order.map(([title, list], i) => <React.Fragment key={title}>{step(i + 1, title, list)}</React.Fragment>)}</ol>
+        <div className="gp-targets">
+          {plan.target && <div><small style={{ color: "#35D68A" }}>Бьём первым</small>{face(plan.target)}</div>}
+          {plan.avoid && <div><small style={{ color: "#F06464" }}>Не начинать с него</small>{face(plan.avoid)}</div>}
+          {plan.danger.length > 0 && <div><small style={{ color: "#E5B33D" }}>Ждите входа от</small>{plan.danger.map(face)}</div>}
+        </div>
+      </section>
+
+      <section style={styles.panel}>
+        <h2 className="pf-h">Как пойдёт игра</h2>
+        <div className="rank-scroll" style={styles.segment}>
+          {[["ahead", "Мы давим"], ["behind", "Нас сносят"], ["long", "Затянулась"]].map(([key, label]) => (
+            <button key={key} aria-pressed={scene === key} style={{ ...styles.segmentBtn, ...(scene === key ? styles.segmentBtnActive : {}) }} onClick={() => setScene(key)}>{label}</button>
+          ))}
+        </div>
+        <ul className="gp-steps">{active.steps.map((x) => <li key={x}>{x}</li>)}</ul>
+      </section>
+
+      <section style={styles.panel}>
+        <h2 className="pf-h">Линии</h2>
+        {plan.lanes.map((l) => (
+          <div className="gp-lane" key={l.name} style={{ borderColor: l.state === "good" ? "#35D68A" : l.state === "bad" ? "#F06464" : "#89939F" }}>
+            <b>{l.name}</b>
+            <div className="dr-icons">{l.us.map((h) => <HeroIcon key={h.id} hero={h} />)}<span>против</span>{l.them.map((h) => <HeroIcon key={h.id} hero={h} />)}</div>
+            <p>{l.text}</p>
+          </div>
+        ))}
+      </section>
+
+      <section style={styles.panel}>
+        <h2 className="pf-h">Что делает каждый</h2>
+        {plan.cards.map((c) => {
+          const items = itemPlan(extra.items[c.hero.id], c.pos <= 3 ? 5 : 3);
+          return (
+            <article className="gp-card" key={c.hero.id} style={role && c.pos === role ? { background: "#141920" } : undefined}>
+              <header>
+                <HeroIcon hero={c.hero} field="img" />
+                <div>
+                  <h3 className="pf-num">{c.hero.localized_name}</h3>
+                  <label>Позиция
+                    <select value={c.pos} onChange={(e) => move(c.hero.id, Number(e.target.value))} aria-label={`Позиция: ${c.hero.localized_name}`}>
+                      {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    <span>{c.lane}{c.strong ? `, ${c.strong}` : ""}</span>
+                  </label>
+                </div>
+              </header>
+              <p>{c.phase}</p>
+              <p><b>В драке:</b> {c.fight}{c.good ? ` Ищи ${c.good.localized_name}, против него ты сильнее всего.` : ""}{c.bad ? ` Держись дальше от ${c.bad.localized_name}.` : ""}</p>
+              <div className="gp-combo">
+                {comboOf(c.hero, catalog.abilities, catalog.items).map((k, i) => (
+                  <React.Fragment key={k.key}>
+                    {i > 0 && <span aria-hidden="true">›</span>}
+                    <DeckTile src={`${DOTA_ART}/${k.kind}/${k.key}.png`} name={k.name} />
+                  </React.Fragment>
+                ))}
+              </div>
+              {!extra.items[c.hero.id] ? <SkeletonRows count={1} /> : items.length > 0 && (
+                <div className="gp-items">
+                  {items.map((x) => (
+                    <div key={x.item}>
+                      <img src={`${DOTA_ART}/items/${x.item}.png`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+                      <b className="pf-num">до {x.minute} мин</b>
+                      <small>{catalog.items?.[x.item]?.dname || x.item.replace(/_/g, " ")}{x.onTime != null && x.late != null && x.onTime > x.late ? `: ${Math.round(x.onTime * 100)}% побед, позже ${Math.round(x.late * 100)}%` : ""}</small>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </section>
+
+      <p className="pf-note">
+        Из статистики: линии, цели, сроки предметов и сила по длительности. Сроки взяты у игроков, купивших предмет до 30-й минуты. Роли в драке, порядок кнопок и сценарии составлены по общим правилам игры и не знают, что происходит в твоём матче.
+      </p>
+    </div>
+  );
+}
+
 const EMPTY_DRAFT = { enemy: [], ally: [], ban: [] };
 
 function LiveDraftTab({ heroes, steamId, onOpenCard }) {
@@ -4398,7 +4613,12 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
   });
   const [mineOnly, setMineOnly] = useState(false);
   const [query, setQuery] = useState("");
-  const [tables, setTables] = useState({});
+  const [stats, setStats] = useState(() => currentStats());
+  const [statsFailed, setStatsFailed] = useState(false);
+  const [mySide, setMySide] = useState("left");
+  const [planOpen, setPlanOpen] = useState(false);
+  const [floating, setFloating] = useState(null);
+  const removed = useRef(new Set());
   const [chosen, setChosen] = useState(null);
   const [voice, setVoice] = useState({ on: false, text: "" });
   const [pool] = useHeroPool();
@@ -4423,6 +4643,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
     });
   }
   function drop(target, id) {
+    if (reader.mode) removed.current.add(id);
     setDraft((d) => ({ ...d, [target]: d[target].filter((x) => x !== id) }));
   }
   function choose(id) {
@@ -4434,18 +4655,51 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
     setQuery("");
   }
 
-  /* Матчапы нужны только для соперников: одна загрузка на героя. */
   const enemyKey = draft.enemy.join(",");
   useEffect(() => {
+    const off = onStats(setStats);
+    loadStats().then(setStats).catch(() => setStatsFailed(true));
+    return off;
+  }, []);
+  useEffect(() => {
+    if (!statsFailed || (stats && !stats.pro) || draft.enemy.length === 0) return undefined;
     let cancelled = false;
-    draft.enemy.filter((id) => !tables[id]).forEach((id) => {
-      getLiveMatchups(id)
-        .then((t) => { if (!cancelled) setTables((all) => ({ ...all, [id]: { ...t, map: new Map(t.rows.map((m) => [m.hero_id, m])) } })); })
-        .catch(() => { if (!cancelled) setTables((all) => ({ ...all, [id]: { map: new Map(), pro: true, failed: true } })); });
-    });
+    proStats(draft.enemy).then((x) => { if (!cancelled) setStats(x); }).catch(() => {});
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enemyKey]);
+  }, [statsFailed, enemyKey]);
+
+  /* Экран и камера: слева на панели всегда Radiant. Убранного руками героя не возвращаем. */
+  const reader = useDraftReader(heroes, (slots) => {
+    const left = slots.slice(0, 5).filter(Boolean), right = slots.slice(5).filter(Boolean);
+    const seen = { ally: mySide === "left" ? left : right, enemy: mySide === "left" ? right : left };
+    setDraft((d) => {
+      let next = d;
+      ["ally", "enemy"].forEach((target) => seen[target].forEach((id) => {
+        if ([...next.enemy, ...next.ally, ...next.ban].includes(id) || removed.current.has(id) || next[target].length >= 5) return;
+        next = { ...next, [target]: [...next[target], id] };
+      }));
+      return next;
+    });
+  });
+  function swapSides() {
+    setMySide((v) => (v === "left" ? "right" : "left"));
+    setDraft((d) => ({ ...d, ally: d.enemy, enemy: d.ally }));
+  }
+
+  /* Маленькое окно поверх игры: работает в Chrome и Edge на компьютере. */
+  async function openFloating() {
+    try {
+      const win = await window.documentPictureInPicture.requestWindow({ width: 460, height: 230 });
+      document.querySelectorAll("style, link[rel=stylesheet]").forEach((el) => win.document.head.append(el.cloneNode(true)));
+      win.document.body.style.padding = "8px 12px";
+      win.addEventListener("pagehide", () => setFloating(null));
+      setFloating(win);
+    } catch {
+      notify("Окно поверх игры открыть не удалось.");
+    }
+  }
+  useEffect(() => () => floating?.close(), [floating]);
 
   const own = useMemo(
     () => new Map((player?.heroesPlayed || []).filter((h) => h.games > 0).map((h) => [Number(h.hero_id), h])),
@@ -4453,30 +4707,22 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
   );
   const mine = new Set([...pool, ...[...own.values()].filter((h) => h.games >= 5).map((h) => Number(h.hero_id))]);
 
-  const allyRoles = draft.ally.flatMap((id) => heroById(id)?.roles || []);
-  const missing = draft.ally.length >= 2
-    ? [["Disabler", "добавит контроль"], ["Initiator", "начнёт драку"], ["Durable", "встанет впереди"]].filter(([r]) => !allyRoles.includes(r))
-    : [];
-  const ready = draft.enemy.filter((id) => tables[id]);
-
-  const picks = ready.length === 0 ? [] : heroes
-    .filter((h) => !taken.includes(h.id))
-    .filter((h) => !role || LIVE_ROLES[role].some((r) => (h.roles || []).includes(r)))
-    .filter((h) => !mineOnly || mine.has(h.id))
-    .map((h) => {
-      const rows = ready.map((id) => {
-        const m = tables[id].map.get(h.id);
-        if (!m || m.games_played < PAIR_MIN_GAMES) return null;
-        const wins = m.games_played - m.wins;
-        return { id, wr: wins / m.games_played, games: m.games_played, edge: (wins + PAIR_SMOOTH / 2) / (m.games_played + PAIR_SMOOTH) - 0.5 };
-      }).filter(Boolean);
-      if (!rows.length) return null;
-      return { hero: h, rows: rows.sort((a, b) => b.edge - a.edge), edge: rows.reduce((t, r) => t + r.edge, 0) / ready.length };
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.edge - a.edge)
-    .slice(0, 5);
+  const picks = useMemo(
+    () => (stats && (role === 4 || role === 5 || draft.enemy.length + draft.ally.length > 0)
+      ? recommend({ heroes, stats, ally: draft.ally, enemy: draft.enemy, banned: draft.ban, role, only: mineOnly ? mine : null }).slice(0, 5)
+      : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stats, heroes, draft, role, mineOnly, own, pool]
+  );
   const shown = picks.find((x) => x.hero.id === chosen) || picks[0];
+  const stage = STAGES[role];
+  const points = (v) => Math.abs(v) < 0.0005 ? "0,0" : `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1).replace(".", ",")}`;
+  const why = shown && [
+    shown.friends[0]?.value > 0.004 && `Сочетается с ${heroById(shown.friends[0].id)?.localized_name}${shown.friends[0].lane ? ", он с тобой на линии" : ""}.`,
+    shown.foes[0]?.value > 0.004 && `Хорош против ${heroById(shown.foes[0].id)?.localized_name}${shown.foes[0].lane ? ", он стоит против тебя" : ""}.`,
+    shown.foes.length > 0 && shown.foes[shown.foes.length - 1].value < -0.006 && `Тяжело против ${heroById(shown.foes[shown.foes.length - 1].id)?.localized_name}.`,
+    draft.enemy.length < 5 && shown.threats[0]?.value < -0.012 && `Могут ответить: ${heroById(shown.threats[0].id)?.localized_name}.`,
+  ].filter(Boolean);
 
   /* Голос. Обработчик живёт дольше одного кадра, поэтому свежие значения берёт из ref. */
   live.current = { index, side, on: voice.on };
@@ -4542,50 +4788,89 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
     </div>
   );
 
+  const picksBlock = (
+    <div className="ld-picks" aria-live="polite">
+      {picks.length > 0 ? (
+        <>
+          <div className="ld-tiles">
+            {picks.map((x) => (
+              <button key={x.hero.id} aria-pressed={shown?.hero.id === x.hero.id} aria-label={x.hero.localized_name} onClick={() => setChosen(x.hero.id)}>
+                <HeroIcon hero={x.hero} field="img" />
+                <b className="pf-num" style={{ color: x.score >= 0 ? "#35D68A" : "#F06464" }}>{points(x.score)}</b>
+              </button>
+            ))}
+          </div>
+          <div className="ld-why">
+            <b>{shown.hero.localized_name}.</b> {why.length ? why.join(" ") : "Просто силён в обычных матчах сейчас."}
+            {own.get(shown.hero.id) && <span style={{ color: "#89939F" }}> У тебя {gamesWord(own.get(shown.hero.id).games)}, {Math.round((own.get(shown.hero.id).win / own.get(shown.hero.id).games) * 100)}% побед.</span>}
+          </div>
+          <div className="ld-parts">
+            <span>Сила {points(shown.parts.meta)}</span>
+            {draft.ally.length > 0 && <span>Свои {points(shown.parts.friends)}</span>}
+            {draft.enemy.length > 0 && <span>Враги {points(shown.parts.foes)}</span>}
+            {draft.enemy.length < 5 && <span>Риск контрпика {points(shown.parts.risk)}</span>}
+          </div>
+        </>
+      ) : (
+        <p className="ld-hint">
+          {!stats && !statsFailed ? "Загружаю статистику обычных матчей…"
+            : !stats && draft.enemy.length === 0 ? "Свежая статистика не ответила. Отметь врага, посчитаю по про-матчам."
+            : !stats ? "Считаю…"
+            : draft.enemy.length + draft.ally.length === 0 ? "Выбери позицию и отметь первого героя."
+            : "Под этот фильтр никто не подходит. Смени позицию."}
+        </p>
+      )}
+    </div>
+  );
+
+  if (planOpen) {
+    return (
+      <GamePlan heroes={heroes} draft={draft} stats={stats} role={role} onBack={() => setPlanOpen(false)} />
+    );
+  }
+
   return (
     <div style={{ ...styles.body, gap: 16 }}>
+      {reader.mode === "camera" && <CameraView stream={reader.stream} />}
+      <div className="ld-stage"><b>{stage.title}.</b> {stage.text}</div>
       <div className="ld-board">
         {row("enemy", "Враги", "#F06464")}
         {row("ally", "Свои", "#35D68A")}
 
-        <div className="ld-picks" aria-live="polite">
-          {picks.length > 0 ? (
-            <>
-              <div className="ld-tiles">
-                {picks.map((x) => (
-                  <button key={x.hero.id} aria-pressed={shown?.hero.id === x.hero.id} onClick={() => setChosen(x.hero.id)}>
-                    <HeroIcon hero={x.hero} field="img" />
-                    <b className="pf-num" style={{ color: x.edge >= 0 ? "#35D68A" : "#F06464" }}>{((0.5 + x.edge) * 100).toFixed(1).replace(".", ",")}%</b>
-                  </button>
-                ))}
-              </div>
-              <div className="ld-why">
-                <b>{shown.hero.localized_name}</b>
-                {shown.rows[0].edge > 0 && ` хорош против ${heroById(shown.rows[0].id)?.localized_name}: ${Math.round(shown.rows[0].wr * 100)}%.`}
-                {shown.rows.length > 1 && shown.rows[shown.rows.length - 1].edge < -0.01 && ` Опасен ${heroById(shown.rows[shown.rows.length - 1].id)?.localized_name}: ${Math.round(shown.rows[shown.rows.length - 1].wr * 100)}%.`}
-                {missing.filter(([r]) => (shown.hero.roles || []).includes(r)).slice(0, 2).map(([, text]) => ` Команде ${text}.`).join("")}
-                {own.get(shown.hero.id) && <span style={{ color: "#89939F" }}> У тебя {gamesWord(own.get(shown.hero.id).games)}, {Math.round((own.get(shown.hero.id).win / own.get(shown.hero.id).games) * 100)}% побед.</span>}
-              </div>
-            </>
-          ) : (
-            <p className="ld-hint">
-              {draft.enemy.length === 0 ? "Отметь первого врага, и здесь появятся лучшие ответы."
-                : ready.length < draft.enemy.length ? "Считаю…"
-                : ready.every((id) => tables[id].failed) ? "Статистика не загрузилась. Проверь интернет."
-                : "Под этот фильтр никто не подходит. Смени роль."}
-            </p>
-          )}
-        </div>
+        {picksBlock}
       </div>
+      {floating && createPortal(<div>{picksBlock}</div>, floating.document.body)}
 
       <div className="rank-scroll ld-roles">
         {[0, 1, 2, 3, 4, 5].map((r) => (
           <button key={r} aria-pressed={role === r} onClick={() => { setRole(r); try { localStorage.setItem("dw_live_role", String(r)); } catch { /* не критично */ } }}>
-            {r === 0 ? "Любая роль" : r}
+            {r === 0 ? "Любая" : ["", "1 керри", "2 мид", "3 оффлейн", "4 саппорт", "5 саппорт"][r]}
           </button>
         ))}
         {mine.size > 0 && <button aria-pressed={mineOnly} onClick={() => setMineOnly((v) => !v)}>Мои герои</button>}
       </div>
+
+      {(canReadScreen() || canUseCamera()) && (
+        <div className="ld-read">
+          {!reader.mode ? (
+            <>
+              {canReadScreen() && <button onClick={() => { removed.current.clear(); reader.start("screen"); }}><Monitor size={20} /> Читать с экрана</button>}
+              {canUseCamera() && <button onClick={() => { removed.current.clear(); reader.start("camera"); }}><Camera size={20} /> Навести камеру</button>}
+            </>
+          ) : (
+            <>
+              <button className="on" onClick={() => reader.stop()}><X size={20} /> Остановить</button>
+              <button onClick={swapSides}>Мы {mySide === "left" ? "слева" : "справа"}</button>
+              {reader.mode === "screen" && typeof window !== "undefined" && window.documentPictureInPicture && !floating && <button onClick={openFloating}>Поверх игры</button>}
+              <span role="status">
+                {reader.status === "loading" ? "Загружаю портреты…" : `Вижу героев: ${reader.seen}${reader.unsure ? `, не узнал: ${reader.unsure}` : ""}`}
+              </span>
+            </>
+          )}
+          {reader.message && <span role="status">{reader.message}</span>}
+        </div>
+      )}
+      {reader.mode === "screen" && <p className="pf-note" style={{ margin: 0 }}>В окне выбора укажи экран или окно Доты. Нужен оконный режим без рамки. Картинка остаётся на твоём компьютере.</p>}
 
       <div className="ld-input">
         <div style={{ ...styles.searchWrap, flex: 1, minWidth: 0 }}>
@@ -4607,11 +4892,17 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
       </div>
       {voice.on && <p className="pf-note" role="status">{voice.text ? `Услышал: ${voice.text}` : "Говори: «враги пудж, лина, свои акс»."}</p>}
 
+      {draft.ally.length >= 2 && draft.enemy.length >= 2 && (
+        <button className="ld-confirm" onClick={() => { reader.stop(); setPlanOpen(true); window.scrollTo(0, 0); }}>
+          Подтвердить состав <small>{draft.ally.length + draft.enemy.length === 10 ? "и открыть тактику" : `отмечено ${draft.ally.length + draft.enemy.length} из 10`}</small>
+        </button>
+      )}
+
       <div className="ld-tools">
         <button aria-pressed={side === "ban"} onClick={() => setSide(side === "ban" ? "enemy" : "ban")}>
           {side === "ban" ? "Отмечаю баны" : "Отметить баны"}{draft.ban.length ? `: ${draft.ban.length}` : ""}
         </button>
-        {taken.length > 0 && <button onClick={() => { setDraft(EMPTY_DRAFT); setSide("enemy"); setChosen(null); }}>Новый драфт</button>}
+        {taken.length > 0 && <button onClick={() => { setDraft(EMPTY_DRAFT); setSide("enemy"); setChosen(null); removed.current.clear(); }}>Новый драфт</button>}
         {shown && <button onClick={() => onOpenCard(shown.hero.id)}>Карточка {shown.hero.localized_name}</button>}
       </div>
 
@@ -4631,7 +4922,8 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
         ))
       )}
       <p className="pf-note">
-        Процент: средний винрейт героя против отмеченных врагов{ready.some((id) => tables[id].pro) ? " в профессиональных матчах, в твоём рейтинге может быть иначе" : ""}. На малых выборках он сдвинут к 50%. Роли определены по меткам героев.
+        Число показывает, на сколько процентных пунктов пик поднимает шанс победить против среднего, по нашей оценке. В ней сила героя, сочетание с союзниками, ответ на врагов и риск контрпика. Союзник и враги с твоей линии весят больше.
+        {stats?.pro ? " Сейчас считается по профессиональным матчам, без сочетаний: статистика обычных игр не ответила." : stats ? ` Основа: ${Math.round(stats.matches / 1000)} тыс. свежих обычных матчей всех рангов.` : ""}
       </p>
     </div>
   );
@@ -5365,7 +5657,8 @@ function prettifyPatchKey(key) {
 const FREE_FEATURES = [
   "Карточка героя: статы, роли, матчапы",
   "Таблица контрпиков с фильтрами",
-  "Драфт онлайн: подсказки во время пиков",
+  "Драфт онлайн: подсказки во время пиков, с экрана или камеры",
+  "Тактика на игру по твоему составу",
   "Топ по ролям и топ банов",
   "Драфт 5×5: перевес и рекомендация пика",
   "Справочник способностей и предметов",

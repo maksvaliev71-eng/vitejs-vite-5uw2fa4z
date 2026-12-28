@@ -1,0 +1,469 @@
+/* Логика драфта: что взять на свою позицию и как потом играть этим составом.
+   Проценты считаются из статистики пар героев. Роли в драке и порядок кнопок в FIGHT —
+   знания об игре, а не статистика, поэтому на сайте они подписаны отдельно. */
+
+/* ---------- статистика пар ---------- */
+
+const CACHE_KEY = "dw_pairs_v1";
+const CACHE_MS = 2 * 24 * 3600 * 1000;
+const cellOf = (n, i, j) => (i * (2 * n - i - 1)) / 2 + (j - i - 1);
+
+function mergePairs(a, b) {
+  if (!a) return b;
+  if (a.ids.join() !== b.ids.join()) return a.matches >= b.matches ? a : b;
+  const sum = (key) => a[key].map((v, i) => v + b[key][i]);
+  return { ids: a.ids, matches: a.matches + b.matches, vsGames: sum("vsGames"), vsWins: sum("vsWins"), withGames: sum("withGames"), withWins: sum("withWins") };
+}
+
+/* smooth — сколько «средних» матчей подмешать к каждой паре, чтобы малые выборки не кричали. */
+export function makeStats(raw, roles, smooth = 250) {
+  const n = raw.ids.length;
+  const at = new Map(raw.ids.map((id, i) => [id, i]));
+  const total = raw.ids.map(() => [0, 0]);
+  for (let i = 0; i < n; i += 1) {
+    for (let j = i + 1; j < n; j += 1) {
+      const k = cellOf(n, i, j), g = raw.vsGames[k], w = raw.vsWins[k];
+      total[i][0] += g; total[i][1] += w; total[j][0] += g; total[j][1] += g - w;
+    }
+  }
+  const read = (games, wins, mirror) => (a, b) => {
+    const i = at.get(a), j = at.get(b);
+    if (i == null || j == null || i === j) return { games: 0, wins: 0 };
+    const k = i < j ? cellOf(n, i, j) : cellOf(n, j, i);
+    return { games: games[k], wins: mirror && i > j ? games[k] - wins[k] : wins[k] };
+  };
+  const base = (id) => { const t = total[at.get(id)]; return t && t[0] ? (t[1] + 500) / (t[0] + 1000) : 0.5; };
+  const vsRaw = read(raw.vsGames, raw.vsWins, true), withRaw = read(raw.withGames, raw.withWins, false);
+  // насколько результат пары отличается от того, что ждёшь от двух героев по отдельности
+  const extra = (cell, expected) => (cell.games ? (cell.wins - expected * cell.games) / (cell.games + smooth) : 0);
+  const popular = raw.ids.map((id, i) => [id, total[i][0]]).sort((a, b) => b[1] - a[1]);
+  return {
+    ids: raw.ids, matches: raw.matches, base, vsRaw, withRaw, roles: roles || {},
+    share: new Map(popular.map(([id, g]) => [id, g / (popular.reduce((t, x) => t + x[1], 0) || 1)])),
+    vs: (a, b) => extra(vsRaw(a, b), 0.5 + base(a) - base(b)),
+    together: (a, b) => extra(withRaw(a, b), Math.min(0.8, Math.max(0.2, base(a) + base(b) - 0.5))),
+  };
+}
+
+let statsPromise = null;
+let current = null;
+const listeners = new Set();
+export const onStats = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+export const currentStats = () => current;
+
+/* Первый кусок показываем сразу, остальные досчитываются в фоне и уточняют цифры. */
+export function loadStats() {
+  if (statsPromise) return statsPromise;
+  const publish = (raw, roles) => { current = makeStats(raw, roles); listeners.forEach((fn) => fn(current)); return current; };
+  try {
+    const saved = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+    if (saved && Date.now() - saved.at < CACHE_MS) {
+      statsPromise = Promise.resolve(publish(saved.raw, saved.roles));
+      return statsPromise;
+    }
+  } catch { /* нет сохранённой копии */ }
+
+  const part = async (p) => {
+    const r = await fetch(`/api/pairs?part=${p}`);
+    if (!r.ok) throw new Error(`pairs ${r.status}`);
+    return r.json();
+  };
+  statsPromise = (async () => {
+    const rolesWait = part("roles").then((x) => x.roles).catch(() => null);
+    let raw = await part(0).catch(() => part(1));
+    let roles = null;
+    const first = publish(raw, null);
+    (async () => {
+      roles = await rolesWait;
+      publish(raw, roles);
+      for (const p of [1, 2, 3]) {
+        try { raw = mergePairs(raw, await part(p)); publish(raw, roles); } catch { /* хватит того, что есть */ }
+      }
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), raw, roles })); } catch { /* место кончилось */ }
+    })();
+    return first;
+  })();
+  statsPromise.catch(() => { statsPromise = null; });
+  return statsPromise;
+}
+
+/* ---------- позиции ---------- */
+
+const TAG_ROLES = [["Carry", [5, 3, 1, 0, 0]], ["Support", [0, 0, 0, 5, 5]], ["Durable", [0, 0, 3, 0, 0]], ["Initiator", [0, 0, 2, 2, 0]], ["Nuker", [0, 2, 0, 1, 1]]];
+
+/* Доля игр героя на каждой из пяти позиций. */
+export function roleShare(hero, stats) {
+  const known = stats?.roles?.[hero.id];
+  const games = known ? known.reduce((a, b) => a + b, 0) : 0;
+  const tags = [0, 0, 0, 0, 0];
+  TAG_ROLES.forEach(([tag, add]) => { if ((hero.roles || []).includes(tag)) add.forEach((v, i) => { tags[i] += v; }); });
+  const tagSum = tags.reduce((a, b) => a + b, 0) || 1;
+  // метки ролей весят как двадцать игр: они спасают редких героев и не мешают остальным
+  return tags.map((v, i) => ((known ? known[i] : 0) + (20 * v) / tagSum) / (games + 20));
+}
+
+/* Раздаёт героям разные позиции так, чтобы вместе получилось правдоподобнее всего. */
+export function assignPositions(heroes, stats, fixed = {}) {
+  const free = [1, 2, 3, 4, 5].filter((p) => !Object.values(fixed).includes(p));
+  const open = heroes.filter((h) => !fixed[h.id]);
+  const share = new Map(open.map((h) => [h.id, roleShare(h, stats)]));
+  let best = null;
+  const walk = (i, left, score, map) => {
+    if (i === open.length || !left.length) { if (!best || score > best.score) best = { score, map }; return; }
+    left.forEach((p) => walk(i + 1, left.filter((x) => x !== p), score + Math.log(share.get(open[i].id)[p - 1] + 0.01), { ...map, [open[i].id]: p }));
+  };
+  walk(0, free, 0, {});
+  return { ...fixed, ...(best?.map || {}) };
+}
+
+/* ---------- выбор героя ---------- */
+
+const LANE_ALLY = { 1: [5], 2: [], 3: [4], 4: [3], 5: [1] };
+const LANE_ENEMY = { 1: [3, 4], 2: [2], 3: [1, 5], 4: [1, 5], 5: [3, 4] };
+
+export const STAGES = {
+  0: { title: "Выбери свою позицию", text: "Подсказки зависят от того, когда ты пикаешь и что уже видно." },
+  5: { title: "Первая волна, вслепую", text: "Врагов ещё не видно. Важнее всего сила героя в обычных матчах и то, как трудно его законтрить." },
+  4: { title: "Первая волна, вслепую", text: "Врагов ещё не видно. Важнее всего сила героя в обычных матчах и то, как трудно его законтрить." },
+  3: { title: "Вторая волна", text: "Видны саппорты. Считаем сочетание со своими, ответ на врагов и риск, что тебя законтрят коры врага." },
+  2: { title: "Вторая волна", text: "Видны саппорты. Считаем сочетание со своими, ответ на врагов и риск, что тебя законтрят коры врага." },
+  1: { title: "Последний пик", text: "Видны почти все. Больше всего весят твой саппорт на линии, враги на твоей линии и их главные коры." },
+};
+
+/* Оценка в процентных пунктах: насколько герой меняет шанс победить против среднего пика.
+   Складывается из силы героя, сочетания с союзниками, ответа на врагов и риска контрпика. */
+export function recommend({ heroes, stats, ally, enemy, banned, role, only }) {
+  const byId = new Map(heroes.map((h) => [h.id, h]));
+  const taken = new Set([...ally, ...enemy, ...banned]);
+  const pick = (ids) => ids.map((id) => byId.get(id)).filter(Boolean);
+  // своя позиция уже занята тобой, союзники делят остальные
+  const allyPos = assignPositions(pick(ally), stats, role ? { me: role } : {});
+  const enemyPos = assignPositions(pick(enemy), stats);
+  const enemyOpen = [1, 2, 3, 4, 5].filter((p) => !Object.values(enemyPos).includes(p));
+  const shares = new Map(heroes.map((h) => [h.id, roleShare(h, stats)]));
+
+  // кого враги ещё могут взять: популярные герои на незанятые у них позиции
+  const likely = enemy.length >= 5 ? [] : heroes
+    .filter((h) => !taken.has(h.id))
+    .map((h) => ({ id: h.id, p: (stats.share.get(h.id) || 0) * enemyOpen.reduce((t, p) => t + shares.get(h.id)[p - 1], 0) }))
+    .sort((a, b) => b.p - a.p)
+    .slice(0, 50);
+
+  return heroes
+    .filter((h) => !taken.has(h.id) && (!only || only.has(h.id)) && stats.ids.includes(h.id))
+    .filter((h) => !role || shares.get(h.id)[role - 1] >= 0.12)
+    .map((h) => {
+      const meta = stats.base(h.id) - 0.5;
+      const friends = ally.map((id) => {
+        const lane = role && LANE_ALLY[role].includes(allyPos[id]);
+        return { id, lane, value: stats.together(h.id, id) * (lane ? 1.6 : 1) };
+      });
+      const foes = enemy.map((id) => {
+        const pos = enemyPos[id];
+        const lane = role && LANE_ENEMY[role].includes(pos);
+        return { id, pos, lane, value: stats.vs(h.id, id) * (lane ? 1.5 : 1) * (pos <= 2 ? 1.25 : 1) };
+      });
+      const threats = likely.filter((x) => x.id !== h.id).map((x) => ({ id: x.id, value: stats.vs(h.id, x.id) })).sort((a, b) => a.value - b.value).slice(0, 5);
+      const risk = threats.length ? (threats.reduce((t, x) => t + x.value, 0) / threats.length) * 0.5 * Math.min(1, (5 - enemy.length) / 3) : 0;
+      const sum = (list) => list.reduce((t, x) => t + x.value, 0);
+      const parts = { meta, friends: sum(friends), foes: sum(foes), risk };
+      return { hero: h, friends: friends.sort((a, b) => b.value - a.value), foes: foes.sort((a, b) => b.value - a.value), threats, parts, score: meta + parts.friends + parts.foes + risk };
+    })
+    .sort((a, b) => b.score - a.score);
+}
+
+/* ---------- роли в драке ---------- */
+
+/* имя: роль | когда силён | порядок кнопок | особенности
+   роль: i входит первым, f сразу следом, c бьёт после чужого контроля, b держится сзади, s спасает
+   время: e рано, m середина, l поздно
+   кнопки: @ — предмет, остальное — способности героя
+   особенности: w чистит волны, t ломает башни, a один ловит одиночек, g держит хайграунд */
+const RAW = `
+abaddon:s|m|aphotic_shield death_coil borrowed_time|
+abyssal_underlord:i|m|pit_of_malice firestorm dark_portal|wg
+alchemist:c|m|unstable_concoction acid_spray chemical_rage @black_king_bar|w
+ancient_apparition:b|m|ice_blast cold_feet ice_vortex|g
+antimage:c|l|blink @manta mana_void|wt
+arc_warden:c|l|tempest_double magnetic_field spark_wraith flux|wtg
+axe:i|m|@blink berserkers_call @blade_mail battle_hunger culling_blade|w
+bane:b|e|nightmare enfeeble brain_sap fiends_grip|a
+batrider:i|m|sticky_napalm @blink firefly flaming_lasso|a
+beastmaster:i|e|@blink primal_roar wild_axes summon_razorback|ta
+bex:f|m|cosmic_horrors eldritch_grasp shriek howling_mass|
+bloodseeker:c|e|bloodrage blood_bath rupture|a
+bounty_hunter:f|e|wind_walk track shuriken_toss|a
+brewmaster:i|m|@blink thunder_clap cinder_brew primal_split|
+bristleback:c|m|viscous_nasal_goo quill_spray|w
+broodmother:c|e|spin_web spawn_spiderlings insatiable_hunger|wt
+centaur:i|m|@blink hoof_stomp double_edge stampede|
+chaos_knight:c|m|phantasm reality_rift chaos_bolt armageddon|t
+chen:s|e|holy_persuasion penitence divine_favor hand_of_god|t
+clinkz:c|m|wind_walk burning_barrage strafe burning_army|ta
+crystal_maiden:b|e|frostbite crystal_nova @black_king_bar freezing_field|
+dark_seer:i|m|ion_shell surge vacuum wall_of_replica|w
+dark_willow:b|m|cursed_crown bramble_maze shadow_realm bedlam terrorize|g
+dawnbreaker:f|m|celestial_hammer fire_wreath solar_guardian|
+dazzle:s|e|poison_touch shallow_grave shadow_wave|
+death_prophet:c|e|exorcism silence spirit_siphon carrion_swarm|wt
+disruptor:b|m|glimpse thunder_strike kinetic_field static_storm|g
+doom_bringer:f|m|@blink doom infernal_blade scorched_earth|w
+dragon_knight:c|m|elder_dragon_form dragon_tail breathe_fire|wtg
+drow_ranger:c|m|wave_of_silence multishot glacier|t
+earth_spirit:i|e|boulder_smash rolling_boulder geomagnetic_grip magnetize|a
+earthshaker:i|m|fissure @blink enchant_totem echo_slam|wg
+elder_titan:b|m|ancestral_spirit echo_stomp earth_splitter|g
+ember_spirit:c|m|searing_chains sleight_of_fist flame_guard fire_remnant|w
+enchantress:c|e|enchant natures_attendants impetus|t
+enigma:i|m|demonic_conversion @blink @black_king_bar black_hole midnight_pulse|tg
+faceless_void:i|l|time_walk chronosphere time_dilation|
+furion:c|m|sprout teleportation force_of_nature wrath_of_nature|wt
+grimstroke:b|m|soul_chain ink_creature dark_artistry spirit_walk|
+gyrocopter:c|m|homing_missile rocket_barrage flak_cannon call_down|w
+hoodwink:b|m|bushwhack acorn_shot sharpshooter scurry|
+huskar:c|e|life_break burning_spear inner_fire|a
+invoker:b|l|invoke quas wex exort|wg
+jakiro:b|m|ice_path dual_breath macropyre liquid_fire|wtg
+juggernaut:c|m|blade_fury healing_ward omni_slash|wt
+keeper_of_the_light:b|m|illuminate blinding_light chakra_magic|wg
+kez:c|m|grappling_claw echo_slash raptor_dance switch_weapons|
+kunkka:f|m|x_marks_the_spot torrent ghostship tidebringer|wg
+largo:s|m|catchy_lick frogstomp croak_of_genius amphibian_rhapsody|
+legion_commander:i|m|@blink press_the_attack @blade_mail duel overwhelming_odds|a
+leshrac:c|e|split_earth lightning_storm pulse_nova diabolic_edict|wt
+lich:b|m|sinister_gaze frost_nova chain_frost frost_shield|g
+life_stealer:c|m|open_wounds rage infest|
+lina:c|m|light_strike_array dragon_slave laguna_blade flame_cloak|wt
+lion:b|m|@blink impale voodoo finger_of_death mana_drain|a
+lone_druid:c|m|spirit_bear savage_roar true_form|t
+luna:c|m|lucent_beam eclipse lunar_orbit|wt
+lycan:c|e|howl shapeshift summon_wolves|t
+magnataur:i|l|empower @blink reverse_polarity skewer shockwave|wg
+marci:f|m|companion_run grapple unleash|a
+mars:i|m|@blink arena_of_blood spear gods_rebuke bulwark|w
+medusa:c|l|mystic_snake split_shot gorgon_grasp stone_gaze|wg
+meepo:c|m|earthbind poof @blink|w
+mirana:f|m|starfall arrow leap invis|a
+monkey_king:c|m|tree_dance primal_spring boundless_strike wukongs_command|
+morphling:c|l|waveform adaptive_strike_agi replicate|w
+muerta:c|m|the_calling dead_shot gunslinger pierce_the_veil|
+naga_siren:c|l|song_of_the_siren ensnare mirror_image|wtg
+necrolyte:c|m|death_pulse ghost_shroud reapers_scythe|w
+nevermore:c|m|shadowraze1 shadowraze2 @black_king_bar requiem|wg
+night_stalker:i|e|void crippling_fear darkness|a
+nyx_assassin:f|m|vendetta impale spiked_carapace jolt|a
+obsidian_destroyer:c|m|astral_imprisonment arcane_orb sanity_eclipse|
+ogre_magi:f|e|ignite fireblast bloodlust|
+omniknight:s|m|purification martyr guardian_angel|
+oracle:s|m|fortunes_end fates_edict purifying_flames false_promise|
+pangolier:i|m|swashbuckle shield_crash gyroshell|w
+phantom_assassin:c|m|blur stifling_dagger phantom_strike @black_king_bar|
+phantom_lancer:c|l|spirit_lance doppelwalk phantom_edge|wt
+phoenix:f|m|icarus_dive fire_spirits sun_ray supernova|g
+primal_beast:i|m|onslaught trample uproar pulverize|
+puck:i|m|illusory_orb waning_rift dream_coil phase_shift|w
+pudge:i|m|meat_hook rot dismember|a
+pugna:b|e|decrepify nether_blast nether_ward life_drain|wt
+queenofpain:f|m|blink shadow_strike scream_of_pain sonic_wave|w
+rattletrap:i|e|hookshot power_cogs battery_assault rocket_flare|a
+razor:c|e|static_link plasma_field eye_of_the_storm|wt
+riki:f|m|smoke_screen blink_strike tricks_of_the_trade|a
+ringmaster:b|m|tame_the_beasts the_box impalement wheel|
+rubick:b|m|telekinesis fade_bolt spell_steal|g
+sand_king:i|m|@blink sandking_burrowstrike sandking_epicenter sandking_sand_storm|wg
+shadow_demon:s|m|disruption shadow_poison disseminate demonic_purge|a
+shadow_shaman:b|m|@blink voodoo shackles mass_serpent_ward|ta
+shredder:c|m|whirling_death timber_chain chakram|wg
+silencer:b|m|global_silence curse_of_the_silent last_word|
+skeleton_king:c|m|hellfire_blast bone_guard @blink|t
+skywrath_mage:b|e|ancient_seal concussive_shot arcane_bolt mystic_flare|a
+slardar:i|m|@blink slithereen_crush amplify_damage sprint|a
+slark:c|m|dark_pact pounce shadow_dance|a
+snapfire:b|m|firesnap_cookie scatterblast lil_shredder mortimer_kisses|tg
+sniper:c|m|shrapnel concussive_grenade take_aim assassinate|tg
+spectre:c|l|spectral_dagger haunt reality|
+spirit_breaker:i|e|charge_of_darkness bulldoze nether_strike|a
+storm_spirit:f|m|ball_lightning electric_vortex static_remnant|a
+sven:c|m|@blink gods_strength warcry storm_bolt|w
+techies:b|m|sticky_bomb reactive_tazer suicide land_mines|g
+templar_assassin:c|e|refraction @blink meld psionic_trap|t
+terrorblade:c|l|metamorphosis reflection conjure_image sunder|t
+tidehunter:i|m|@blink gush ravage anchor_smash|g
+tinker:b|m|laser march_of_the_machines deploy_turrets rearm|wg
+tiny:i|m|@blink avalanche toss tree_grab|t
+treant:s|m|natures_grasp leech_seed overgrowth living_armor|g
+troll_warlord:c|m|whirling_axes_ranged battle_trance whirling_axes_melee|t
+tusk:i|e|snowball ice_shards walrus_punch|a
+undying:f|e|tombstone decay flesh_golem soul_rip|
+ursa:c|e|@blink earthshock overpower enrage|a
+vengefulspirit:s|e|magic_missile wave_of_terror nether_swap|a
+venomancer:b|e|venomous_gale plague_ward noxious_plague|t
+viper:c|e|nethertoxin viper_strike nose_dive poison_attack|t
+visage:c|e|summon_familiars grave_chill soul_assumption|t
+void_spirit:f|m|dissimilate astral_step aether_remnant resonant_pulse|w
+warlock:b|m|upheaval rain_of_chaos fatal_bonds shadow_word|tg
+weaver:c|m|shukuchi the_swarm geminate_attack time_lapse|a
+windrunner:f|m|shackleshot focusfire windrun powershot|t
+winter_wyvern:s|m|splinter_blast winters_curse cold_embrace arctic_burn|wg
+wisp:s|m|tether overcharge spirits relocate|
+witch_doctor:b|e|paralyzing_cask maledict voodoo_restoration death_ward|
+zuus:b|m|lightning_bolt arc_lightning heavenly_jump thundergods_wrath|wg`;
+
+export const FIGHT = Object.fromEntries(RAW.trim().split("\n").map((line) => {
+  const [name, rest] = line.split(":");
+  const [role, time, combo, flags] = rest.split("|");
+  return [name, { role, time, combo: combo.split(" "), flags }];
+}));
+export const shortName = (hero) => String(hero.name || "").replace("npc_dota_hero_", "");
+
+export function comboOf(hero, abilities, items) {
+  const short = shortName(hero);
+  return (FIGHT[short]?.combo || []).map((key) => {
+    if (key.startsWith("@")) return { kind: "items", key: key.slice(1), name: items?.[key.slice(1)]?.dname || key.slice(1).replace(/_/g, " ") };
+    const full = key.startsWith("sandking_") ? key : `${short}_${key}`; // у Санд Кинга свои ключи
+    // способность могли убрать в новом патче — тогда просто не показываем её
+    return abilities && !abilities[full] ? null : { kind: "abilities", key: full, name: abilities?.[full]?.dname || key.replace(/_/g, " ") };
+  }).filter(Boolean);
+}
+
+/* ---------- предметы и длительность ---------- */
+
+const SKIP_ITEMS = /boots|treads|travel|recipe|ward|aegis|cheese|refresher_shard|ultimate_orb|mystic_staff|reaver|sacred_relic|demon_edge|eagle|hyperstone|point_booster|platemail|talisman_of_evasion|broadsword|claymore|mithril|javelin|ogre_axe|staff_of_wizardry|blade_of_alacrity|energy_booster|vitality_booster|void_stone|cornucopia|tiara|perseverance|soul_booster|diadem/;
+
+/* rows — ответ OpenDota: { item, time, games, wins }, time — до какой секунды куплено. */
+export function itemPlan(rows, limit) {
+  const byItem = new Map();
+  (rows || []).forEach((r) => {
+    if (SKIP_ITEMS.test(r.item)) return;
+    const list = byItem.get(r.item) || [];
+    list.push({ time: Number(r.time), games: Number(r.games), wins: Number(r.wins) });
+    byItem.set(r.item, list);
+  });
+  return [...byItem.entries()].map(([item, list]) => {
+    list.sort((a, b) => a.time - b.time);
+    const games = list.reduce((t, x) => t + x.games, 0);
+    let seen = 0;
+    const typical = list.find((x) => { seen += x.games; return seen >= games / 2; });
+    const rate = (part) => { const g = part.reduce((t, x) => t + x.games, 0); return g >= 30 ? part.reduce((t, x) => t + x.wins, 0) / g : null; };
+    return { item, games, minute: typical ? Math.round(typical.time / 60) : null, onTime: rate(list.filter((x) => x.time <= typical.time)), late: rate(list.filter((x) => x.time > typical.time)) };
+  }).filter((x) => x.games >= 40 && x.minute).sort((a, b) => b.games - a.games).slice(0, limit).sort((a, b) => a.minute - b.minute);
+}
+
+export function durationProfile(rows) {
+  const part = (from, to) => {
+    const list = (rows || []).filter((r) => Number(r.duration_bin) >= from && Number(r.duration_bin) < to);
+    const g = list.reduce((t, r) => t + Number(r.games_played), 0);
+    return g >= 50 ? list.reduce((t, r) => t + Number(r.wins), 0) / g : null;
+  };
+  return { fast: part(0, 1800), long: part(2700, 1e9) };
+}
+
+/* ---------- план на игру ---------- */
+
+const TIME_WORDS = { e: 1, m: 2, l: 3 };
+const list = (heroes) => heroes.map((h) => h.localized_name).join(", ");
+
+export function buildPlan({ allies, enemies, stats, durations = {} }) {
+  const f = (h) => FIGHT[shortName(h)] || { role: "f", time: "m", combo: [], flags: "" };
+  const has = (h, flag) => f(h).flags.includes(flag);
+  const at = (team, pos) => team.find((x) => x.pos === pos)?.hero;
+  const edge = (a, b) => (stats ? stats.vs(a.id, b.id) : 0);
+  const mine = allies.map((x) => x.hero), theirs = enemies.map((x) => x.hero);
+
+  // когда силён состав: сначала статистика длительности, без неё — характер героев
+  const lateness = (team) => {
+    const known = team.map((h) => durations[h.id]).filter((d) => d && d.fast != null && d.long != null);
+    if (known.length >= 4) return known.reduce((t, d) => t + (d.long - d.fast), 0) / known.length / 0.05;
+    return team.reduce((t, h) => t + TIME_WORDS[f(h).time] - 2, 0) / Math.max(1, team.length) * 2;
+  };
+  const tempo = lateness(mine) - lateness(theirs);
+  const pace = tempo > 0.35 ? "late" : tempo < -0.35 ? "early" : "even";
+
+  const byRole = (role) => mine.filter((h) => f(h).role === role);
+  // первым входит инициатор, который лучше других стоит против этих врагов
+  const first = byRole("i").sort((a, b) => theirs.reduce((t, e) => t + edge(b, e) - edge(a, e), 0))[0] || byRole("f")[0] || mine[0];
+  const second = [...byRole("i").filter((h) => h !== first), ...byRole("f").filter((h) => h !== first)].slice(0, 2);
+  const damage = allies.filter((x) => (f(x.hero).role === "c" || x.pos <= 2) && x.hero !== first && !second.includes(x.hero)).map((x) => x.hero);
+  const back = mine.filter((h) => h !== first && !second.includes(h) && !damage.includes(h));
+
+  // цель: важный вражеский кор, против которого вся команда в сумме сильнее
+  const targets = enemies.map((x) => ({
+    ...x, value: mine.reduce((t, h) => t + edge(h, x.hero), 0) + (x.pos === 1 ? 0.03 : x.pos === 2 ? 0.025 : x.pos === 5 ? 0.01 : 0) - (f(x.hero).role === "i" ? 0.02 : 0),
+  })).sort((a, b) => b.value - a.value);
+  const target = targets[0]?.hero, avoid = targets.length > 2 ? targets[targets.length - 1].hero : null;
+  const danger = theirs.filter((h) => f(h).role === "i").slice(0, 2);
+
+  const lane = (name, us, them) => {
+    const a = us.map((p) => at(allies, p)).filter(Boolean), b = them.map((p) => at(enemies, p)).filter(Boolean);
+    if (!a.length || !b.length) return null;
+    const value = a.reduce((t, h) => t + b.reduce((u, e) => u + edge(h, e), 0), 0) / (a.length * b.length);
+    const state = value > 0.008 ? "good" : value < -0.008 ? "bad" : "even";
+    const kill = a.find((h) => has(h, "a"));
+    return {
+      name, us: a, them: b, state,
+      text: state === "good" ? `Давите с первых уровней${kill ? `, ${kill.localized_name} ищет убийство` : ""}. Забирайте башню и помогайте соседней линии.`
+        : state === "bad" ? "Не разменивайтесь. Главное получать опыт и не умирать, добивать можно под башней."
+        : "Равная линия. Решат стаки, руны и помощь с соседней линии.",
+    };
+  };
+  const lanes = [lane("Лёгкая линия", [1, 5], [3, 4]), lane("Центр", [2], [2]), lane("Сложная линия", [3, 4], [1, 5])].filter(Boolean);
+
+  const push = mine.filter((h) => has(h, "t")), clear = mine.filter((h) => has(h, "w")), hold = mine.filter((h) => has(h, "g")), hunters = mine.filter((h) => has(h, "a"));
+  const theirPush = theirs.filter((h) => has(h, "t"));
+  const carry = at(allies, 1), mid = at(allies, 2);
+  const lateMine = [...allies].filter((x) => x.pos <= 3).sort((a, b) => TIME_WORDS[f(b.hero).time] - TIME_WORDS[f(a.hero).time] || a.pos - b.pos)[0]?.hero || carry;
+
+  const scenarios = [
+    {
+      key: "ahead", title: "Мы давим и быстро сносим",
+      steps: [
+        push.length ? `Башни ломают ${list(push)}. Остальные стоят между ними и врагами.` : "Быстрых сносчиков нет, поэтому башню бейте только после выигранной драки.",
+        hunters.length ? `Между башнями ловите одиночек: ${list(hunters.slice(0, 2))} ищет цель, вардите лес врага.` : "Вардите лес врага и не отпускайте их фармить.",
+        "После выигранной драки: сначала Рошан, если он жив, потом хайграунд с Аегисом. Без Аегиса на базу не лезьте.",
+        pace === "late" ? "Ваш состав сильнее поздно, так что спешить на базу не нужно: копите перевес." : "Ваше время сейчас: чем дольше игра, тем меньше ваш перевес. Старайтесь закончить до 35-й минуты.",
+      ],
+    },
+    {
+      key: "behind", title: "Нас быстро сносят",
+      steps: [
+        clear.length ? `Волны чистят ${list(clear.slice(0, 3))}, издалека и не выходя за башню.` : "Быстрой зачистки волн нет: отбивайте крипов вместе и заранее, пока они не дошли до башни.",
+        hold.length ? `Хайграунд держат ${list(hold.slice(0, 3))}. Дерётесь только под своими башнями, когда враг зашёл.` : "Не деритесь на открытом месте впятером. Ждите ошибку и бейте того, кто зашёл слишком далеко.",
+        theirPush.length ? `Башни у них ломают ${list(theirPush.slice(0, 2))}. Начинайте драку с них, и пуш закончится.` : `Ловите ${target ? target.localized_name : "вражеского кора"} из смока, пока он фармит один.`,
+        `Свободный фарм отдавайте ${lateMine ? lateMine.localized_name : "керри"}. Коры держат золото на байбэк с 25-й минуты.`,
+      ],
+    },
+    {
+      key: "long", title: "Игра затянулась",
+      steps: [
+        pace === "late" ? "Это ваша игра: поздно ваш состав сильнее. Не рискуйте и не отдавайте Рошана." : pace === "early" ? "Поздно враги сильнее. Не ждите полной сборки: ищите одну хорошую драку и сразу идите на базу." : "Поздно силы равны. Выиграет тот, кто первым поймает вражеского кора без байбэка.",
+        `Главный урон: ${list([carry, mid].filter(Boolean))}. Они не показываются на линиях первыми и не ходят без команды.`,
+        `Драку начинает ${first.localized_name}, но только когда видно ${danger.length ? list(danger) : "вражеских инициаторов"}.`,
+        "Байбэк есть у всех коров, иначе не деритесь. Рошан и Терзатель важнее любого крипа.",
+      ],
+    },
+  ];
+
+  const LANES = { 1: "лёгкая линия", 2: "центр", 3: "сложная линия", 4: "сложная линия и помощь", 5: "лёгкая линия с керри" };
+  const cards = allies.map(({ hero, pos }) => {
+    const rows = theirs.map((e) => ({ e, v: edge(hero, e) })).sort((a, b) => b.v - a.v);
+    const role = f(hero).role;
+    const fight = hero === first ? "Входишь первым."
+      : second.includes(hero) ? `Входишь сразу за ${first.localized_name}, не раньше.`
+      : role === "s" ? `Стоишь рядом с ${(carry && carry !== hero ? carry : mid || first).localized_name} и спасаешь, сам не начинаешь.`
+      : role === "b" ? "Стоишь сзади и жмёшь кнопки, когда враги уже потратили контроль."
+      : `Входишь, когда ${first.localized_name} уже начал и враги потратили контроль.`;
+    const phase = pos === 1 ? "До 20-й минуты фарм важнее драк. Выходи с командой, когда готов ключевой предмет."
+      : pos === 2 ? "С 6-й минуты забирай руны и помогай линиям, но не бросай волны."
+      : pos === 3 ? "Мешай вражескому керри фармить и первым собирай предмет для команды."
+      : pos === 4 ? "С 4-й минуты ходи между линиями, стакай и ставь варды там, куда идёте."
+      : "Держи керри живым на линии, потом варды и дым. Твоя смерть дешевле смерти кора.";
+    return {
+      hero, pos, lane: LANES[pos], fight, phase,
+      good: rows[0] && rows[0].v > 0.004 ? rows[0].e : null,
+      bad: rows.length && rows[rows.length - 1].v < -0.004 ? rows[rows.length - 1].e : null,
+      strong: { e: "силён рано", m: "силён в середине", l: "силён поздно" }[f(hero).time],
+    };
+  }).sort((a, b) => a.pos - b.pos);
+
+  return { pace, first, second, damage, back, target, avoid, danger, lanes, scenarios, cards };
+}
