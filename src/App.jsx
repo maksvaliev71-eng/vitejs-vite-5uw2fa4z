@@ -8,7 +8,7 @@ import {
   ChevronDown, ArrowUpDown, ZoomIn, ZoomOut, RotateCcw,
   IdCard, Network, Table2, Crown, Star, X, Plus, Users, Sparkles,
   Home, Menu, ArrowRight, ShoppingBag, BarChart3, User, MessageCircleQuestion, Lock,
-  GitCompare, BookOpen, History, Gem, Check, Handshake,
+  GitCompare, BookOpen, History, Gem, Check, Handshake, Skull, Coins, Lightbulb,
 } from "lucide-react";
 
 /* ---------- shared design tokens ---------- */
@@ -1188,6 +1188,60 @@ function App() {
           .pf-bar, .pf-row img + .pf-name + .pf-games + .pf-bar { display: none; }
           .pf-row img { width: 52px; height: 30px; }
           .pf-form i:nth-child(-n+15) { display: none; }
+        }
+
+        .deck { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: #0B0E12; color: #E9EDF2; }
+        .deck-top { display: flex; align-items: center; gap: 12px; padding: max(10px, env(safe-area-inset-top)) 14px 6px; }
+        .deck-bars { flex: 1; display: flex; gap: 4px; }
+        .deck-bars button { flex: 1; height: 5px; padding: 0; border: 0; cursor: pointer; background: #1C242C; transition: background .3s; }
+        .deck-bars button.on { background: #35D68A; }
+        .deck-close { background: none; border: 0; color: #89939F; cursor: pointer; padding: 6px; }
+        .deck-body { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 8px 16px 16px; }
+        .deck-nav { display: flex; gap: 10px; width: 100%; max-width: 1040px; margin: 0 auto; padding: 10px 16px max(12px, env(safe-area-inset-bottom)); }
+        .deck-center { width: 100%; max-width: 520px; margin: auto; text-align: center; }
+        .deck-center .pf-row { text-align: left; }
+        .deck-grid { display: grid; gap: 14px; width: 100%; max-width: 1040px; margin: auto; }
+        .deck-map { position: relative; width: 100%; max-width: min(100%, 34vh); margin: 0 auto; aspect-ratio: 1; overflow: hidden; }
+        .deck-cam { transform-origin: 0 0; transition: transform .8s cubic-bezier(.65, 0, .25, 1); }
+        .deck-cam svg { display: block; width: 100%; height: auto; }
+        .deck-rosh { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(11,14,18,.65); animation: deckPop .5s .2s both; }
+        .deck-title { font-size: clamp(34px, 9vw, 52px); margin: 4px 0 14px; }
+        .deck-gold { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; font-size: 18px; }
+        .deck-heads { display: flex; flex-wrap: wrap; gap: 5px; }
+        .deck-heads > span { display: flex; border-bottom: 3px solid; padding-bottom: 2px; }
+        .deck-heads img, .deck-heads span > span { width: 36px !important; height: 36px !important; }
+        .deck-facts { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 14px 0; }
+        .deck-facts span { display: inline-flex; align-items: center; gap: 6px; }
+        .deck-tiles { display: flex; flex-wrap: wrap; gap: 10px; }
+        .deck-tile { margin: 0; width: 64px; text-align: center; }
+        .deck-tile img { width: 48px; height: 48px; object-fit: cover; filter: grayscale(1); border: 2px solid #F06464; }
+        .deck-tile figcaption { font-size: 11px; line-height: 1.2; color: #89939F; }
+        .deck-tip { display: flex; gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 2px solid #35D68A; color: #35D68A; }
+        .deck-tip p { margin: 0; color: #E9EDF2; font-size: 17px; font-weight: 500; line-height: 1.4; }
+        .deck-portrait img, .deck-portrait > span { width: 100% !important; max-width: 360px; height: auto !important; aspect-ratio: 16 / 9; object-fit: cover; }
+        .deck-counts { display: flex; justify-content: center; gap: 28px; margin-top: 22px; }
+        .deck-counts div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+        .deck-counts b { font-size: 52px; }
+        .deck-counts span { font-size: 12px; color: #89939F; }
+        .deck-habit { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid #1C242C; text-align: left; }
+        .deck-habit b { font-size: 46px; color: #F06464; flex: 0 0 64px; }
+        .deck-habit span { font-weight: 600; }
+        .deck-habit small { display: block; font-weight: 400; color: #89939F; }
+        .deck-in > * { animation: deckIn .45s cubic-bezier(.2, .7, .2, 1) both; }
+        .deck-in > :nth-child(2) { animation-delay: .08s; }
+        .deck-in > :nth-child(3) { animation-delay: .16s; }
+        .deck-in > :nth-child(4) { animation-delay: .24s; }
+        .deck-in > :nth-child(5) { animation-delay: .32s; }
+        .deck-in > :nth-child(n+6) { animation-delay: .4s; }
+        @keyframes deckIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+        @keyframes deckPop { from { opacity: 0; transform: scale(1.35); } to { opacity: 1; transform: none; } }
+        @media (min-width: 860px) {
+          .deck-grid { grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
+          .deck-map { max-width: min(100%, 68vh); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .deck-cam { transition: none; }
+          .deck-in > *, .deck-rosh { animation: none; }
         }
         .rank-scroll { overflow-x: auto; scrollbar-width: none; }
         .rank-scroll::-webkit-scrollbar { display: none; }
@@ -5919,10 +5973,6 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
   }, [advantage]);
 
   const parsed = Array.isArray(m?.teamfights) && m.teamfights.length > 0;
-  if (stepMode && parsed) {
-    return <StepReview match={m} accountId={accountId} heroById={heroById} itemCatalog={itemCatalog} onClose={() => setStepMode(false)} />;
-  }
-
   return (
     <>
       <div style={styles.matchTopBar}>
@@ -5968,7 +6018,7 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
           </div>
 
           {parsed && (
-            <button style={{ ...styles.homeCta, marginTop: 0, justifyContent: "center" }} onClick={() => { setStepMode(true); window.scrollTo(0, 0); }}>
+            <button style={{ ...styles.homeCta, marginTop: 0, justifyContent: "center" }} onClick={() => setStepMode(true)}>
               Разобрать по шагам <ArrowRight size={16} />
             </button>
           )}
@@ -6071,6 +6121,10 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
             );
           })()}
 
+          {stepMode && parsed && (
+            <StepReview match={m} accountId={accountId} heroById={heroById} itemCatalog={itemCatalog} onClose={() => setStepMode(false)} />
+          )}
+
           <PersonalReview match={m} accountId={accountId} heroById={heroById} itemCatalog={itemCatalog} />
 
           {!Array.isArray(m.radiant_gold_adv) && <ParseRequestBlock matchId={matchId} startTime={m.start_time} />}
@@ -6096,105 +6150,78 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
 /* ===== Пошаговый разбор =====
    Факты берутся из разобранного реплея. Советы выводятся из этих фактов по правилам,
    поэтому помечены «вероятно»: намерения и прицеливание в данных не записаны. */
-function buildSteps(match, me, heroById, itemCatalog, abilityCatalog, abilityIds) {
+function buildSteps(match, me, heroById, abilityCatalog, abilityIds) {
   const players = match.players || [];
   const player = players[me];
   if (!player) return { steps: [], habits: [] };
   const mine = player.player_slot < 128;
   const myName = heroById(player.hero_id)?.name;
-  const nameByNpc = {};
+  const heroByNpc = {};
   const sideByNpc = {};
   players.forEach((p) => {
     const h = heroById(p.hero_id);
     if (!h) return;
-    nameByNpc[h.name] = h.localized_name;
+    heroByNpc[h.name] = h;
     sideByNpc[h.name] = p.player_slot < 128;
   });
   const deaths = players
-    .flatMap((p) => (p.kills_log || []).map((k) => ({ time: k.time, victim: k.key, killer: heroById(p.hero_id)?.localized_name })))
+    .flatMap((p) => (p.kills_log || []).map((k) => ({ time: k.time, victim: k.key, killer: heroById(p.hero_id) })))
     .filter((k) => k.victim in sideByNpc)
     .sort((a, b) => a.time - b.time);
-  const itemName = (key) => itemCatalog?.items?.[key]?.dname || key.replace(/_/g, " ");
 
   const habit = { first: [], bkb: [], skills: [], absent: [] };
-  const fights = (match.teamfights || []).map((tf) => {
+  const steps = [];
+
+  (match.teamfights || []).forEach((tf) => {
+    const f = tf.players?.[me];
     const points = [];
     (tf.players || []).forEach((pl, i) => {
       Object.entries(pl?.deaths_pos || {}).forEach(([x, ys]) =>
         Object.keys(ys || {}).forEach((y) => points.push({ x: Number(x), y: Number(y), radiant: i < 5 })));
     });
-    return { raw: tf, start: tf.start, end: tf.end, points };
-  });
+    if (!f || !(tf.deaths > 0 || points.length)) return;
 
-  const steps = [];
-  fights.forEach((fight) => {
-    const tf = fight.raw;
-    const f = tf.players?.[me];
-    if (!f || !(tf.deaths > 0 || fight.points.length)) return;
     const swing = fightGoldSwing(tf) * (mine ? 1 : -1);
     const inside = deaths.filter((d) => d.time >= tf.start && d.time <= tf.end + 1);
-    const lost = inside.filter((d) => sideByNpc[d.victim] === mine);
-    const got = inside.filter((d) => sideByNpc[d.victim] !== mine);
+    const lost = inside.filter((d) => sideByNpc[d.victim] === mine).map((d) => heroByNpc[d.victim]);
+    const got = inside.filter((d) => sideByNpc[d.victim] !== mine).map((d) => heroByNpc[d.victim]);
     const used = f.ability_uses || {};
     const items = f.item_uses || {};
     const took = (f.damage || 0) > 0 || (f.healing || 0) > 0 || (f.deaths || 0) > 0 || Object.keys(used).length > 0;
-    const first = f.deaths > 0 && inside.length > 0 && inside[0].victim === myName;
-    const owned = took ? itemsOwnedAt(player, tf.start).filter((k) => !items[k]) : [];
+    const died = (f.deaths || 0) > 0;
+    const first = died && inside.length > 0 && inside[0].victim === myName;
+    const missedItems = took ? itemsOwnedAt(player, tf.start).filter((k) => !items[k]) : [];
     const level = XP_LEVELS.filter((x) => x <= (f.xp_start || 0)).length;
     const skills = took && myName && abilityCatalog && abilityIds
-      ? learnedActives(player, myName, level, abilityCatalog, abilityIds)
-          .filter((k) => !used[k]).map((k) => abilityCatalog.abilities[k].dname)
+      ? learnedActives(player, myName, level, abilityCatalog, abilityIds).filter((k) => !used[k])
       : [];
     const kills = Object.entries(f.killed || {}).filter(([k]) => k.startsWith("npc_dota_hero_")).reduce((t, [, n]) => t + n, 0);
+    const noBkb = died && missedItems.includes("black_king_bar");
+    const absent = !took && swing < -500;
+    if (first) habit.first.push(tf.start);
+    if (noBkb) habit.bkb.push(tf.start);
+    if (absent) habit.absent.push(tf.start);
+    skills.forEach(() => habit.skills.push(tf.start));
 
-    const what = [
-      `Погибли у вас: ${lost.length ? lost.map((d) => nameByNpc[d.victim]).join(", ") : "никто"}.`,
-      `Погибли у соперника: ${got.length ? got.map((d) => nameByNpc[d.victim]).join(", ") : "никто"}.`,
-      Math.abs(swing) < 500 ? "По золоту размен почти равный." : `Твоя команда ${swing > 0 ? "получила" : "потеряла"} на этом ${fmtThousands(Math.abs(swing))} золота разницы.`,
-    ];
-    const role = [];
-    const advice = [];
-    if (!took) {
-      role.push("Ты в этой драке не участвовал: ни урона, ни лечения, ни способностей.");
-      if (swing < -500) {
-        habit.absent.push(tf.start);
-        advice.push("Вероятно, команде не хватило тебя. Следи за картой и держи телепорт, а если фармишь далеко, дай своим знак не драться.");
-      } else advice.push("Команда справилась без тебя. Если в это время ты фармил или ломал башню, это хороший обмен.");
-    } else {
-      role.push(`Урон: ${fmtThousands(f.damage || 0)}${f.healing ? `, лечение: ${fmtThousands(f.healing)}` : ""}. Убийств: ${kills}.`);
-      if (f.deaths > 0) {
-        const killer = inside.find((d) => d.victim === myName)?.killer;
-        role.push(`Ты погиб${first ? " первым в драке" : ""}${killer ? `, добил ${killer}` : ""}.`);
-      }
-      if (first) {
-        habit.first.push(tf.start);
-        advice.push("Вероятно, ты оказался впереди команды. Дождись, пока соперник потратит контроль на другого, и входи вторым.");
-      }
-      if (f.deaths > 0 && owned.includes("black_king_bar")) {
-        habit.bkb.push(tf.start);
-        role.push("Black King Bar был куплен, но не нажат.");
-        advice.push("Нажимай Black King Bar на входе в драку, не дожидаясь, пока тебя возьмут в контроль.");
-      }
-      const rest = owned.filter((k) => k !== "black_king_bar");
-      if (rest.length) role.push(`Не нажаты предметы: ${rest.map(itemName).join(", ")}.`);
-      if (skills.length) {
-        skills.forEach(() => habit.skills.push(tf.start));
-        role.push(`Не использованы способности: ${skills.join(", ")}.`);
-        advice.push(`Если ${skills.join(", ")} не были на перезарядке и хватало маны, их стоило отдать в этой драке.`);
-      }
-      if (!advice.length) {
-        advice.push(f.deaths > 0
-          ? "Явной ошибки по данным не видно. Посмотри повтор с этой минуты: стоило ли вообще начинать эту драку."
-          : "Хорошо сыграно: ты участвовал, выжил и использовал то, что было.");
-      }
-    }
-    const bad = advice.length > 0 && (first || (f.deaths > 0 && owned.includes("black_king_bar")) || (!took && swing < -500));
+    let verdict, action;
+    if (noBkb) { verdict = "BKB остался в кармане"; action = "Жми Black King Bar на входе в драку, а не когда уже в контроле."; }
+    else if (first) { verdict = "Ты умер первым"; action = "Вероятно, ты был впереди команды. Входи вторым, после чужого контроля."; }
+    else if (absent) { verdict = "Драка без тебя"; action = "Держи телепорт. Фармишь далеко: дай знак не драться."; }
+    else if (!took) { verdict = "Справились без тебя"; action = "Если в это время ты фармил или бил башню, это хороший обмен."; }
+    else if (skills.length) { verdict = "Не все кнопки нажаты"; action = "Если способности не были на перезарядке, отдавай их в драке."; }
+    else if (died && swing < -500) { verdict = "Неудачный размен"; action = "Вероятно, драку не стоило начинать. Проверь перед входом, кто рядом."; }
+    else if (kills >= 2) { verdict = `Сильная игра: ${kills} убийства`; action = "Так и держи. Сразу забирайте башню или Рошана."; }
+    else if (swing > 500) { verdict = "Драка выиграна"; action = "Превращай перевес в башни, пока соперник мёртв."; }
+    else { verdict = "Равный размен"; action = "Явной ошибки по данным нет."; }
+
+    const bad = noBkb || first || absent || (died && swing < -500);
     steps.push({
-      time: tf.start, fight, bad,
-      good: !bad && swing > 500,
-      title: swing > 500 ? "Выигранная драка" : swing < -500 ? "Проигранная драка" : "Равная драка",
-      what, role, advice,
-      weight: Math.abs(swing) / 1000 + (bad ? 4 : 0) + (f.deaths > 0 ? 1 : 0) + kills,
+      time: tf.start, points, verdict, action, bad, good: !bad && swing > 500,
+      lost, got, swing, took, died, first, kills,
+      killer: died ? inside.find((d) => d.victim === myName)?.killer : null,
+      damage: f.damage || 0,
+      missedItems, skills,
+      weight: Math.abs(swing) / 1000 + (bad ? 4 : 0) + (died ? 1 : 0) + kills,
     });
   });
 
@@ -6202,38 +6229,96 @@ function buildSteps(match, me, heroById, itemCatalog, abilityCatalog, abilityIds
     if (o.type !== "CHAT_MESSAGE_ROSHAN_KILL") return;
     const ours = (o.team === 2) === mine;
     const before = deaths.filter((d) => d.time >= o.time - 60 && d.time <= o.time && sideByNpc[d.victim] === mine);
-    const meDead = before.some((d) => d.victim === myName);
     steps.push({
-      time: o.time, fight: null, good: ours, bad: !ours,
-      title: ours ? "Ваш Рошан" : "Соперник забрал Рошана",
-      what: [before.length ? `За минуту до этого у вас погибли: ${before.map((d) => nameByNpc[d.victim]).join(", ")}.` : "За минуту до этого у вас никто не погибал."],
-      role: [meDead ? "Ты был среди погибших." : "За минуту до этого ты не погибал."],
-      advice: [ours
+      time: o.time, roshan: true, points: [], good: ours, bad: !ours,
+      verdict: ours ? "Ваш Рошан" : "Рошана отдали",
+      action: ours
         ? "С Аегисом идите на башню или хайграунд, пока он не пропал."
         : before.length
-          ? "Вероятно, Рошана отдали из-за этих смертей. Когда Рошан жив, не деритесь далеко от него по одному."
-          : "Вероятно, не было обзора у Рошана. Ставьте вард у логова и проверяйте его, когда соперник пропал с карты."],
+          ? "Вероятно, причина в этих смертях. Пока Рошан жив, не умирайте по одному."
+          : "Вероятно, не было обзора. Ставьте вард у логова.",
+      lost: before.map((d) => heroByNpc[d.victim]), got: [], missedItems: [], skills: [],
+      died: before.some((d) => d.victim === myName),
       weight: ours ? 2 : 5,
     });
   });
 
   const picked = steps.sort((a, b) => b.weight - a.weight).slice(0, 7).sort((a, b) => a.time - b.time);
-  const times = (list) => [...new Set(list)].map(fmtClock).join(", ");
   const habits = [
-    habit.bkb.length && { n: habit.bkb.length, title: "Black King Bar не нажат перед смертью", text: `Моменты: ${times(habit.bkb)}.` },
-    habit.first.length && { n: habit.first.length, title: "Ты умирал в драке первым", text: `Моменты: ${times(habit.first)}.` },
-    habit.absent.length && { n: habit.absent.length, title: "Проигранные драки без тебя", text: `Моменты: ${times(habit.absent)}.` },
-    habit.skills.length && { n: habit.skills.length, title: "Способности остались неиспользованными", text: "Часть из них могла быть на перезарядке." },
+    habit.bkb.length && { n: habit.bkb.length, title: "BKB не нажат перед смертью", at: habit.bkb },
+    habit.first.length && { n: habit.first.length, title: "Ты умирал первым", at: habit.first },
+    habit.absent.length && { n: habit.absent.length, title: "Проигранные драки без тебя", at: habit.absent },
+    habit.skills.length && { n: habit.skills.length, title: "Способности не использованы", at: [...new Set(habit.skills)] },
   ].filter(Boolean).slice(0, 3);
   return { steps: picked, habits };
+}
+
+const DOTA_ART = "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react";
+
+/* Камера над картой: при смене момента отъезжает, затем наезжает на новое место. */
+function DeckMap({ step }) {
+  const norm = (v) => Math.max(2, Math.min(98, ((v - 64) / 128) * 100));
+  const [view, setView] = useState({ points: step?.points || [], zoom: 1, x: 0, y: 0 });
+
+  useEffect(() => {
+    const points = (step?.points || []).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+    setView((v) => ({ ...v, zoom: 1, x: 0, y: 0 }));
+    const timer = setTimeout(() => {
+      if (!points.length) return setView({ points, zoom: 1, x: 0, y: 0 });
+      const zoom = 2.2;
+      const cx = points.reduce((t, p) => t + norm(p.x), 0) / points.length;
+      const cy = points.reduce((t, p) => t + 100 - norm(p.y), 0) / points.length;
+      const clamp = (v) => Math.max(100 - 100 * zoom, Math.min(0, v));
+      setView({ points, zoom, x: clamp(50 - cx * zoom), y: clamp(50 - cy * zoom) });
+    }, 450);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
+  const fight = { points: view.points };
+  return (
+    <div className="deck-map">
+      <div className="deck-cam" style={{ transform: `translate(${view.x}%, ${view.y}%) scale(${view.zoom})` }}>
+        <FightMap fights={[fight]} active={fight} bare />
+      </div>
+      {step?.roshan && (
+        <div className="deck-rosh" key={step.time} style={{ color: step.good ? "#35D68A" : "#F06464" }}>
+          <Crown size={64} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DeckTile({ src, name }) {
+  return (
+    <figure className="deck-tile">
+      <img src={src} alt="" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+      <figcaption>{name}</figcaption>
+    </figure>
+  );
+}
+
+function DeckFallen({ label, list, color }) {
+  return (
+    <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="pf-note" style={{ color }}>{label}</div>
+      <div className="deck-heads">
+        {list.length === 0 && <span className="pf-num" style={{ fontSize: 24, color: "#89939F" }}>никто</span>}
+        {list.map((h, i) => <span key={i} title={h.localized_name} style={{ borderColor: color }}><HeroIcon hero={h} /></span>)}
+      </div>
+    </div>
+  );
 }
 
 function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
   const players = match.players || [];
   const own = players.findIndex((p) => accountId && String(p.account_id) === String(accountId));
   const [me, setMe] = useState(own);
-  const [step, setStep] = useState(0);
+  const [slide, setSlide] = useState(0);
   const [abilities, setAbilities] = useState({ catalog: null, ids: null, done: false });
+  const touch = useRef(null);
+  const root = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -6244,92 +6329,154 @@ function StepReview({ match, accountId, heroById, itemCatalog, onClose }) {
   }, []);
 
   const { steps, habits } = useMemo(
-    () => (me < 0 ? { steps: [], habits: [] } : buildSteps(match, me, heroById, itemCatalog, abilities.catalog, abilities.ids)),
+    () => (me < 0 ? { steps: [], habits: [] } : buildSteps(match, me, heroById, abilities.catalog, abilities.ids)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [match, me, itemCatalog, abilities]
+    [match, me, abilities]
   );
+  const total = steps.length + 2; // вступление, моменты, итог
+  const go = (n) => setSlide(Math.max(0, Math.min(total - 1, n)));
 
-  const close = <button style={styles.tourGo} onClick={onClose}>← Ко всему матчу</button>;
+  useEffect(() => {
+    const before = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = before; };
+  }, []);
 
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "ArrowRight") setSlide((v) => Math.min(total - 1, v + 1));
+      if (e.key === "ArrowLeft") setSlide((v) => Math.max(0, v - 1));
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [total, onClose]);
+
+  useEffect(() => { if (root.current) root.current.scrollTop = 0; }, [slide]);
+
+  const hero = heroById(players[me]?.hero_id);
+  const won = me >= 0 && (players[me].player_slot < 128) === match.radiant_win;
+  const step = slide > 0 && slide <= steps.length ? steps[slide - 1] : null;
+  const last = slide === total - 1;
+  const tone = step ? (step.good ? "#35D68A" : step.bad ? "#F06464" : "#E9EDF2") : "#35D68A";
+  const abilityName = (k) => abilities.catalog?.abilities?.[k]?.dname || k.replace(/_/g, " ");
+  const itemName = (k) => itemCatalog?.items?.[k]?.dname || k.replace(/_/g, " ");
+
+  let body;
   if (me < 0) {
-    return (
-      <div>
-        {close}
-        <h2 className="pf-h" style={{ marginTop: 18 }}>За кого разбирать?</h2>
+    body = (
+      <div className="deck-center">
+        <h2 className="pf-h">За кого разбирать?</h2>
         {players.map((p, i) => (
           <button key={p.player_slot} className="pf-row" onClick={() => setMe(i)}>
             <HeroIcon hero={heroById(p.hero_id)} field="img" />
             <span style={{ flex: 1 }}>{heroById(p.hero_id)?.localized_name || "Герой"}</span>
-            <span className="pf-games" style={{ flex: "none", color: p.player_slot < 128 ? "#35D68A" : "#F06464" }}>{p.player_slot < 128 ? "Radiant" : "Dire"}</span>
+            <span style={{ color: p.player_slot < 128 ? "#35D68A" : "#F06464" }}>{p.player_slot < 128 ? "Radiant" : "Dire"}</span>
           </button>
         ))}
       </div>
     );
+  } else if (!abilities.done) {
+    body = <div className="deck-center"><SkeletonRows count={6} /></div>;
+  } else if (slide === 0) {
+    const mistakes = steps.filter((x) => x.bad).length;
+    const good = steps.filter((x) => x.good).length;
+    body = (
+      <div className="deck-center deck-in" key="intro">
+        <div className="deck-portrait"><HeroIcon hero={hero} field="img" /></div>
+        <div className="pf-num" style={{ fontSize: 64, color: won ? "#35D68A" : "#F06464" }}>{won ? "Победа" : "Поражение"}</div>
+        <div className="pf-note" style={{ fontSize: 15 }}>{hero?.localized_name}, {Math.round((match.duration || 0) / 60)} минут</div>
+        <div className="deck-counts">
+          <div><Swords size={22} /><b className="pf-num">{steps.length}</b><span>ключевых моментов</span></div>
+          <div style={{ color: "#F06464" }}><Skull size={22} /><b className="pf-num">{mistakes}</b><span>с ошибками</span></div>
+          <div style={{ color: "#35D68A" }}><Check size={22} /><b className="pf-num">{good}</b><span>удачных</span></div>
+        </div>
+      </div>
+    );
+  } else if (step) {
+    const missed = [
+      ...step.missedItems.map((k) => ({ key: `i-${k}`, src: `${DOTA_ART}/items/${k}.png`, name: itemName(k) })),
+      ...step.skills.map((k) => ({ key: `a-${k}`, src: `${DOTA_ART}/abilities/${k}.png`, name: abilityName(k) })),
+    ];
+    body = (
+      <div className="deck-grid">
+        <DeckMap step={step} />
+        <div className="deck-in" key={slide}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
+            <span className="pf-num" style={{ fontSize: 48, color: tone }}>{fmtClock(step.time)}</span>
+            {!step.roshan && Math.abs(step.swing) >= 100 && (
+              <span className="deck-gold" style={{ color: step.swing > 0 ? "#35D68A" : "#F06464" }}>
+                <Coins size={18} /> {step.swing > 0 ? "+" : "−"}{fmtThousands(Math.abs(step.swing))}
+              </span>
+            )}
+          </div>
+          <h2 className="pf-num deck-title">{step.verdict}</h2>
+          <div style={{ display: "flex", gap: 16 }}>
+            <DeckFallen label={step.roshan ? "Ваши смерти за минуту до" : "Погибли ваши"} list={step.lost} color="#F06464" />
+            {!step.roshan && <DeckFallen label="Погибли у них" list={step.got} color="#35D68A" />}
+          </div>
+          {!step.roshan && (
+            <div className="deck-facts">
+              <span><Swords size={16} /> {step.took ? `урон ${fmtThousands(step.damage)}` : "ты не участвовал"}</span>
+              {step.died && <span style={{ color: "#F06464" }}><Skull size={16} /> {step.killer ? `убил ${step.killer.localized_name}` : "ты погиб"}</span>}
+            </div>
+          )}
+          {missed.length > 0 && (
+            <>
+              <div className="pf-note">Не нажато</div>
+              <div className="deck-tiles">{missed.map((m) => <DeckTile key={m.key} src={m.src} name={m.name} />)}</div>
+            </>
+          )}
+          <div className="deck-tip"><Lightbulb size={22} /><p>{step.action}</p></div>
+        </div>
+      </div>
+    );
+  } else {
+    body = (
+      <div className="deck-center deck-in" key="final">
+        <h2 className="pf-num deck-title">Возьми в следующую игру</h2>
+        {habits.length === 0 && <p className="pf-note" style={{ fontSize: 15 }}>Повторяющихся ошибок по данным матча не нашлось.</p>}
+        {habits.map((h) => (
+          <div className="deck-habit" key={h.title}>
+            <b className="pf-num">{h.n}×</b>
+            <span>{h.title}<small>{h.at.map(fmtClock).join(", ")}</small></span>
+          </div>
+        ))}
+        <p className="pf-note" style={{ marginTop: 16 }}>
+          Факты взяты из реплея. Советы выведены по правилам из этих фактов и могут не учитывать, что происходило в игре.
+        </p>
+      </div>
+    );
   }
-  if (!abilities.done) return <div style={styles.panel}><SkeletonRows count={6} /></div>;
-
-  const total = steps.length + 1;
-  const current = steps[step];
-  const hero = heroById(players[me]?.hero_id);
-  const block = (title, lines) => (
-    <div className="pf-issue">
-      <strong style={{ marginTop: 0 }}>{title}</strong>
-      {lines.map((line) => <div key={line} style={{ marginTop: 4 }}>{line}</div>)}
-    </div>
-  );
 
   return (
-    <div>
-      {close}
-      <div style={{ display: "flex", gap: 3, margin: "16px 0" }} aria-label={`Шаг ${step + 1} из ${total}`}>
-        {Array.from({ length: total }).map((_, i) => (
-          <button key={i} aria-label={`Шаг ${i + 1}`} onClick={() => setStep(i)}
-            style={{ flex: 1, height: 8, border: 0, padding: 0, cursor: "pointer", background: i <= step ? "#35D68A" : "#1C242C" }} />
-        ))}
-      </div>
-
-      {current ? (
-        <>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap" }}>
-            <span className="pf-num" style={{ fontSize: 64, color: current.good ? "#35D68A" : current.bad ? "#F06464" : "#E9EDF2" }}>{fmtClock(current.time)}</span>
-            <span className="pf-num" style={{ fontSize: 30 }}>{current.title}</span>
-          </div>
-          <div className="pf-note">{hero?.localized_name} · шаг {step + 1} из {total}</div>
-          <div className="pf-cols" style={{ marginTop: 12 }}>
-            {current.fight && current.fight.points.length > 0 && (
-              <section><div style={{ maxWidth: 420 }}><FightMap fights={[current.fight]} active={current.fight} /></div></section>
-            )}
-            <section>
-              {block("Что случилось", current.what)}
-              {block(current.fight ? "Твоя роль" : "Ты", current.role)}
-              {block("Как стоило сыграть", current.advice)}
-            </section>
-          </div>
-        </>
-      ) : (
-        <>
-          <h2 className="pf-h">Что взять в следующую игру</h2>
-          {habits.length === 0 && <p className="pf-note">Повторяющихся ошибок по данным матча не нашлось.</p>}
-          {habits.map((h) => (
-            <div className="pf-issue" key={h.title}>
-              <div className="pf-num">{h.n}×</div>
-              <strong>{h.title}</strong>
-              <p>{h.text}</p>
-            </div>
+    <div className="deck" role="dialog" aria-modal="true" aria-label="Пошаговый разбор матча"
+      onTouchStart={(e) => { touch.current = [e.touches[0].clientX, e.touches[0].clientY]; }}
+      onTouchEnd={(e) => {
+        if (!touch.current || me < 0) return;
+        const dx = e.changedTouches[0].clientX - touch.current[0];
+        const dy = e.changedTouches[0].clientY - touch.current[1];
+        touch.current = null;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(slide + (dx < 0 ? 1 : -1));
+      }}>
+      <div className="deck-top">
+        <div className="deck-bars">
+          {me >= 0 && Array.from({ length: total }).map((_, i) => (
+            <button key={i} aria-label={`Шаг ${i + 1} из ${total}`} onClick={() => go(i)} className={i <= slide ? "on" : ""} />
           ))}
-        </>
-      )}
-
-      <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
-        <button style={styles.tourGo} disabled={step === 0} onClick={() => setStep(step - 1)}>Назад</button>
-        <button style={{ ...styles.homeCta, marginTop: 0, flex: 1, justifyContent: "center" }}
-          onClick={() => (current ? setStep(step + 1) : onClose())}>
-          {current ? "Далее" : "Готово"}
-        </button>
+        </div>
+        <button className="deck-close" onClick={onClose} aria-label="Закрыть разбор"><X size={22} /></button>
       </div>
-      <p className="pf-note" style={{ marginTop: 10 }}>
-        Факты взяты из реплея. Советы выведены по правилам из этих фактов и могут не учитывать, что происходило в игре.
-      </p>
+      <div className="deck-body" ref={root}>{body}</div>
+      {me >= 0 && abilities.done && (
+        <div className="deck-nav">
+          <button style={styles.tourGo} disabled={slide === 0} onClick={() => go(slide - 1)}>Назад</button>
+          <button style={{ ...styles.homeCta, marginTop: 0, flex: 1, justifyContent: "center" }}
+            onClick={() => (last ? onClose() : go(slide + 1))}>
+            {slide === 0 ? "Начать разбор" : last ? "К полному отчёту" : "Далее"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -6541,7 +6688,7 @@ function TeamfightsPanel({ match, heroById, itemCatalog }) {
 
 /* Карта нарисована схематично: линии, река и башни служат ориентирами.
    Места смертей настоящие, они приходят с координатами. */
-function FightMap({ fights, active }) {
+function FightMap({ fights, active, bare }) {
   const norm = (v) => Math.max(2, Math.min(98, ((v - 64) / 128) * 100));
   const ok = (p) => Number.isFinite(p.x) && Number.isFinite(p.y);
   const points = active.points.filter(ok);
@@ -6579,11 +6726,11 @@ function FightMap({ fights, active }) {
           ? <circle key={i} cx={norm(p.x)} cy={100 - norm(p.y)} r="2.200" fill="#35D68A" stroke="#0B0E12" strokeWidth="0.600" />
           : <polygon key={i} points={tri(norm(p.x), 100 - norm(p.y), 2.5)} fill="#F06464" stroke="#0B0E12" strokeWidth="0.600" />)}
       </svg>
-      <div style={styles.fightMapLegend}>
+      {!bare && <div style={styles.fightMapLegend}>
         <span><span style={{ color: "#35D68A" }}>●</span> погибшие Radiant</span>
         <span><span style={{ color: "#F06464" }}>▲</span> погибшие Dire</span>
         <span>бледные точки: остальные драки</span>
-      </div>
+      </div>}
     </div>
   );
 }
