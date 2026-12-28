@@ -4,11 +4,7 @@ import {
   XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from "recharts";
 import {
-  Search, Swords, TrendingUp, TrendingDown, Loader2, Info,
-  ChevronDown, ArrowUpDown, ZoomIn, ZoomOut, RotateCcw,
-  IdCard, Network, Table2, Crown, Star, X, Plus, Users, Sparkles,
-  Home, Menu, ArrowRight, ShoppingBag, BarChart3, User, MessageCircleQuestion, Lock,
-  GitCompare, BookOpen, History, Gem, Check, Handshake, Skull, Coins, Lightbulb,
+  Search, Swords, TrendingUp, TrendingDown, Loader2, Info, ChevronDown, ArrowUpDown, IdCard, Network, Table2, Crown, Star, X, Plus, Users, Sparkles, Home, Menu, ArrowRight, User, Lock, GitCompare, BookOpen, History, Gem, Check, Skull, Coins, Lightbulb, Mic,
 } from "lucide-react";
 
 /* ---------- shared design tokens ---------- */
@@ -790,8 +786,8 @@ const TABS = [
   { key: "home", label: "Главная", icon: Home },
   { key: "card", label: "Карточка героя", icon: IdCard },
   { key: "table", label: "Таблица контрпиков", icon: Table2 },
-  { key: "web", label: "Паутина", icon: Network },
   { key: "roles", label: "Топ по ролям", icon: Crown },
+  { key: "live", label: "Драфт онлайн", icon: Lightbulb },
   { key: "draft", label: "Драфт 5×5", icon: Users },
   { key: "captains", label: "Тренажёр драфта", icon: Swords },
   { key: "compare", label: "Сравнить героев", icon: GitCompare },
@@ -1301,6 +1297,37 @@ function App() {
         .pn-group h4 { margin: 14px 0 4px; font-size: 15px; font-weight: 600; color: #35D68A; }
         .pn-group p { margin: 0; padding: 4px 0; font-size: 15px; line-height: 1.5; max-width: 75ch; }
         .pn-group small { display: block; font-size: 13px; color: #89939F; }
+
+        .ld-board { position: sticky; top: 60px; z-index: 20; background: #0B0E12; padding: 6px 0 10px; border-bottom: 2px solid #E9EDF2; }
+        @media (min-width: 1001px) { .ld-board { top: 0; } }
+        .ld-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+        .ld-side { width: 62px; flex-shrink: 0; min-height: 44px; padding: 0 0 0 8px; border: 0; border-left: 4px solid; background: none; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+        .ld-slots { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; max-width: 560px; }
+        .ld-slots button { padding: 0; border: 0; background: none; aspect-ratio: 16 / 10; overflow: hidden; cursor: pointer; }
+        .ld-slots button.empty { border: 2px solid; background: #141920; }
+        .ld-slots button > *, .ld-tiles button > :first-child { display: block; width: 100% !important; height: 100% !important; object-fit: cover; }
+        .ld-picks { min-height: 104px; }
+        .ld-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; max-width: 632px; margin-top: 8px; }
+        .ld-tiles button { padding: 0 0 2px; border: 0; border-bottom: 3px solid transparent; background: #141920; color: inherit; cursor: pointer; }
+        .ld-tiles button[aria-pressed="true"] { border-bottom-color: #35D68A; }
+        .ld-tiles button > :first-child { height: auto !important; aspect-ratio: 16 / 9; }
+        .ld-tiles b { display: block; padding-top: 5px; font-size: 21px; }
+        .ld-why { margin-top: 6px; font-size: 14px; line-height: 1.4; }
+        .ld-hint { margin: 10px 0; color: #89939F; font-size: 15px; }
+        .ld-roles { display: flex; gap: 6px; }
+        .ld-roles button, .ld-tools button { flex-shrink: 0; min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: #141920; color: #89939F; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+        .ld-roles button[aria-pressed="true"], .ld-tools button[aria-pressed="true"] { background: #E9EDF2; color: #0B0E12; }
+        .ld-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+        .ld-input { display: flex; gap: 8px; }
+        .ld-mic { width: 52px; flex-shrink: 0; border: 0; border-radius: 6px; background: #1C242C; color: #35D68A; cursor: pointer; }
+        .ld-mic[aria-pressed="true"] { background: #F06464; color: #0B0E12; }
+        .ld-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 4px; }
+        .ld-hero { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; aspect-ratio: 1; }
+        .ld-hero > :first-child { display: block; width: 100% !important; height: 100% !important; object-fit: cover; background: #141920; }
+        .ld-hero:disabled { opacity: 0.2; }
+        .ld-found { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+        .ld-found .ld-hero { display: flex; align-items: center; gap: 10px; aspect-ratio: auto; min-height: 52px; background: #141920; text-align: left; font-weight: 600; font-size: 15px; }
+        .ld-found .ld-hero > :first-child { width: 52px !important; height: 52px !important; flex-shrink: 0; }
         .rank-scroll { overflow-x: auto; scrollbar-width: none; }
         .rank-scroll::-webkit-scrollbar { display: none; }
         @media (max-width: 480px) {
@@ -1365,9 +1392,10 @@ function App() {
               setSelectedId={setSelectedId}
             />
           )}
-          {tab === "web" && <CounterWebTab heroes={heroes} onPick={(id) => setSelectedId(id)} />}
           {tab === "roles" && <RolesTab heroes={heroes} onPick={(id) => setSelectedId(id)} />}
           {tab === "draft" && <DraftTab heroes={heroes} onOpenCard={(id) => setSelectedId(id)} />}
+          {["live", "draft", "captains"].includes(tab) && <DraftSwitch tab={tab} setTab={setTab} />}
+          {tab === "live" && <LiveDraftTab heroes={heroes} steamId={steamId} onOpenCard={(id) => { setSelectedId(id); setTab("card"); }} />}
           {tab === "captains" && <CaptainsModeTab heroes={heroes} />}
           {tab === "compare" && <CompareTab heroes={heroes} />}
           {tab === "reference" && <ReferenceTab heroes={heroes} />}
@@ -1530,7 +1558,7 @@ const LEGAL_PRIVACY = {
 const TOUR_STEPS = [
   { icon: IdCard, title: "Карточка героя", text: "Статы, роли, лучшие и худшие матчапы, популярные предметы и графики по линиям.", go: "card" },
   { icon: Table2, title: "Таблица контрпиков", text: "Полный список: кто контрит героя и кого контрит он, с реальным винрейтом и фильтрами.", go: "table" },
-  { icon: Network, title: "Паутина", text: "Все связи между героями на одном графе. Тяни холст, крути колесо, ищи героя в поиске.", go: "web" },
+  { icon: Lightbulb, title: "Драфт онлайн", text: "Во время пиков отмечай врагов касанием, поиском или голосом. Сайт сразу покажет лучшие ответы на твою роль.", go: "live" },
   { icon: Users, title: "Драфт 5×5", text: "Собери обе команды — увидишь перевес, лучший следующий пик и план на игру.", go: "draft" },
   { icon: User, title: "Мой профиль", text: "Войди через Steam — подтянется твоя статистика: винрейт по месяцам и топ героев.", go: "profile" },
 ];
@@ -1582,8 +1610,8 @@ function TourOverlay({ onClose, onGo }) {
 /* Тринадцать пунктов подряд читать тяжело — раскладываем по смыслу. */
 const MENU_GROUPS = [
   { title: "Начало", keys: ["home"] },
-  { title: "Герои", keys: ["card", "table", "web", "roles", "compare"] },
-  { title: "Драфт", keys: ["draft", "captains"] },
+  { title: "Герои", keys: ["card", "table", "roles", "compare"] },
+  { title: "Драфт", keys: ["live", "draft", "captains"] },
   { title: "Матчи", keys: ["matches", "profile"] },
   { title: "Справка", keys: ["reference", "patches", "pricing"] },
 ];
@@ -1693,7 +1721,7 @@ function SideNav({ tab, setTab }) {
 const BOTTOM_TABS = [
   { key: "home", label: "Главная" },
   { key: "matches", label: "Матчи" },
-  { key: "draft", label: "Драфт" },
+  { key: "live", label: "Драфт", also: ["draft", "captains"] },
   { key: "card", label: "Герои" },
   { key: "profile", label: "Профиль" },
 ];
@@ -1701,12 +1729,12 @@ const BOTTOM_TABS = [
 function BottomNav({ tab, setTab }) {
   return (
     <nav className="bottom-nav" aria-label="Быстрые разделы">
-      {BOTTOM_TABS.map(({ key, label }) => {
+      {BOTTOM_TABS.map(({ key, label, also = [] }) => {
         const Icon = TABS.find((t) => t.key === key).icon;
         return (
           <button
             key={key}
-            className={key === tab ? "active" : ""}
+            className={key === tab || also.includes(tab) ? "active" : ""}
             aria-current={key === tab ? "page" : undefined}
             onClick={() => setTab(key)}
           >
@@ -4215,463 +4243,396 @@ function CounterTableTab({ heroes, selected, selectedId, setSelectedId }) {
   );
 }
 
-/* ---------- tab 3: counter web ---------- */
+/* ---------- драфт онлайн ---------- */
 
-const SCOPE_OPTIONS = [
-  { key: "top24", label: "Топ-24 меты", count: 24 },
-  { key: "top48", label: "Топ-48 меты", count: 48 },
-  { key: "all", label: "Все герои", count: Infinity },
-];
-const MIN_GAMES_EDGE = 200;
-const EDGE_WINRATE_THRESHOLD = 0.55;
+/* Как героев называют вслух и в чате. Ключ — короткое имя героя у Valve. */
+const HERO_ALIASES = {
+  abaddon: "абаддон,абадон,аба", abyssal_underlord: "андерлорд,питлорд", alchemist: "алхимик,алх,алхим",
+  ancient_apparition: "апарат,аппарат,аппаришн,аа", antimage: "антимаг,ам,антимаге", arc_warden: "арк,арк варден,зет",
+  axe: "акс,топор", bane: "бейн,бэйн", batrider: "бэтрайдер,батрайдер,бэт", beastmaster: "бистмастер,бист",
+  bloodseeker: "бладсикер,бс,блудсикер,сикер", bounty_hunter: "баунти,бх,баунти хантер,гондар", brewmaster: "брюмастер,пандарен,панда,брю",
+  bristleback: "бристлбек,бристл,еж,брист", broodmother: "бруда,брудмазер,паучиха", centaur: "кентавр,кент,центавр",
+  chaos_knight: "хаос найт,цк,хаос", chen: "чен,чэн", clinkz: "клинкз,клинкс,клинк", crystal_maiden: "цмка,кристалка,цм,кристал мейден,мейден",
+  dark_seer: "дарк сир,дс,сир", dark_willow: "виллоу,вилоу,дарк виллоу", dawnbreaker: "даунбрейкер,донбрейкер,дб,валора", dazzle: "дазл,даззл",
+  death_prophet: "дп,баньша,дез профет,крабелла,кробелус", disruptor: "дизраптор,дисраптор,траль", doom_bringer: "дум,думбрингер", dragon_knight: "дк,драгон найт,дракон",
+  drow_ranger: "дровка,дроу,траксес,дров", earth_spirit: "ес,земеля,земля,ерс спирит", earthshaker: "шейкер,шекер,эс,ершейкер", elder_titan: "титан,элдер титан,ет",
+  ember_spirit: "эмбер,ембер,ксин", enchantress: "энча,энчантресс,олениха,енча", enigma: "энигма,енигма", faceless_void: "войд,фейслес войд,воид",
+  furion: "фурион,фура,нэйчер профет,профет", grimstroke: "гримстрок,грим,гримстроук", gyrocopter: "гирокоптер,гиро,гира,вертолет", hoodwink: "худвинк,белка,худ",
+  huskar: "хускар,хуска", invoker: "инвокер,инвок,карл", jakiro: "джакиро,джаки,жакиро", juggernaut: "джаггернаут,джагер,джага,джаг,юрнеро",
+  keeper_of_the_light: "котл,кипер,гендальф,дед", kez: "кез,кэз", kunkka: "кунка,адмирал", largo: "ларго,жаба", legion_commander: "легионка,легион,лк",
+  leshrac: "лешрак,леший,леш", lich: "лич", life_stealer: "лайфстилер,гуля,найкс,лайф", lina: "лина", lion: "лион", lone_druid: "друид,лон друид,медведь",
+  luna: "луна", lycan: "ликан,волк", magnataur: "магнус,маг,магнатавр", marci: "марси", mars: "марс", medusa: "медуза,дуза,горгона",
+  meepo: "мипо,миппо", mirana: "мирана,потма", monkey_king: "манки кинг,манки,мк,обезьяна", morphling: "морфлинг,морф", muerta: "муэрта,муерта",
+  naga_siren: "нага,сирена", necrolyte: "некрофос,некр,некролит", nevermore: "сф,шадоу финд,невермор,шедоу финд", night_stalker: "найт сталкер,баланар,нс,сталкер",
+  nyx_assassin: "никс,никс ассасин", obsidian_destroyer: "од,аутворлд", ogre_magi: "огр,огр маги", omniknight: "омник,омнинайт,омни", oracle: "оракл,оракул",
+  pangolier: "панго,панголин,панголиер", phantom_assassin: "фантомка,фантом ассасин,па,мортра,морта", phantom_lancer: "лансер,пл,фантом лансер", phoenix: "феникс,птица",
+  primal_beast: "праймал бист,праймал,зверь", puck: "пак", pudge: "пудж,мясник,падж", pugna: "пугна", queenofpain: "квопа,квоп,королева боли,акаша",
+  rattletrap: "клокверк,клок,часы", razor: "рейзор,разор,рэйзор", riki: "рики", ringmaster: "рингмастер,циркач,ринг", rubick: "рубик",
+  sand_king: "санд кинг,ск,скорпион,песчаный король", shadow_demon: "шадоу демон,сд,шедоу демон", shadow_shaman: "шаман,раста,шадоу шаман", shredder: "тимбер,тимберсоу,пила",
+  silencer: "сайленсер,сало,нортром", skeleton_king: "вк,врейс кинг,король скелетов,папич", skywrath_mage: "скаймаг,скай,скайврат", slardar: "слардар,сларда",
+  slark: "сларк,рыба", snapfire: "снапфаер,снэпфайр,бабка,снапфайр,снап", sniper: "снайпер,кардел", spectre: "спектра,меркуриал", spirit_breaker: "бара,баратрум,спирит брейкер,бык",
+  storm_spirit: "шторм,сторм,шторм спирит", sven: "свен", techies: "течис,минер,минеры,течи,текис", templar_assassin: "темпларка,та,ланая,темплар",
+  terrorblade: "терроблейд,тб,террорблейд", tidehunter: "тайдхантер,тайд,арбуз", tinker: "тинкер,тинк", tiny: "тини,тайни,камень", treant: "трент,дерево,треант",
+  troll_warlord: "тролль,троль,тролль варлорд", tusk: "таск,морж,туск", undying: "андаинг,зомби,андай", ursa: "урса,мишка", vengefulspirit: "венга,вс,венджфул",
+  venomancer: "веномансер,веник,веномансёр", viper: "вайпер,випер", visage: "визаж,визажа", void_spirit: "войд спирит,инай,войдспирит", warlock: "варлок,гном,варлоцк",
+  weaver: "вивер,ткач,жук", windrunner: "врка,виндренджер,вр,виндранер", winter_wyvern: "виверна,вв,винтер виверна", wisp: "висп,ио,шарик", witch_doctor: "вич доктор,вд,доктор",
+  zuus: "зевс,зус",
+};
+const ENEMY_WORDS = /^(враг|враж|против|соперн|они|них|чуж)/;
+const ALLY_WORDS = /^(сво|наш|союзн|мы|нас|мо[йи])/;
+const BAN_WORDS = /^(бан|забан)/;
+const EN_KEYS = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+const RU_KEYS = "йцукенгшщзхъфывапролджэячсмитьбю";
 
-function NodeRing({ x, y, isActive, color, dimmed, onClick }) {
-  return (
-    <circle
-      cx={x} cy={y} r={isActive ? 19 : 15}
-      fill="#141920" stroke={color} strokeWidth={isActive ? 3 : 1.5}
-      opacity={dimmed ? 0.28 : 1}
-      onClick={onClick}
-      style={{ cursor: "pointer" }}
-    />
-  );
+const normWord = (t) => String(t || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+/* Имя, набранное не в той раскладке: «згвпу» → pudge, «gelo» → пудж. */
+const swapKeys = (t) => [...t].map((c) => {
+  const ru = RU_KEYS.indexOf(c);
+  if (ru >= 0) return EN_KEYS[ru];
+  const en = EN_KEYS.indexOf(c);
+  return en >= 0 ? RU_KEYS[en] : c;
+}).join("");
+
+function heroWords(hero) {
+  const short = String(hero.name || "").replace("npc_dota_hero_", "");
+  const name = normWord(hero.localized_name);
+  const parts = name.split(" ");
+  const words = [name, ...(HERO_ALIASES[short] || "").split(",").filter(Boolean).map(normWord)];
+  if (parts.length > 1) words.push(parts.map((x) => x[0]).join(""));
+  return { name, parts, words };
 }
 
-function NodeIcon({ hero, x, y, zoom, isActive, dimmed, onClick }) {
-  const a = ATTR[hero.primary_attr] || ATTR.all;
-  const d = (isActive ? 30 : 24);
+/* Чем меньше число, тем точнее совпадение; null — не подходит. */
+function matchHero(entry, query) {
+  let best = null;
+  [query, normWord(swapKeys(query))].filter(Boolean).forEach((q, swapped) => {
+    entry.words.concat(entry.parts).forEach((w) => {
+      const rank = w === q ? 0 : w.startsWith(q) ? 1 : q.length >= 3 && w.includes(q) ? 2 : null;
+      if (rank != null && (best == null || rank + swapped * 0.5 < best)) best = rank + swapped * 0.5;
+    });
+  });
+  return best;
+}
+
+function oneTypo(a, b) {
+  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 4) return false;
+  let i = 0, j = 0, miss = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i += 1; j += 1; continue; }
+    miss += 1;
+    if (miss > 1) return false;
+    if (a.length > b.length) i += 1;
+    else if (a.length < b.length) j += 1;
+    else { i += 1; j += 1; }
+  }
+  return miss + (a.length - i) + (b.length - j) <= 1;
+}
+
+/* «враги пудж лина свои акс» → список { side, id }. */
+function parseSpeech(text, index, startSide) {
+  const words = normWord(text).split(" ").filter(Boolean);
+  const out = [];
+  let side = startSide;
+  /* Сначала точное имя, потом слова «враги / свои / баны» и только затем имя с опечаткой:
+     иначе «баны» превращались бы в Бейна. */
+  const lookup = (at, same) => {
+    for (let n = Math.min(3, words.length - at); n > 0; n -= 1) {
+      const joined = words.slice(at, at + n).join("");
+      const hit = index.find((e) => e.words.some((w) => same(w.replace(/ /g, ""), joined)));
+      if (hit) return { id: hit.hero.id, n };
+    }
+    return null;
+  };
+  for (let i = 0; i < words.length;) {
+    let hit = lookup(i, (a, b) => a === b);
+    if (!hit) {
+      const next = ENEMY_WORDS.test(words[i]) ? "enemy" : ALLY_WORDS.test(words[i]) ? "ally" : BAN_WORDS.test(words[i]) ? "ban" : null;
+      if (next) { side = next; i += 1; continue; }
+      hit = lookup(i, oneTypo);
+    }
+    if (hit) out.push({ side, id: hit.id });
+    i += hit ? hit.n : 1;
+  }
+  return { found: out, side };
+}
+
+/* Если статистика обычных матчей один раз не ответила, дальше сразу берём про-матчи:
+   в драфте каждая секунда ожидания на счету. */
+let publicMatchupsDown = false;
+async function getLiveMatchups(id) {
+  if (!publicMatchupsDown) {
+    try {
+      return { rows: await Promise.race([getPublicMatchups(id), new Promise((_, no) => setTimeout(() => no(new Error("slow")), 2500))]), pro: false };
+    } catch {
+      publicMatchupsDown = true;
+    }
+  }
+  return { rows: await getMatchups(id), pro: true };
+}
+
+const DRAFT_TABS = [["live", "Онлайн"], ["draft", "Драфт 5×5"], ["captains", "Тренажёр"]];
+function DraftSwitch({ tab, setTab }) {
   return (
-    <div
-      className="node-btn"
-      onClick={onClick}
-      style={{
-        position: "absolute",
-        left: x * zoom,
-        top: y * zoom,
-        width: d,
-        height: d,
-        transform: "translate(-50%, -50%)",
-        borderRadius: "50%",
-        overflow: "hidden",
-        cursor: "pointer",
-        opacity: dimmed ? 0.28 : 1,
-        pointerEvents: "auto",
-        boxShadow: isActive ? `0 0 10px ${a.color}` : "none",
-      }}
-    >
-      <HeroIcon hero={hero} style={{ width: d, height: d, display: "block", objectFit: "cover" }} />
+    <div className="rank-scroll" style={{ ...styles.segment, maxWidth: 1120, margin: "0 auto 22px" }}>
+      {DRAFT_TABS.map(([key, label]) => (
+        <button key={key} style={{ ...styles.segmentBtn, ...(tab === key ? styles.segmentBtnActive : {}) }} onClick={() => setTab(key)}>{label}</button>
+      ))}
     </div>
   );
 }
 
-function CounterWebTab({ heroes, onPick }) {
-  const [scope, setScope] = useState("top24");
-  const [graphHeroes, setGraphHeroes] = useState([]);
-  const [edgesByHero, setEdgesByHero] = useState({});
-  const [buildProgress, setBuildProgress] = useState(null);
-  const [built, setBuilt] = useState(null);
-  const [activeId, setActiveId] = useState(null);
-  const [zoom, setZoom] = useState(1);
-  const [autoFit, setAutoFit] = useState(true);
-  const [missingCount, setMissingCount] = useState(0);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [searchQuery, setSearchQuery] = useState("");
-  const containerRef = useRef(null);
-  const dragState = useRef(null);
-  const didDragRef = useRef(false);
+const LIVE_ROLES = { 1: ["Carry"], 2: ["Nuker", "Carry"], 3: ["Durable", "Initiator"], 4: ["Support"], 5: ["Support"] };
+const EMPTY_DRAFT = { enemy: [], ally: [], ban: [] };
 
-  async function buildGraph(nextScope) {
-    const opt = SCOPE_OPTIONS.find((o) => o.key === nextScope);
-    const sorted = [...heroes].sort((a, b) => (b.pro_pick || 0) - (a.pro_pick || 0));
-    const selection = opt.count === Infinity ? heroes : sorted.slice(0, opt.count);
-    setGraphHeroes(selection);
-    setBuildProgress({ done: 0, total: selection.length });
-    setActiveId(null);
-
-    // паутина строится на обычных матчах, как и остальные разделы; про-данные —
-    // запасной вариант, если источник обычных игр не ответит
-    const toFetch = selection.filter((h) => !publicMatchupsCache.has(h.id) && !matchupsCache.has(h.id));
-    let failed = 0;
-    if (toFetch.length) {
-      const doneBase = selection.length - toFetch.length;
-      setBuildProgress({ done: doneBase, total: selection.length });
-      let completed = 0;
-      const CONCURRENCY = 4;
-      let cursor = 0;
-      async function worker() {
-        while (cursor < toFetch.length) {
-          const h = toFetch[cursor++];
-          try {
-            await getPublicMatchups(h.id);
-          } catch {
-            try {
-              await getMatchups(h.id);
-            } catch {
-              failed += 1; // counted and surfaced below, not silently dropped
-            }
-          }
-          completed += 1;
-          setBuildProgress({ done: doneBase + completed, total: selection.length });
-        }
-      }
-      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, toFetch.length) }, worker));
-    } else {
-      setBuildProgress({ done: selection.length, total: selection.length });
+function LiveDraftTab({ heroes, steamId, onOpenCard }) {
+  const [draft, setDraft] = useState(() => {
+    try {
+      return { ...EMPTY_DRAFT, ...JSON.parse(sessionStorage.getItem("dw_live_draft") || "{}") };
+    } catch {
+      return EMPTY_DRAFT;
     }
+  });
+  const [side, setSide] = useState("enemy");
+  const [role, setRole] = useState(() => {
+    try { return Number(localStorage.getItem("dw_live_role")) || 0; } catch { return 0; }
+  });
+  const [mineOnly, setMineOnly] = useState(false);
+  const [query, setQuery] = useState("");
+  const [tables, setTables] = useState({});
+  const [chosen, setChosen] = useState(null);
+  const [voice, setVoice] = useState({ on: false, text: "" });
+  const [pool] = useHeroPool();
+  const accountId = useMemo(() => parseSteamAccountId(steamId || ""), [steamId]);
+  const { data: player } = usePlayerBundle(accountId, true);
+  const recognizer = useRef(null);
+  const live = useRef({});
 
-    const map = {};
-    const validIds = new Set(selection.map((h) => h.id));
-    let noData = 0;
-    selection.forEach((h) => {
-      const data = publicMatchupsCache.get(h.id) || matchupsCache.get(h.id);
-      if (!data) {
-        noData += 1;
-        return;
-      }
-      map[h.id] = data
-        .filter((m) => m.games_played >= MIN_GAMES_EDGE && validIds.has(m.hero_id))
-        .map((m) => ({ targetId: m.hero_id, winRate: m.wins / m.games_played, games: m.games_played }));
-    });
-    setEdgesByHero(map);
-    setMissingCount(noData);
-    setBuildProgress(null);
-    setBuilt(nextScope);
-    if (failed > 0) {
-      notify(`${failed} героев не загрузились (лимит запросов OpenDota) — нажми «сбросить» в графе, чтобы дозагрузить.`);
-    }
-  }
+  const heroById = (id) => heroes.find((h) => h.id === id);
+  const index = useMemo(() => heroes.map((hero) => ({ hero, ...heroWords(hero) })), [heroes]);
+  const taken = [...draft.enemy, ...draft.ally, ...draft.ban];
 
   useEffect(() => {
-    if (heroes.length && built === null) buildGraph(scope);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [heroes]);
+    try { sessionStorage.setItem("dw_live_draft", JSON.stringify(draft)); } catch { /* не критично */ }
+  }, [draft]);
 
-  const heroById = (id) => graphHeroes.find((h) => h.id === id);
-
-  const size = useMemo(() => {
-    const n = graphHeroes.length || 24;
-    // area needed scales with node count; phyllotaxis fills the disc evenly
-    const area = n * 950;
-    const radius = Math.max(280, Math.sqrt(area / Math.PI));
-    return Math.round(radius * 2 + 70);
-  }, [graphHeroes.length]);
-
-  const nodes = useMemo(() => {
-    const n = graphHeroes.length;
-    if (n === 0) return [];
-    const center = size / 2;
-    const maxRadius = size / 2 - 35;
-    const goldenAngle = Math.PI * (3 - Math.sqrt(5)); // ~137.5°
-    return graphHeroes.map((h, i) => {
-      const r = maxRadius * Math.sqrt((i + 0.5) / n);
-      const angle = i * goldenAngle;
-      return { hero: h, x: center + r * Math.cos(angle), y: center + r * Math.sin(angle) };
+  function add(target, id) {
+    setDraft((d) => {
+      if ([...d.enemy, ...d.ally, ...d.ban].includes(id)) return d;
+      if (target !== "ban" && d[target].length >= 5) return d;
+      return { ...d, [target]: [...d[target], id] };
     });
-  }, [graphHeroes, size]);
-
-  // Auto-fit the graph to the container. A ResizeObserver is required here: the graph panel
-  // is unmounted while the build progress bar shows, so a one-shot measurement would run
-  // against a null/zero-size container and leave the graph pinned to the top-left corner.
-  useEffect(() => {
-    if (!autoFit) return;
-    const el = containerRef.current;
-    if (!el) return;
-
-    function fit() {
-      const availW = el.clientWidth;
-      const availH = el.clientHeight;
-      if (availW > 0 && availH > 0) {
-        const z = Math.max(0.3, Math.min(1.8, Math.min(availW / size, availH / size)));
-        setZoom(z);
-        setPan({ x: (availW - size * z) / 2, y: (availH - size * z) / 2 });
-      }
-    }
-
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(el);
-    window.addEventListener("resize", fit);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", fit);
-    };
-  }, [size, autoFit, buildProgress]);
-
-  // Track every active pointer so two-finger pinch works on touch, not just drag.
-  const pointersRef = useRef(new Map());
-  const pinchRef = useRef(null);
-
-  function pointerDistance() {
-    const pts = [...pointersRef.current.values()];
-    if (pts.length < 2) return 0;
-    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
   }
-
-  function onPointerDown(e) {
-    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointersRef.current.size === 2) {
-      // second finger down — switch from panning to pinching
-      dragState.current = null;
-      pinchRef.current = { startDist: pointerDistance(), startZoom: zoom };
-      setAutoFit(false);
-    } else if (pointersRef.current.size === 1) {
-      onDragStart(e.clientX, e.clientY);
-    }
+  function drop(target, id) {
+    setDraft((d) => ({ ...d, [target]: d[target].filter((x) => x !== id) }));
   }
-
-  function onPointerMove(e) {
-    if (pointersRef.current.has(e.pointerId)) {
-      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    }
-    if (pinchRef.current && pointersRef.current.size >= 2) {
-      const dist = pointerDistance();
-      if (dist > 0 && pinchRef.current.startDist > 0) {
-        const next = pinchRef.current.startZoom * (dist / pinchRef.current.startDist);
-        setZoom(Math.max(0.2, Math.min(2.5, next)));
-        didDragRef.current = true;
-      }
+  function choose(id) {
+    if (side !== "ban" && draft[side].length >= 5) {
+      notify(side === "enemy" ? "У соперника уже пять героев." : "У твоей команды уже пять героев.");
       return;
     }
-    onDragMove(e.clientX, e.clientY);
+    add(side, id);
+    setQuery("");
   }
 
-  function onPointerUp(e) {
-    pointersRef.current.delete(e.pointerId);
-    if (pointersRef.current.size < 2) pinchRef.current = null;
-    if (pointersRef.current.size === 0) onDragEnd();
-  }
+  /* Матчапы нужны только для соперников: одна загрузка на героя. */
+  const enemyKey = draft.enemy.join(",");
+  useEffect(() => {
+    let cancelled = false;
+    draft.enemy.filter((id) => !tables[id]).forEach((id) => {
+      getLiveMatchups(id)
+        .then((t) => { if (!cancelled) setTables((all) => ({ ...all, [id]: { ...t, map: new Map(t.rows.map((m) => [m.hero_id, m])) } })); })
+        .catch(() => { if (!cancelled) setTables((all) => ({ ...all, [id]: { map: new Map(), pro: true, failed: true } })); });
+    });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enemyKey]);
 
-  function onDragStart(clientX, clientY) {
-    dragState.current = { startX: clientX, startY: clientY, panX: pan.x, panY: pan.y };
-    didDragRef.current = false;
-  }
-  function onDragMove(clientX, clientY) {
-    if (!dragState.current) return;
-    const dx = clientX - dragState.current.startX;
-    const dy = clientY - dragState.current.startY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) didDragRef.current = true;
-    setPan({ x: dragState.current.panX + dx, y: dragState.current.panY + dy });
-  }
-  function onDragEnd() {
-    dragState.current = null;
-  }
+  const own = useMemo(
+    () => new Map((player?.heroesPlayed || []).filter((h) => h.games > 0).map((h) => [Number(h.hero_id), h])),
+    [player]
+  );
+  const mine = new Set([...pool, ...[...own.values()].filter((h) => h.games >= 5).map((h) => Number(h.hero_id))]);
 
-  function handleNodeClick(heroId) {
-    if (didDragRef.current) return;
-    setActiveId((prev) => (prev === heroId ? null : heroId));
-    onPick(heroId);
-  }
+  const allyRoles = draft.ally.flatMap((id) => heroById(id)?.roles || []);
+  const missing = draft.ally.length >= 2
+    ? [["Disabler", "добавит контроль"], ["Initiator", "начнёт драку"], ["Durable", "встанет впереди"]].filter(([r]) => !allyRoles.includes(r))
+    : [];
+  const ready = draft.enemy.filter((id) => tables[id]);
 
-  const nodePos = useMemo(() => {
-    const map = {};
-    nodes.forEach((n) => (map[n.hero.id] = n));
-    return map;
-  }, [nodes]);
+  const picks = ready.length === 0 ? [] : heroes
+    .filter((h) => !taken.includes(h.id))
+    .filter((h) => !role || LIVE_ROLES[role].some((r) => (h.roles || []).includes(r)))
+    .filter((h) => !mineOnly || mine.has(h.id))
+    .map((h) => {
+      const rows = ready.map((id) => {
+        const m = tables[id].map.get(h.id);
+        if (!m || m.games_played < PAIR_MIN_GAMES) return null;
+        const wins = m.games_played - m.wins;
+        return { id, wr: wins / m.games_played, games: m.games_played, edge: (wins + PAIR_SMOOTH / 2) / (m.games_played + PAIR_SMOOTH) - 0.5 };
+      }).filter(Boolean);
+      if (!rows.length) return null;
+      return { hero: h, rows: rows.sort((a, b) => b.edge - a.edge), edge: rows.reduce((t, r) => t + r.edge, 0) / ready.length };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.edge - a.edge)
+    .slice(0, 5);
+  const shown = picks.find((x) => x.hero.id === chosen) || picks[0];
 
-  const activeEdges = useMemo(() => {
-    if (!activeId || !edgesByHero[activeId]) return [];
-    return edgesByHero[activeId].filter(
-      (e) => Math.max(e.winRate, 1 - e.winRate) >= EDGE_WINRATE_THRESHOLD && nodePos[e.targetId]
-    );
-  }, [activeId, edgesByHero, nodePos]);
-
-  const activeHero = activeId ? heroById(activeId) : null;
-  const beatsMe = activeEdges.filter((e) => e.winRate < 0.5).sort((a, b) => a.winRate - b.winRate);
-  const iBeat = activeEdges.filter((e) => e.winRate > 0.5).sort((a, b) => b.winRate - a.winRate);
-
-  const searchMatches = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return null;
-    return new Set(graphHeroes.filter((h) => h.localized_name.toLowerCase().includes(q)).map((h) => h.id));
-  }, [searchQuery, graphHeroes]);
-
-  function handleSearchKeyDown(e) {
-    if (e.key === "Enter" && searchMatches && searchMatches.size > 0) {
-      const firstId = [...searchMatches][0];
-      setActiveId(firstId);
-      onPick(firstId);
-      setSearchQuery("");
-    } else if (e.key === "Escape") {
-      setSearchQuery("");
+  /* Голос. Обработчик живёт дольше одного кадра, поэтому свежие значения берёт из ref. */
+  live.current = { index, side, on: voice.on };
+  const Speech = typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
+  function toggleVoice() {
+    if (voice.on) {
+      live.current.on = false;
+      setVoice({ on: false, text: "" });
+      recognizer.current?.stop();
+      return;
     }
+    const rec = new Speech();
+    rec.lang = "ru-RU";
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i += 1) {
+        if (!e.results[i].isFinal) continue;
+        const text = e.results[i][0].transcript;
+        const { found, side: next } = parseSpeech(text, live.current.index, live.current.side);
+        found.forEach((f) => add(f.side, f.id));
+        live.current.side = next;
+        setSide(next);
+        setVoice((v) => ({ ...v, text: found.length ? text : `${text} (героя не понял)` }));
+      }
+    };
+    rec.onerror = (e) => {
+      if (e.error === "no-speech" || e.error === "aborted") return;
+      live.current.on = false;
+      setVoice({ on: false, text: "" });
+      notify(e.error === "not-allowed" ? "Разреши сайту доступ к микрофону." : "Голосовой ввод не сработал, добавь героев касанием.");
+    };
+    // браузер сам останавливает запись после паузы — запускаем снова, пока включено
+    rec.onend = () => { if (live.current.on) { try { rec.start(); } catch { /* уже запущен */ } } };
+    recognizer.current = rec;
+    live.current.on = true;
+    setVoice({ on: true, text: "" });
+    try { rec.start(); } catch { setVoice({ on: false, text: "" }); }
   }
+  useEffect(() => () => { live.current.on = false; recognizer.current?.abort?.(); }, []);
+
+  const q = normWord(query);
+  const filtered = q
+    ? index.map((e) => ({ hero: e.hero, rank: matchHero(e, q) })).filter((x) => x.rank != null && !taken.includes(x.hero.id)).sort((a, b) => a.rank - b.rank).map((x) => x.hero)
+    : null;
+  const cell = (h) => (
+    <button key={h.id} className="ld-hero" disabled={taken.includes(h.id)} onClick={() => choose(h.id)} aria-label={h.localized_name} title={h.localized_name}>
+      <HeroIcon hero={h} />
+      {q && <span>{h.localized_name}</span>}
+    </button>
+  );
+  const row = (target, label, color) => (
+    <div className="ld-row">
+      <button className="ld-side" aria-pressed={side === target} style={{ color: side === target ? color : "#89939F", borderColor: side === target ? color : "transparent" }} onClick={() => setSide(target)}>{label}</button>
+      <div className="ld-slots">
+        {[0, 1, 2, 3, 4].map((i) => {
+          const h = heroById(draft[target][i]);
+          return h
+            ? <button key={i} onClick={() => drop(target, h.id)} aria-label={`Убрать ${h.localized_name}`} title={`Убрать ${h.localized_name}`}><HeroIcon hero={h} field="img" /></button>
+            : <button key={i} className="empty" onClick={() => setSide(target)} aria-label={`Добавить: ${label}`} style={{ borderColor: side === target && i === draft[target].length ? color : "#1C242C" }} />;
+        })}
+      </div>
+    </div>
+  );
 
   return (
-    <div>
-      <div style={styles.scopeRow}>
-        {SCOPE_OPTIONS.map((o) => (
-          <button
-            key={o.key}
-            onClick={() => { setScope(o.key); buildGraph(o.key); }}
-            disabled={!!buildProgress}
-            style={{ ...styles.scopeBtn, ...(scope === o.key ? styles.scopeBtnActive : {}), opacity: buildProgress ? 0.5 : 1 }}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
+    <div style={{ ...styles.body, gap: 16 }}>
+      <div className="ld-board">
+        {row("enemy", "Враги", "#F06464")}
+        {row("ally", "Свои", "#35D68A")}
 
-      {buildProgress && (
-        <div style={styles.progressBox}>
-          <Loader2 className="spin" size={16} color="#35D68A" />
-          <span>Строю граф: {buildProgress.done} / {buildProgress.total} героев</span>
-          <div style={styles.progressTrack}>
-            <div style={{ ...styles.progressFill, width: `${(buildProgress.done / buildProgress.total) * 100}%` }} />
-          </div>
-        </div>
-      )}
-
-      {!buildProgress && graphHeroes.length > 0 && (
-        <div className="layout-cols" style={styles.webLayout}>
-          <div style={styles.graphPanel}>
-            <div style={styles.graphToolbar}>
-              <div style={styles.graphSearchWrap}>
-                <Search size={14} color="#89939F" />
-                <input
-                  style={styles.dropdownInput}
-                  placeholder="Найти героя…"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={handleSearchKeyDown}
-                />
-              </div>
-              <div style={styles.zoomControls}>
-                <button style={styles.zoomBtn} onClick={() => { setAutoFit(false); setZoom((z) => Math.min(2.5, z + 0.2)); }}><ZoomIn size={14} /></button>
-                <button style={styles.zoomBtn} onClick={() => { setAutoFit(false); setZoom((z) => Math.max(0.2, z - 0.2)); }}><ZoomOut size={14} /></button>
-                <button
-                  style={styles.zoomBtn}
-                  title="Сбросить вид и дозагрузить недостающих героев"
-                  onClick={() => { setAutoFit(true); if (missingCount > 0) buildGraph(scope); }}
-                ><RotateCcw size={14} /></button>
-              </div>
-            </div>
-            <div
-              style={{ ...styles.svgScroll, cursor: dragState.current ? "grabbing" : "grab", touchAction: "none" }}
-              ref={containerRef}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
-              onPointerLeave={onPointerUp}
-              onWheel={(e) => { e.preventDefault(); setAutoFit(false); setZoom((z) => Math.max(0.2, Math.min(2.5, z - e.deltaY * 0.001))); }}
-            >
-              <div style={{ position: "absolute", width: size, height: size, transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: "0 0" }}>
-                <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ position: "absolute", top: 0, left: 0, overflow: "visible" }}>
-                  <defs>
-                    <marker id="arrowhead-red" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                      <path d="M0,0 L6,3 L0,6 Z" fill="#F06464" />
-                    </marker>
-                    <marker id="arrowhead-green" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                      <path d="M0,0 L6,3 L0,6 Z" fill="#35D68A" />
-                    </marker>
-                  </defs>
-                  {activeHero &&
-                    activeEdges.map((e) => {
-                      const from = nodePos[activeId], to = nodePos[e.targetId];
-                      if (!from || !to) return null;
-                      const isCounter = e.winRate < 0.5;
-                      return (
-                        <line
-                          className="edge-line" key={e.targetId} x1={from.x} y1={from.y} x2={to.x} y2={to.y}
-                          stroke={isCounter ? "#F06464" : "#35D68A"}
-                          strokeWidth={Math.max(1, counterScore(e.winRate) / 18)} opacity={0.8}
-                          markerEnd={`url(#arrowhead-${isCounter ? "red" : "green"})`}
-                        />
-                      );
-                    })}
-                  {nodes.map(({ hero, x, y }) => (
-                    <NodeRing
-                      key={hero.id}
-                      x={x} y={y}
-                      isActive={hero.id === activeId}
-                      color={(ATTR[hero.primary_attr] || ATTR.all).color}
-                      dimmed={
-                        (activeId && hero.id !== activeId && !activeEdges.find((e) => e.targetId === hero.id)) ||
-                        (searchMatches && !searchMatches.has(hero.id))
-                      }
-                      onClick={() => handleNodeClick(hero.id)}
-                    />
-                  ))}
-                </svg>
-                {nodes.map(({ hero, x, y }) => (
-                  <NodeIcon
-                    key={hero.id}
-                    hero={hero}
-                    x={x} y={y}
-                    zoom={1}
-                    isActive={hero.id === activeId}
-                    dimmed={
-                      (activeId && hero.id !== activeId && !activeEdges.find((e) => e.targetId === hero.id)) ||
-                      (searchMatches && !searchMatches.has(hero.id))
-                    }
-                    onClick={() => handleNodeClick(hero.id)}
-                  />
+        <div className="ld-picks" aria-live="polite">
+          {picks.length > 0 ? (
+            <>
+              <div className="ld-tiles">
+                {picks.map((x) => (
+                  <button key={x.hero.id} aria-pressed={shown?.hero.id === x.hero.id} onClick={() => setChosen(x.hero.id)}>
+                    <HeroIcon hero={x.hero} field="img" />
+                    <b className="pf-num" style={{ color: x.edge >= 0 ? "#35D68A" : "#F06464" }}>{((0.5 + x.edge) * 100).toFixed(1).replace(".", ",")}%</b>
+                  </button>
                 ))}
               </div>
-            </div>
-            <div style={styles.legend}>
-              <span style={styles.legendItem}><span style={{ ...styles.legendLine, background: "#F06464" }} /> контрит выбранного</span>
-              <span style={styles.legendItem}><span style={{ ...styles.legendLine, background: "#35D68A" }} /> кого он контрит</span>
-              <span style={styles.legendItem}>толщина = сила контра · тяни холст, крути колесо/кнопки для масштаба</span>
-            </div>
-          </div>
-
-          <div style={styles.sidePanel}>
-            {!activeHero && (
-              <div style={styles.hintBox}>
-                <Info size={16} color="#89939F" />
-                <span>
-                  Нажми на героя в паутине — откроется в карточке и таблице тоже.
-                  {missingCount > 0 && ` У ${missingCount} героев данные не догрузились — нажми «сбросить».`}
-                </span>
+              <div className="ld-why">
+                <b>{shown.hero.localized_name}</b>
+                {shown.rows[0].edge > 0 && ` хорош против ${heroById(shown.rows[0].id)?.localized_name}: ${Math.round(shown.rows[0].wr * 100)}%.`}
+                {shown.rows.length > 1 && shown.rows[shown.rows.length - 1].edge < -0.01 && ` Опасен ${heroById(shown.rows[shown.rows.length - 1].id)?.localized_name}: ${Math.round(shown.rows[shown.rows.length - 1].wr * 100)}%.`}
+                {missing.filter(([r]) => (shown.hero.roles || []).includes(r)).slice(0, 2).map(([, text]) => ` Команде ${text}.`).join("")}
+                {own.get(shown.hero.id) && <span style={{ color: "#89939F" }}> У тебя {gamesWord(own.get(shown.hero.id).games)}, {Math.round((own.get(shown.hero.id).win / own.get(shown.hero.id).games) * 100)}% побед.</span>}
               </div>
-            )}
-            {activeHero && beatsMe.length === 0 && iBeat.length === 0 && (
-              <div style={styles.emptyState}>
-                У {activeHero.localized_name} нет связей выше {Math.round(EDGE_WINRATE_THRESHOLD * 100)}%
-                при {MIN_GAMES_EDGE}+ совместных проф. матчах. Это не баг: в про-сцене этот герой либо
-                играется редко, либо ни с кем не даёт заметного перекоса.
-              </div>
-            )}
-            {activeHero && (
-              <>
-                <div style={styles.sideHeroRow}>
-                  <HeroIcon hero={activeHero} style={styles.sideHeroIcon} />
-                  <span style={styles.sideHeroName}>{activeHero.localized_name}</span>
-                </div>
-                <div style={styles.sideSection}>
-                  <div style={{ ...styles.sideSectionTitle, color: "#F06464" }}>Контрят его ({beatsMe.length})</div>
-                  {beatsMe.map((e) => {
-                    const h = heroById(e.targetId);
-                    if (!h) return null;
-                    return (
-                      <div key={e.targetId} className="side-row" style={styles.sideRow}>
-                        <HeroIcon hero={h} style={styles.sideRowIcon} />
-                        <span style={styles.sideRowName}>{h.localized_name}</span>
-                        <span style={{ ...styles.sideRowScore, color: "#F06464" }}>{((1 - e.winRate) * 100).toFixed(0)}%</span>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div style={styles.sideSection}>
-                  <div style={{ ...styles.sideSectionTitle, color: "#35D68A" }}>Он контрит ({iBeat.length})</div>
-                  {iBeat.map((e) => {
-                    const h = heroById(e.targetId);
-                    if (!h) return null;
-                    return (
-                      <div key={e.targetId} className="side-row" style={styles.sideRow}>
-                        <HeroIcon hero={h} style={styles.sideRowIcon} />
-                        <span style={styles.sideRowName}>{h.localized_name}</span>
-                        <span style={{ ...styles.sideRowScore, color: "#35D68A" }}>{(e.winRate * 100).toFixed(0)}%</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </div>
+            </>
+          ) : (
+            <p className="ld-hint">
+              {draft.enemy.length === 0 ? "Отметь первого врага, и здесь появятся лучшие ответы."
+                : ready.length < draft.enemy.length ? "Считаю…"
+                : ready.every((id) => tables[id].failed) ? "Статистика не загрузилась. Проверь интернет."
+                : "Под этот фильтр никто не подходит. Смени роль."}
+            </p>
+          )}
         </div>
+      </div>
+
+      <div className="rank-scroll ld-roles">
+        {[0, 1, 2, 3, 4, 5].map((r) => (
+          <button key={r} aria-pressed={role === r} onClick={() => { setRole(r); try { localStorage.setItem("dw_live_role", String(r)); } catch { /* не критично */ } }}>
+            {r === 0 ? "Любая роль" : r}
+          </button>
+        ))}
+        {mine.size > 0 && <button aria-pressed={mineOnly} onClick={() => setMineOnly((v) => !v)}>Мои герои</button>}
+      </div>
+
+      <div className="ld-input">
+        <div style={{ ...styles.searchWrap, flex: 1, minWidth: 0 }}>
+          <Search size={18} color="#89939F" />
+          <input
+            style={styles.searchInput}
+            placeholder={side === "enemy" ? "Враг: пудж, сф, па…" : side === "ally" ? "Свой: пудж, сф, па…" : "Бан: пудж, сф, па…"}
+            value={query}
+            autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && filtered?.length) choose(filtered[0].id); }}
+          />
+        </div>
+        {Speech && (
+          <button className="ld-mic" aria-pressed={voice.on} onClick={toggleVoice} aria-label={voice.on ? "Выключить голосовой ввод" : "Добавлять героев голосом"}>
+            <Mic size={22} />
+          </button>
+        )}
+      </div>
+      {voice.on && <p className="pf-note" role="status">{voice.text ? `Услышал: ${voice.text}` : "Говори: «враги пудж, лина, свои акс»."}</p>}
+
+      <div className="ld-tools">
+        <button aria-pressed={side === "ban"} onClick={() => setSide(side === "ban" ? "enemy" : "ban")}>
+          {side === "ban" ? "Отмечаю баны" : "Отметить баны"}{draft.ban.length ? `: ${draft.ban.length}` : ""}
+        </button>
+        {taken.length > 0 && <button onClick={() => { setDraft(EMPTY_DRAFT); setSide("enemy"); setChosen(null); }}>Новый драфт</button>}
+        {shown && <button onClick={() => onOpenCard(shown.hero.id)}>Карточка {shown.hero.localized_name}</button>}
+      </div>
+
+      {filtered ? (
+        <div className="ld-grid ld-found">
+          {filtered.slice(0, 12).map(cell)}
+          {filtered.length === 0 && <p className="ld-hint">Такого героя нет. Попробуй другое имя.</p>}
+        </div>
+      ) : (
+        Object.entries(ATTR).map(([key, a]) => (
+          <section key={key}>
+            <h2 style={{ margin: "0 0 6px", fontSize: 14, fontWeight: 600, color: a.color }}>{a.label}</h2>
+            <div className="ld-grid">
+              {heroes.filter((h) => h.primary_attr === key).sort((x, y) => x.localized_name.localeCompare(y.localized_name)).map(cell)}
+            </div>
+          </section>
+        ))
       )}
+      <p className="pf-note">
+        Процент: средний винрейт героя против отмеченных врагов{ready.some((id) => tables[id].pro) ? " в профессиональных матчах, в твоём рейтинге может быть иначе" : ""}. На малых выборках он сдвинут к 50%. Роли определены по меткам героев.
+      </p>
     </div>
   );
 }
@@ -5404,7 +5365,7 @@ function prettifyPatchKey(key) {
 const FREE_FEATURES = [
   "Карточка героя: статы, роли, матчапы",
   "Таблица контрпиков с фильтрами",
-  "Интерактивная паутина",
+  "Драфт онлайн: подсказки во время пиков",
   "Топ по ролям и топ банов",
   "Драфт 5×5: перевес и рекомендация пика",
   "Справочник способностей и предметов",
@@ -9160,21 +9121,11 @@ const styles = {
   heroChipName: { fontSize: 15, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   attrBadge: { width: 8, height: 8, borderRadius: "50%", flexShrink: 0 },
   detail: { display: "flex", flexDirection: "column", gap: 28, minWidth: 0 },
-  card: { background: "transparent", border: "none", borderTop: "2px solid #E9EDF2", borderRadius: 0, padding: "18px 0 4px", minWidth: 0 },
-  cardTop: { display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" },
-  portrait: { width: 76, height: 76, borderRadius: 10, objectFit: "cover", flexShrink: 0 },
-  heroName: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 26, letterSpacing: "0.01em" },
-  tagRow: { display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 },
   tag: { fontSize: 14, fontWeight: 600 },
-  tagMuted: { fontSize: 14, color: "#89939F" },
   statsGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "16px 24px", marginTop: 18 },
   statBox: { minWidth: 0 },
   statValue: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 40, lineHeight: 1 },
   statLabel: { fontSize: 13, color: "#89939F", marginTop: 2 },
-  gaugeLabel: {
-    position: "absolute", top: 0, left: 0, width: 76, height: 76, display: "flex", alignItems: "center",
-    justifyContent: "center", fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 15,
-  },
   twoCol: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "28px 40px", minWidth: 0 },
   panel: { background: "transparent", border: "none", borderTop: "2px solid #E9EDF2", borderRadius: 0, padding: "18px 0 4px", minWidth: 0 },
   panelHeader: { display: "flex", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" },
@@ -9192,7 +9143,6 @@ const styles = {
   matchupPct: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 26, lineHeight: 1, whiteSpace: "nowrap", flexShrink: 0 },
   body: { maxWidth: 1120, margin: "0 auto", display: "flex", flexDirection: "column", gap: 28, minWidth: 0, width: "100%" },
   heroSelectWrap: { position: "relative", display: "flex", alignItems: "center", gap: 10 },
-  heroSelectLabel: { fontSize: 13, color: "#89939F" },
   heroSelectBtn: { display: "flex", alignItems: "center", gap: 12, background: "transparent", border: "none", padding: 0, cursor: "pointer", color: "#E9EDF2" },
   heroSelectIcon: { width: 40, height: 40 },
   heroSelectName: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 40, lineHeight: 1 },
@@ -9238,49 +9188,11 @@ const styles = {
   profileForm: { display: "flex", gap: 10, flexWrap: "wrap" },
   profileInput: { flex: 1, minWidth: 220, minHeight: 46, background: "#141920", border: "none", borderRadius: 6, padding: "0 14px", color: "#E9EDF2", fontSize: 16 },
   steamLoginBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 46, background: "#1C242C", border: "none", color: "#E9EDF2", fontWeight: 600, fontSize: 15, padding: "0 20px", borderRadius: 6, textDecoration: "none", cursor: "pointer" },
-  profileHeader: { display: "flex", alignItems: "center", gap: 14 },
-  profileAvatar: { width: 56, height: 56, borderRadius: 12, border: "2px solid #35D68A" },
-  donutCenter: {
-    position: "absolute", inset: 0, display: "flex", flexDirection: "column",
-    alignItems: "center", justifyContent: "center", pointerEvents: "none",
-  },
-  donutValue: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 30, letterSpacing: "0.01em",
-    lineHeight: 1.1,
-  },
-  donutSub: { fontSize: 11, color: "#89939F", marginTop: 2 },
-  mixDot: { width: 10, height: 10, borderRadius: 3, flexShrink: 0 },
-  streakRow: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 },
-  streakChip: {
-    fontSize: 11, padding: "5px 11px", borderRadius: 999, border: "1px solid", fontWeight: 600,
-  },
-  lightningLayer: {
-    position: "absolute", top: 0, left: 0, right: 0, height: 90,
-    pointerEvents: "none", opacity: 0.55,
-  },
-  avatarWrap: { position: "relative", flexShrink: 0 },
   signOutBtn: {
     position: "absolute", top: 12, right: 12, background: "transparent",
     border: "1px solid #2E3843", color: "#89939F", fontSize: 11,
     padding: "4px 10px", borderRadius: 10, cursor: "pointer",
   },
-  medalWrap: {
-    marginLeft: "auto", display: "flex", flexDirection: "column", alignItems: "center",
-    gap: 4, flexShrink: 0,
-  },
-  medalName: {
-    fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 13,
-    letterSpacing: "0.04em", textTransform: "uppercase",
-  },
-  starRow: { display: "flex", gap: 4 },
-  star: { width: 7, height: 7, borderRadius: "50%" },
-  rankRow: { display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 },
-  rankBadge: {
-    display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, fontWeight: 600,
-    border: "1px solid", borderRadius: 999, padding: "2px 10px",
-    fontFamily: "'Onest', sans-serif", letterSpacing: "0.03em",
-  },
-  profileName: { fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 18 },
   roleGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "28px 40px" },
   banGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 4, columnGap: 24 },
   roleRow: { display: "flex", alignItems: "center", gap: 12, minHeight: 46, padding: "4px 0", borderBottom: "1px solid #1C242C", cursor: "pointer" },
@@ -9308,8 +9220,6 @@ const styles = {
     fontFamily: "'Onest', sans-serif", fontWeight: 700, fontSize: 13, width: 96,
     textAlign: "right", flexShrink: 0, whiteSpace: "nowrap",
   },
-  filterRow: { display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" },
-  filterLabel: { fontSize: 12, color: "#89939F", width: 70, flexShrink: 0 },
   filterInput: { flex: 1, minWidth: 0, width: "100%", minHeight: 44, background: "#141920", border: "none", borderRadius: 6, padding: "0 12px", color: "#E9EDF2", fontSize: 16, fontFamily: "inherit" },
   matchTopBar: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" },
   matchScore: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 },
@@ -9489,36 +9399,10 @@ const styles = {
   pickerItem: { display: "flex", alignItems: "center", gap: 6, padding: "4px 8px", borderRadius: 6 },
   pickerItemMain: { display: "flex", alignItems: "center", gap: 8, flex: 1, cursor: "pointer", padding: "5px 0" },
   starBtn: { background: "transparent", border: "none", cursor: "pointer", display: "flex", padding: 6 },
-  scopeRow: { display: "flex", gap: 22, borderBottom: "1px solid #1C242C", marginBottom: 14 },
-  scopeBtn: { background: "transparent", border: "none", borderBottom: "3px solid transparent", color: "#89939F", fontSize: 15, fontWeight: 600, minHeight: 44, padding: "0 0 2px", cursor: "pointer" },
-  scopeBtnActive: { color: "#E9EDF2", borderBottom: "3px solid #35D68A" },
-  progressBox: {
-    display: "flex", alignItems: "center", gap: 10, background: "#0B0E12", border: "1px solid #1C242C", borderRadius: 8,
-    padding: "12px 16px", fontSize: 13, flexWrap: "wrap", maxWidth: 980,
-  },
   progressTrack: { flex: 1, minWidth: 120, height: 6, background: "#1C242C", borderRadius: 3, overflow: "hidden" },
   progressFill: { height: "100%", background: "#35D68A", transition: "width 0.2s ease" },
-  webLayout: { display: "grid", gridTemplateColumns: "1fr 300px", gap: 32 },
-  graphPanel: { minWidth: 0, display: "flex", flexDirection: "column", gap: 10 },
-  zoomControls: { display: "flex", gap: 6, justifyContent: "flex-end", flexShrink: 0 },
-  graphToolbar: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" },
-  graphSearchWrap: { display: "flex", alignItems: "center", gap: 8, background: "#141920", border: "none", borderRadius: 6, minHeight: 44, padding: "0 12px", minWidth: 180, flex: 1, maxWidth: 300 },
-  zoomBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center", background: "#141920", border: "none", color: "#E9EDF2", borderRadius: 6, cursor: "pointer", display: "flex" },
-  svgScroll: { overflow: "hidden", position: "relative", height: "65vh", maxWidth: "100%", background: "#0B0E12", borderRadius: 8 },
-  legend: { display: "flex", gap: 16, flexWrap: "wrap", fontSize: 11, color: "#89939F", justifyContent: "center" },
   legendItem: { display: "flex", alignItems: "center", gap: 6 },
   legendLine: { width: 16, height: 3, borderRadius: 2, display: "inline-block" },
-  sidePanel: { borderTop: "2px solid #E9EDF2", paddingTop: 16, height: "fit-content" },
-  hintBox: { display: "flex", gap: 8, fontSize: 13, color: "#89939F", alignItems: "flex-start" },
-  sideHeroRow: { display: "flex", alignItems: "center", gap: 10, marginBottom: 14 },
-  sideHeroIcon: { width: 36, height: 36, borderRadius: 6 },
-  sideHeroName: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 34, lineHeight: 1 },
-  sideSection: { marginBottom: 16 },
-  sideSectionTitle: { fontSize: 12, fontWeight: 600, marginBottom: 8, letterSpacing: "0.03em" },
-  sideRow: { display: "flex", alignItems: "center", gap: 8, padding: "5px 8px", margin: "0 -8px" },
-  sideRowIcon: { width: 22, height: 22, borderRadius: 4 },
-  sideRowName: { fontSize: 15, flex: 1 },
-  sideRowScore: { fontFamily: "'Sofia Sans Extra Condensed', 'Onest', sans-serif", fontWeight: 900, fontSize: 24, lineHeight: 1 },
   footer: { marginTop: 32, paddingTop: 20, borderTop: "1px solid #1C242C", fontSize: 11, color: "#89939F", textAlign: "center" },
   footerLinks: { display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap", alignItems: "center" },
   footerLink: {
