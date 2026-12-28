@@ -7,10 +7,11 @@ import {
   Search, Swords, TrendingUp, TrendingDown, Loader2, Info, ChevronDown, ArrowUpDown, IdCard, Network, Table2, Crown, Star, X, Plus, Users, Sparkles, Home, Menu, ArrowRight, User, Lock, GitCompare, BookOpen, History, Gem, Check, Skull, Coins, Lightbulb, Mic, Camera, Monitor,
 } from "lucide-react";
 import {
-  STAGES, assignPositions, buildPlan, comboOf, currentStats, durationProfile, itemPlan, loadStats, makeStats, onStats, recommend, winChance,
+  LANES, STAGES, assignPositions, buildPlan, cleanFixed, laneMatch, comboOf, currentStats, durationProfile, itemPlan, loadStats, makeStats, onStats, recommend, winChance,
 } from "./draftBrain.js";
 import { CAMERA_SPAN, CAMERA_TOP, canReadScreen, canUseCamera, useDraftReader } from "./useDraftReader.js";
 import { createPortal } from "react-dom";
+import { HERO_FIELDS, analyzeHero, goalProgress, percentileOf, prepareMatches } from "./heroStats.js";
 
 /* ---------- shared design tokens ---------- */
 
@@ -791,6 +792,7 @@ const TABS = [
   { key: "reference", label: "Справочник", icon: BookOpen },
   { key: "patches", label: "Патчи", icon: History },
   { key: "matches", label: "Разбор матчей", icon: History },
+  { key: "myhero", label: "Мои игры на герое", icon: Star },
   { key: "profile", label: "Мой профиль", icon: User },
   { key: "pricing", label: "Тарифы", icon: Gem },
 ];
@@ -914,6 +916,7 @@ function App() {
   }
   const [selectedId, setSelectedId] = useState(null);
   const [matchToOpen, setMatchToOpen] = useState(null);
+  const [myHero, setMyHero] = useState(null);
   const [toast, setToast] = useState(null);
   const [showTour, setShowTour] = useState(() => {
     try {
@@ -1148,6 +1151,7 @@ function App() {
         .pf-big { font-size: clamp(88px, 17vw, 152px); }
         .pf-totals { display: flex; flex-wrap: wrap; gap: 14px 30px; padding-bottom: 8px; }
         .pf-totals .pf-num { font-size: 46px; }
+        @media (max-width: 480px) { .pf-totals { display: grid; grid-template-columns: 1fr 1fr; } }
         .pf-totals div > span { display: block; color: #89939F; font-size: 12px; }
         .pf-form { display: flex; gap: 2px; height: 80px; }
         .pf-form i { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -1339,6 +1343,7 @@ function App() {
         .ld-frame { position: absolute; left: 0; right: 0; top: 34%; }
         .ld-frame i { position: absolute; margin-top: 0.73%; aspect-ratio: 1.86; border: 2px solid #35D68A; }
         .ld-cam p { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; text-align: center; font-size: 14px; font-weight: 600; color: #fff; text-shadow: 0 1px 4px #000; }
+        .ld-confirm, .lb-row { scroll-margin-top: 260px; }
         .ld-confirm { min-height: 56px; border: 0; border-radius: 6px; background: #35D68A; color: #0B0E12; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
         .ld-confirm small { font-size: 14px; font-weight: 500; }
         .gp-order { list-style: none; margin: 0; padding: 0; }
@@ -1392,6 +1397,32 @@ function App() {
         .wc-small .wc-phases > div { display: flex; align-items: baseline; gap: 6px; border: 0; padding: 0; }
         .wc-small .wc-phases b { font-size: 21px; }
         .wc-small .wc-phases span { font-size: 12px; }
+
+        .mh-main { border-top: 4px solid #35D68A; padding-top: 18px; }
+        .mh-main p { margin: 0 0 12px; max-width: 70ch; line-height: 1.5; }
+        .mh-main .mh-big { font-size: 20px; font-weight: 600; line-height: 1.4; }
+        .mh-dots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 420px; margin-bottom: 12px; }
+        .mh-dots i { height: 14px; }
+        .mh-cmp { display: grid; grid-template-columns: minmax(0, 200px) 1fr 58px; align-items: center; gap: 14px; min-height: 48px; border-bottom: 1px solid #1C242C; }
+        .mh-cmp span { font-size: 14px; color: #89939F; }
+        .mh-cmp span b { display: block; font-size: 16px; color: #E9EDF2; }
+        .mh-cmp div { height: 6px; background: #1C242C; }
+        .mh-cmp div i { display: block; height: 100%; }
+        .mh-cmp em { font-style: normal; font-size: 26px; text-align: right; }
+        @media (max-width: 560px) { .mh-cmp { grid-template-columns: 124px 1fr 48px; gap: 10px; } }
+
+        .ld-slots > div { min-width: 0; }
+        .ld-slots > div button { display: block; width: 100%; }
+        .ld-slots select { display: block; width: 100%; min-height: 30px; padding: 0 0 0 4px; border: 0; border-radius: 0; background: #1C242C; color: #E9EDF2; font-weight: 700; text-align: center; text-align-last: center; }
+        .ld-slots button.empty { align-self: start; width: 100%; }
+        .lb-row { display: grid; grid-template-columns: minmax(0, 1fr) 116px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 60px; border-bottom: 1px solid #1C242C; max-width: 760px; }
+        .lb-row > div { display: flex; gap: 5px; }
+        .lb-row > div > * { flex: 0 1 72px; min-width: 0; width: auto !important; aspect-ratio: 16 / 9; object-fit: cover; }
+        .lb-row > div > i { display: flex; align-items: center; justify-content: center; background: #141920; color: #89939F; font-style: normal; font-size: 14px; }
+        .lb-row > .them { justify-content: flex-end; }
+        .lb-row span { text-align: center; }
+        .lb-row b { display: block; font-size: 14px; font-weight: 600; }
+        .lb-row small { font-size: 13px; }
         .rank-scroll { overflow-x: auto; scrollbar-width: none; }
         .rank-scroll::-webkit-scrollbar { display: none; }
         @media (max-width: 480px) {
@@ -1465,7 +1496,8 @@ function App() {
           {tab === "reference" && <ReferenceTab heroes={heroes} />}
           {tab === "patches" && <PatchesTab />}
           {tab === "matches" && <MatchesTab heroes={heroes} steamId={steamId} initialMatch={matchToOpen} onOpenCard={(id) => setSelectedId(id)} />}
-          {tab === "profile" && <ProfileTab heroes={heroes} steamIdFromUrl={steamId} onSignOut={signOut} onOpenCard={(id) => setSelectedId(id)} />}
+          {tab === "profile" && <ProfileTab heroes={heroes} steamIdFromUrl={steamId} onSignOut={signOut} onOpenCard={(id) => setSelectedId(id)} onOpenMyHero={(id) => { setMyHero(id); setTab("myhero"); }} />}
+          {tab === "myhero" && <MyHeroTab key={`${steamId}_${myHero || ""}`} heroes={heroes} steamId={steamId} initialHero={myHero} onOpenMatch={(id) => { setTab("matches"); setMatchToOpen(id); }} onOpenCard={(id) => { setSelectedId(id); setTab("card"); }} />}
           {tab === "pricing" && <PricingTab onOpenLegal={setTab} />}
           {tab === "offer" && <LegalPage doc={LEGAL_OFFER} />}
           {tab === "privacy" && <LegalPage doc={LEGAL_PRIVACY} />}
@@ -1676,7 +1708,7 @@ const MENU_GROUPS = [
   { title: "Начало", keys: ["home"] },
   { title: "Герои", keys: ["card", "table", "roles", "compare"] },
   { title: "Драфт", keys: ["live", "draft", "captains"] },
-  { title: "Матчи", keys: ["matches", "profile"] },
+  { title: "Матчи", keys: ["matches", "myhero", "profile"] },
   { title: "Справка", keys: ["reference", "patches", "pricing"] },
 ];
 
@@ -1732,9 +1764,9 @@ function PageMenu({ tab, setTab }) {
 
 function BrandMark({ size = 28 }) {
   return (
-    <svg width={size} height={size * 1.14} viewBox="0 0 28 32" aria-hidden="true">
-      <path d="M14 1 27 8.5v15L14 31 1 23.5v-15z" fill="#35D68A" />
-      <path d="M9 9h5.500c4 0 6 3 6 7s-2 7-6 7H9z" fill="#0B0E12" />
+    <svg width={size} height={size * 1.15} viewBox="4 1 40 46" aria-hidden="true">
+      <path d="M24 1 44 12.5v23L24 47 4 35.5v-23Z" fill="#35D68A" />
+      <path fill="#0B0E12" fillRule="evenodd" d="M14 12h12l9 7.5v9L26 36H14Zm7 6.5v11h2.8l4.2-3.500v-4l-4.2-3.500Z" />
     </svg>
   );
 }
@@ -2227,7 +2259,7 @@ function RankMedal({ theme, size = 72 }) {
 
 
 
-function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut }) {
+function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut, onOpenMyHero }) {
   const [premium] = usePremium();
   const [input, setInput] = useState("");
   const [accountId, setAccountId] = useState(null);
@@ -2408,8 +2440,9 @@ function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut }) {
                   {topHeroes.length === 0 && <div style={styles.mutedText}>Недостаточно данных.</div>}
                   {topHeroes.map((h) => (
                     <WinRow key={h.hero_id} label={h.hero.localized_name} games={h.games} wins={h.win}
-                      lead={<HeroIcon hero={h.hero} field="img" />} onClick={() => onOpenCard(h.hero.id)} />
+                      lead={<HeroIcon hero={h.hero} field="img" />} onClick={() => (accountId === parseSteamAccountId(steamIdFromUrl || "") ? onOpenMyHero(h.hero.id) : onOpenCard(h.hero.id))} />
                   ))}
+                  <p className="pf-note" style={{ marginTop: 8 }}>Нажми на героя, чтобы разобрать свои игры на нём.</p>
                 </section>
                 <section>
                   <h2 className="pf-h">Что мешает побеждать</h2>
@@ -4307,6 +4340,265 @@ function CounterTableTab({ heroes, selected, selectedId, setSelectedId }) {
   );
 }
 
+/* ---------- мои игры на герое ---------- */
+
+const heroGamesCache = new Map();
+function loadHeroGames(accountId, heroId) {
+  const key = `${accountId}_${heroId}`;
+  if (!heroGamesCache.has(key)) {
+    const fields = HERO_FIELDS.map((f) => `project=${f}`).join("&");
+    const request = rateLimitedFetch(`https://api.opendota.com/api/players/${accountId}/matches?hero_id=${heroId}&significant=0&limit=500&${fields}`)
+      .then((r) => { if (!r.ok) throw new Error("network"); return r.json(); })
+      .then(prepareMatches);
+    heroGamesCache.set(key, request);
+    request.catch(() => heroGamesCache.delete(key));
+  }
+  return heroGamesCache.get(key);
+}
+
+const readGoal = () => { try { return JSON.parse(localStorage.getItem("dw_goal") || "null"); } catch { return null; } };
+
+function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
+  const mineId = useMemo(() => parseSteamAccountId(steamId || ""), [steamId]);
+  const [friendInput, setFriendInput] = useState("");
+  const [friendId, setFriendId] = useState(null);
+  const accountId = friendId || mineId;
+  const { data: player, loading: playerLoading, error: playerError } = usePlayerBundle(accountId, false);
+  const [heroId, setHeroId] = useState(initialHero || null);
+  const [games, setGames] = useState({ key: null, list: null, error: false });
+  const [bench, setBench] = useState({ key: null, data: null });
+  const [pos, setPos] = useState(null);
+  const [goal, setGoal] = useState(readGoal);
+  const [query, setQuery] = useState("");
+  const heroById = (id) => heroes.find((h) => h.id === Number(id));
+  const hero = heroById(heroId);
+  const tier = Math.floor((player?.profile?.rank_tier || 0) / 10);
+
+  const played = useMemo(() => (player?.heroesPlayed || [])
+    .map((h) => ({ hero: heroById(h.hero_id), games: h.games, wins: h.win }))
+    .filter((x) => x.hero && x.games > 0)
+    .sort((a, b) => b.games - a.games),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [player, heroes]);
+
+  const key = accountId && heroId ? `${accountId}_${heroId}` : null;
+  useEffect(() => {
+    if (!key) return undefined;
+    let cancelled = false;
+    setGames({ key, list: null, error: false });
+    setPos(null);
+    loadHeroGames(accountId, heroId)
+      .then((list) => { if (!cancelled) setGames({ key, list, error: false }); })
+      .catch(() => { if (!cancelled) setGames({ key, list: null, error: true }); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const result = useMemo(() => (games.list ? analyzeHero(games.list, pos) : null), [games.list, pos]);
+  const counts = useMemo(() => [1, 2, 3, 4, 5].map((n) => [n, (games.list || []).filter((m) => m.pos === n).length]).filter(([, n]) => n > 0), [games.list]);
+  const unknown = (games.list || []).filter((m) => !m.pos).length;
+
+  /* Сравниваем с игроками того же ранга и той же роли; если таких данных нет, со всеми. */
+  const role = pos ? (pos >= 4 ? "support" : "core") : null;
+  const benchKey = heroId ? `${heroId}_${tier}_${role}` : null;
+  useEffect(() => {
+    if (!heroId || !player) return undefined;
+    let cancelled = false;
+    const url = (bracket) => `https://api.opendota.com/api/benchmarks?hero_id=${heroId}${bracket ? `&bracket=${bracket}` : ""}${role ? `&role=${role}` : ""}`;
+    const ok = (d) => (Array.isArray(d?.result?.gold_per_min) && d.result.gold_per_min.some((r) => r.value) ? d : Promise.reject(new Error("пусто")));
+    cachedJson(`dw_bench_${benchKey}`, url(tier)).then(ok).then((d) => ({ d, own: Boolean(tier) }))
+      .catch(() => cachedJson(`dw_bench_${heroId}_0_${role}`, url(0)).then(ok).then((d) => ({ d, own: false })))
+      .then(({ d, own }) => { if (!cancelled) setBench({ key: benchKey, data: d.result, own }); })
+      .catch(() => { if (!cancelled) setBench({ key: benchKey, data: null }); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [benchKey, Boolean(player)]);
+
+  const num = (v, d = 1) => (v == null ? "—" : v.toFixed(d).replace(".", ","));
+  const compare = result?.games && bench.key === benchKey && bench.data ? [
+    ["Золото в минуту", percentileOf(bench.data.gold_per_min, result.gpm), num(result.gpm, 0)],
+    ["Опыт в минуту", percentileOf(bench.data.xp_per_min, result.xpm), num(result.xpm, 0)],
+    ["Крипы в минуту", percentileOf(bench.data.last_hits_per_min, result.farm), num(result.farm)],
+    ["Урон по героям", percentileOf(bench.data.hero_damage_per_min, result.damage), num(result.damage, 0)],
+    ["Урон по башням", percentileOf(bench.data.tower_damage, result.tower), num(result.tower, 0)],
+  ].filter((x) => x[1] != null) : [];
+
+  function saveGoal(next) {
+    setGoal(next);
+    try { if (next) localStorage.setItem("dw_goal", JSON.stringify(next)); else localStorage.removeItem("dw_goal"); } catch { /* не критично */ }
+  }
+  const goalHere = goal && goal.account === accountId && goal.hero === heroId ? goal : null;
+  const progress = goalHere && games.list ? goalProgress(goalHere, games.list) : null;
+
+  function openFriend(e) {
+    e.preventDefault();
+    const id = parseSteamAccountId(friendInput);
+    if (!id) { notify("Вставь Steam ID или ссылку steamcommunity.com/profiles/…"); return; }
+    setFriendId(id); setHeroId(null);
+  }
+
+  const picker = (
+    <form onSubmit={openFriend} style={styles.profileForm}>
+      <input style={styles.profileInput} placeholder={mineId ? "Steam ID тиммейта" : "Steam ID или ссылка на профиль"} value={friendInput} onChange={(e) => setFriendInput(e.target.value)} />
+      <button type="submit" style={{ ...styles.homeCta, marginTop: 0 }}>Показать</button>
+      {friendId && mineId && <button type="button" style={styles.tourGo} onClick={() => { setFriendId(null); setHeroId(null); }}>Вернуться к себе</button>}
+      {!mineId && <a href="/api/steam-login" style={styles.steamLoginBtn}>Войти через Steam</a>}
+    </form>
+  );
+
+  if (!accountId) {
+    return (
+      <div style={styles.body}>
+        <h1 className="pf-num" style={{ margin: 0, fontSize: "clamp(40px, 9vw, 64px)" }}>Мои игры на герое</h1>
+        <p style={{ margin: 0, maxWidth: 620, lineHeight: 1.5 }}>Сайт разберёт все твои матчи на выбранном герое по позициям и найдёт, что мешает побеждать. Войди через Steam или вставь Steam ID.</p>
+        {picker}
+      </div>
+    );
+  }
+
+  if (!hero) {
+    const q = normWord(query);
+    const list = q ? played.filter((x) => matchHero(heroWords(x.hero), q) != null) : played;
+    return (
+      <div style={styles.body}>
+        <h1 className="pf-num" style={{ margin: 0, fontSize: "clamp(40px, 9vw, 64px)" }}>{friendId ? player?.profile?.profile?.personaname || "Тиммейт" : "Мои игры на герое"}</h1>
+        {picker}
+        <div style={styles.searchWrap}><Search size={18} color="#89939F" /><input style={styles.searchInput} placeholder="Найти героя: пудж, сф, па…" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+        <div>
+          {playerLoading && <SkeletonRows count={6} />}
+          {playerError && <div style={styles.emptyState}>{playerError}</div>}
+          {player && list.length === 0 && <div style={styles.emptyState}>Игр на этом герое не нашлось.</div>}
+          {list.slice(0, 40).map((x) => <WinRow key={x.hero.id} label={x.hero.localized_name} games={x.games} wins={x.wins} lead={<HeroIcon hero={x.hero} field="img" />} onClick={() => { setHeroId(x.hero.id); window.scrollTo(0, 0); }} />)}
+        </div>
+      </div>
+    );
+  }
+
+  const main = result?.problems?.[0];
+  const heroRows = (rows) => rows.map((r) => { const h = heroById(r.id); return h ? <WinRow key={r.id} label={h.localized_name} games={r.games} wins={r.wins} lead={<HeroIcon hero={h} style={{ width: 32, height: 32 }} />} onClick={() => onOpenCard(h.id)} /> : null; });
+
+  return (
+    <div style={styles.body}>
+      <button style={{ ...styles.tourGo, alignSelf: "flex-start" }} onClick={() => setHeroId(null)}>← Другой герой</button>
+      <div className="hc-top" style={{ margin: 0 }}>
+        <div className="hc-art"><HeroIcon hero={hero} field="img" alt={hero.localized_name} /></div>
+        <div style={{ flex: "1 1 260px", minWidth: 0 }}>
+          <h1 className="pf-num hc-name">{hero.localized_name}</h1>
+          {friendId && <div style={{ color: "#89939F" }}>{player?.profile?.profile?.personaname || "Тиммейт"}</div>}
+          {result?.games > 0 && (
+            <>
+              <div className="pf-num hc-wr" style={{ color: result.rate >= 0.5 ? "#35D68A" : "#F06464" }}>{Math.round(result.rate * 100)}%</div>
+              <div>побед за {gamesWord(result.games)}{pos ? ` на позиции ${pos}` : ""}</div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {!games.list && !games.error && <SkeletonRows count={6} />}
+      {games.error && <div style={styles.emptyState}>Матчи не загрузились. Проверь, открыта ли история матчей в настройках Доты, и попробуй ещё раз.</div>}
+      {games.list && games.list.length === 0 && <div style={styles.emptyState}>Матчей на этом герое нет или история закрыта в настройках Доты.</div>}
+
+      {result?.games > 0 && (
+        <>
+          <div className="rank-scroll" style={styles.segment}>
+            {[[null, games.list.length], ...counts].map(([n, c]) => (
+              <button key={n || "all"} aria-pressed={pos === n} style={{ ...styles.segmentBtn, ...(pos === n ? styles.segmentBtnActive : {}) }} onClick={() => setPos(n)}>{n ? POSITION_NAMES[n] : "Все"} {c}</button>
+            ))}
+          </div>
+          {unknown > 0 && !pos && <p className="pf-note" style={{ margin: "-16px 0 0" }}>У {unknown} {plural(unknown, "игры", "игр", "игр")} позиция неизвестна: реплей не разбирали.</p>}
+
+          <div className="pf-totals">
+            <div><div className="pf-num">{num(result.kda)}</div><span>KDA</span></div>
+            <div><div className="pf-num">{num(result.deaths)}</div><span>смертей за игру</span></div>
+            <div><div className="pf-num">{num(result.gpm, 0)}</div><span>золота в минуту</span></div>
+            {result.support && result.wards != null ? <div><div className="pf-num">{num(result.wards)}</div><span>вардов за игру</span></div> : <div><div className="pf-num">{num(result.farm)}</div><span>крипов в минуту</span></div>}
+          </div>
+
+          <section className="mh-main">
+            {goalHere && progress ? (
+              <>
+                <h2 className="pf-h">Твоя цель</h2>
+                <p className="mh-big">{progress.text[0].toUpperCase() + progress.text.slice(1)}</p>
+                <div className="mh-dots" role="img" aria-label={`Выполнено ${progress.done} из ${progress.played} сыгранных`}>
+                  {[0, 1, 2, 3, 4].map((i) => <i key={i} style={{ background: progress.results[i] == null ? "#1C242C" : progress.results[i] ? "#35D68A" : "#F06464" }} />)}
+                </div>
+                <p>{progress.played === 0 ? "Сыграй на этом герое, и здесь появится результат." : progress.played < 5 ? `Сыграно ${progress.played} из 5, цель выполнена ${progress.done} раз.` : progress.done >= 4 ? "Получилось! Закрепи и бери следующую цель." : `Выполнено ${progress.done} из 5. Попробуй ещё пять игр с этой же целью.`}</p>
+                <button style={styles.tourGo} onClick={() => saveGoal(null)}>{progress.played >= 5 ? "Выбрать новую цель" : "Убрать цель"}</button>
+              </>
+            ) : main ? (
+              <>
+                <h2 className="pf-h">Чини это первым: {main.title.toLowerCase()}</h2>
+                <p className="mh-big">{main.text}</p>
+                <p>{main.action}</p>
+                {accountId === mineId && (
+                  <button style={{ ...styles.homeCta, marginTop: 6 }} onClick={() => saveGoal({ account: accountId, hero: heroId, pos, key: main.key, target: main.target, since: Math.floor(Date.now() / 1000) })}>Взять целью на 5 игр</button>
+                )}
+              </>
+            ) : (
+              <>
+                <h2 className="pf-h">Явной ошибки не видно</h2>
+                <p>{result.games < 16 ? `Для выводов нужно хотя бы 16 игр${pos ? " на этой позиции" : ""}, пока их ${result.games}.` : "Победы и поражения не связаны заметно ни со смертями, ни с фармом. Смотри трудных врагов ниже и разбирай отдельные матчи."}</p>
+              </>
+            )}
+          </section>
+
+          {result.problems.length > 1 && (
+            <section style={styles.panel}>
+              <h2 className="pf-h">Что ещё мешает</h2>
+              {result.problems.slice(1, 4).map((x) => <div className="pf-issue" key={x.key}><strong style={{ marginTop: 0, fontSize: 17 }}>{x.title}</strong><p style={{ fontSize: 15 }}>{x.text}</p><p style={{ fontSize: 15, color: "#E9EDF2" }}>{x.action}</p></div>)}
+            </section>
+          )}
+
+          {result.trend && (
+            <section style={styles.panel}>
+              <h2 className="pf-h">Растёшь ли ты</h2>
+              <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
+                Последние 10 игр: <b style={{ color: result.trend.now >= result.trend.before ? "#35D68A" : "#F06464" }}>{Math.round(result.trend.now * 100)}%</b> побед и {num(result.trend.deathsNow)} смерти. Раньше: {Math.round(result.trend.before * 100)}% и {num(result.trend.deathsBefore)}. Десять игр легко качает удача, смотри прежде всего на смерти.
+              </p>
+            </section>
+          )}
+
+          {compare.length > 0 && (
+            <section style={styles.panel}>
+              <h2 className="pf-h">Против других на {hero.localized_name}</h2>
+              {compare.map(([label, p, value]) => (
+                <div className="mh-cmp" key={label}>
+                  <span>{label}<b>{value}</b></span>
+                  <div><i style={{ width: `${p * 100}%`, background: p >= 0.6 ? "#35D68A" : p >= 0.35 ? "#E5B33D" : "#F06464" }} /></div>
+                  <em className="pf-num">{Math.round(p * 100)}%</em>
+                </div>
+              ))}
+              <p className="pf-note">Процент показывает, сколько {bench.own ? "игроков твоего ранга" : "игроков всех рангов"}{role === "support" ? " на поддержке" : role === "core" ? " на коре" : ""} ты обгоняешь.</p>
+            </section>
+          )}
+
+          <div className="pf-cols" style={{ borderTop: 0, paddingTop: 0 }}>
+            {result.hard.length > 0 && <section style={styles.panel}><h2 className="pf-h">Трудные враги</h2>{heroRows(result.hard)}</section>}
+            {result.easy.length > 0 && <section style={styles.panel}><h2 className="pf-h">Удобные враги</h2>{heroRows(result.easy)}</section>}
+            {result.partners.length > 0 && <section style={styles.panel}><h2 className="pf-h">Лучшие союзники</h2>{heroRows(result.partners)}</section>}
+            {result.byLength.length > 0 && <section style={styles.panel}><h2 className="pf-h">Длина игры</h2>{result.byLength.map((x) => <WinRow key={x.label} {...x} />)}</section>}
+          </div>
+
+          <section style={styles.panel}>
+            <h2 className="pf-h">Последние игры</h2>
+            {[...result.list].reverse().slice(0, 15).map((m) => (
+              <button className="pf-row pf-match" key={m.match_id} onClick={() => onOpenMatch(String(m.match_id))}>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <b style={{ color: m.won ? "#35D68A" : "#F06464" }}>{m.won ? "Победа" : "Поражение"}</b>
+                  <span style={{ display: "block", fontSize: 13, color: "#89939F" }}>{new Date(m.start_time * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}, {Math.round(m.duration / 60)} мин{m.pos ? `, ${POSITION_NAMES[m.pos].toLowerCase()}` : ""}</span>
+                </span>
+                <span className="pf-num" style={{ fontSize: 24 }}>{m.kills} / {m.deaths} / {m.assists}</span>
+                <ArrowRight size={18} color="#89939F" />
+              </button>
+            ))}
+          </section>
+          <p className="pf-note">Выводы показывают связь в твоих матчах, а не доказывают причину: в проигранной игре и умирают чаще. Позиция определена по линии и числу добитых крипов.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 /* ---------- драфт онлайн ---------- */
 
 /* Как героев называют вслух и в чате. Ключ — короткое имя героя у Valve. */
@@ -4543,9 +4835,9 @@ async function cachedJson(key, url) {
 }
 
 /* Тактика на игру: порядок входа в драку, кнопки, предметы и три сценария. */
-function GamePlan({ heroes, draft, stats, role, onBack }) {
+function GamePlan({ heroes, draft, stats, role, onBack, onPositions }) {
   const byId = (id) => heroes.find((h) => h.id === id);
-  const [fixed, setFixed] = useState({});
+  const [fixed, setFixed] = useState(() => draft.pos || {});
   const [extra, setExtra] = useState({ items: {} });
   const durations = useDurations([...draft.ally, ...draft.enemy]);
   const [catalog, setCatalog] = useState({ items: null, abilities: null });
@@ -4565,7 +4857,7 @@ function GamePlan({ heroes, draft, stats, role, onBack }) {
 
   const plan = useMemo(() => {
     const allies = draft.ally.map(byId).filter(Boolean), enemies = draft.enemy.map(byId).filter(Boolean);
-    const a = assignPositions(allies, stats, fixed), e = assignPositions(enemies, stats);
+    const a = assignPositions(allies, stats, cleanFixed(fixed, draft.ally)), e = assignPositions(enemies, stats, cleanFixed(draft.pos, draft.enemy));
     return buildPlan({
       allies: allies.map((hero) => ({ hero, pos: a[hero.id] })), enemies: enemies.map((hero) => ({ hero, pos: e[hero.id] })),
       stats, durations,
@@ -4576,7 +4868,9 @@ function GamePlan({ heroes, draft, stats, role, onBack }) {
   function move(id, pos) {
     const now = Object.fromEntries(plan.cards.map((c) => [c.hero.id, c.pos]));
     const other = Object.keys(now).map(Number).find((k) => now[k] === pos);
-    setFixed({ ...now, [id]: pos, ...(other && other !== id ? { [other]: now[id] } : {}) });
+    const next = { ...now, [id]: pos, ...(other && other !== id ? { [other]: now[id] } : {}) };
+    setFixed(next);
+    onPositions(next);
   }
   const face = (h) => <span className="gp-face" key={h.id}><HeroIcon hero={h} field="img" /><b>{h.localized_name}</b></span>;
   const step = (n, title, list) => list.length > 0 && <li><span className="pf-num">{n}</span><div><small>{title}</small><div className="gp-faces">{list.map(face)}</div></div></li>;
@@ -4675,7 +4969,32 @@ function GamePlan({ heroes, draft, stats, role, onBack }) {
   );
 }
 
-const EMPTY_DRAFT = { enemy: [], ally: [], ban: [] };
+const EMPTY_DRAFT = { enemy: [], ally: [], ban: [], pos: {} };
+
+/* Кто против кого стоит на линиях прямо сейчас. */
+function LaneBoard({ heroes, draft, positions, stats, role }) {
+  const at = (ids, p) => heroes.find((h) => ids.includes(h.id) && positions[h.id] === p);
+  const tone = { good: "#35D68A", bad: "#F06464", even: "#89939F" };
+  const word = { good: "ваша линия сильнее", bad: "линия тяжёлая", even: "линия равная" };
+  return (
+    <section>
+      <h2 className="pf-h">Линии</h2>
+      {LANES.map(({ key, name, us, them }) => {
+        const a = us.map((p) => at(draft.ally, p)).filter(Boolean), b = them.map((p) => at(draft.enemy, p)).filter(Boolean);
+        const m = laneMatch(a, b, stats);
+        const cell = (p, list) => { const h = at(list, p); return h ? <HeroIcon key={p} hero={h} field="img" /> : <i key={p}>{list === draft.ally && p === role ? "ты" : p}</i>; };
+        return (
+          <div className="lb-row" key={key}>
+            <div>{us.map((p) => cell(p, draft.ally))}</div>
+            <span><b>{name}</b><small style={{ color: m ? tone[m.state] : "#89939F" }}>{m ? word[m.state] : "ещё не видно"}</small></span>
+            <div className="them">{them.map((p) => cell(p, draft.enemy))}</div>
+          </div>
+        );
+      })}
+      <p className="pf-note" style={{ marginTop: 8 }}>Если позиция угадана неверно, поменяй цифру под героем: линии и подсказки пересчитаются.</p>
+    </section>
+  );
+}
 
 function LiveDraftTab({ heroes, steamId, onOpenCard }) {
   const [draft, setDraft] = useState(() => {
@@ -4720,9 +5039,25 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
       return { ...d, [target]: [...d[target], id] };
     });
   }
+  const enemyHeroes = draft.enemy.map(heroById).filter(Boolean), allyHeroes = draft.ally.map(heroById).filter(Boolean);
+  const positions = useMemo(() => {
+    const mineFixed = cleanFixed(draft.pos, draft.ally);
+    // твоя позиция ждёт тебя, пока своих меньше пяти
+    const waiting = role && draft.ally.length < 5 && !Object.values(mineFixed).includes(role);
+    return { ...assignPositions(allyHeroes, stats, waiting ? { ...mineFixed, me: role } : mineFixed), ...assignPositions(enemyHeroes, stats, cleanFixed(draft.pos, draft.enemy)) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, stats, role, heroes]);
+  /* Меняем позицию: кто стоял на ней, получает прежнюю. Остальные остаются на местах. */
+  function setPosition(target, id, pos) {
+    const now = Object.fromEntries(draft[target].map((x) => [x, positions[x]]).filter(([, v]) => v));
+    const other = Object.keys(now).map(Number).find((x) => x !== id && now[x] === pos);
+    const next = { ...now, [id]: pos };
+    if (other) next[other] = now[id] || [1, 2, 3, 4, 5].find((p) => !Object.values(next).includes(p));
+    setDraft((d) => ({ ...d, pos: { ...d.pos, ...next } }));
+  }
   function drop(target, id) {
     if (reader.mode) removed.current.add(id);
-    setDraft((d) => ({ ...d, [target]: d[target].filter((x) => x !== id) }));
+    setDraft((d) => { const pos = { ...d.pos }; delete pos[id]; return { ...d, pos, [target]: d[target].filter((x) => x !== id) }; });
   }
   function choose(id) {
     if (side !== "ban" && draft[side].length >= 5) {
@@ -4788,7 +5123,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
   const durations = useDurations([...draft.ally, ...draft.enemy]);
   const picks = useMemo(
     () => (stats && (role === 4 || role === 5 || draft.enemy.length + draft.ally.length > 0)
-      ? recommend({ heroes, stats, ally: draft.ally, enemy: draft.enemy, banned: draft.ban, role, only: mineOnly ? mine : null }).slice(0, 5)
+      ? recommend({ heroes, stats, ally: draft.ally, enemy: draft.enemy, banned: draft.ban, role, only: mineOnly ? mine : null, fixed: draft.pos }).slice(0, 5)
       : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stats, heroes, draft, role, mineOnly, own, pool]
@@ -4860,7 +5195,11 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
         {[0, 1, 2, 3, 4].map((i) => {
           const h = heroById(draft[target][i]);
           return h
-            ? <button key={i} onClick={() => drop(target, h.id)} aria-label={`Убрать ${h.localized_name}`} title={`Убрать ${h.localized_name}`}><HeroIcon hero={h} field="img" /></button>
+            ? <div key={i}><button onClick={() => drop(target, h.id)} aria-label={`Убрать ${h.localized_name}`} title={`Убрать ${h.localized_name}`}><HeroIcon hero={h} field="img" /></button>
+              <select value={positions[h.id] || ""} aria-label={`Позиция: ${h.localized_name}`} onChange={(e) => setPosition(target, h.id, Number(e.target.value))}>
+                {!positions[h.id] && <option value="">?</option>}
+                {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+              </select></div>
             : <button key={i} className="empty" onClick={() => setSide(target)} aria-label={`Добавить: ${label}`} style={{ borderColor: side === target && i === draft[target].length ? color : "#1C242C" }} />;
         })}
       </div>
@@ -4888,6 +5227,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
             <span>Сила {points(shown.parts.meta)}</span>
             {draft.ally.length > 0 && <span>Свои {points(shown.parts.friends)}</span>}
             {draft.enemy.length > 0 && <span>Враги {points(shown.parts.foes)}</span>}
+            {role > 0 && <span>Линия {points(shown.parts.lane)}{shown.rivals.length > 0 ? ` против ${shown.rivals.map((h) => h.localized_name).join(" и ")}` : ""}</span>}
             {draft.enemy.length < 5 && <span>Риск контрпика {points(shown.parts.risk)}</span>}
           </div>
         </>
@@ -4905,7 +5245,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
 
   if (planOpen) {
     return (
-      <GamePlan heroes={heroes} draft={draft} stats={stats} role={role} onBack={() => setPlanOpen(false)} />
+      <GamePlan heroes={heroes} draft={draft} stats={stats} role={role} onPositions={(next) => setDraft((d) => ({ ...d, pos: { ...d.pos, ...next } }))} onBack={() => setPlanOpen(false)} />
     );
   }
 
@@ -4979,6 +5319,8 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
         </button>
       )}
 
+      {taken.length > draft.ban.length && <LaneBoard heroes={heroes} draft={draft} positions={positions} stats={stats} role={draft.ally.length < 5 ? role : 0} />}
+
       <div className="ld-tools">
         <button aria-pressed={side === "ban"} onClick={() => setSide(side === "ban" ? "enemy" : "ban")}>
           {side === "ban" ? "Отмечаю баны" : "Отметить баны"}{draft.ban.length ? `: ${draft.ban.length}` : ""}
@@ -5003,7 +5345,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
         ))
       )}
       <p className="pf-note">
-        Число показывает, на сколько процентных пунктов пик поднимает шанс победить против среднего, по нашей оценке. В ней сила героя, сочетание с союзниками, ответ на врагов и риск контрпика. Союзник и враги с твоей линии весят больше.
+        Число показывает, на сколько процентных пунктов пик поднимает шанс победить против среднего, по нашей оценке. В ней сила героя, сочетание с союзниками, ответ на врагов, линия и риск контрпика. Союзник и враги с твоей линии весят больше. Обычные позиции героев и сила на линии взяты из знаний об игре, а не из статистики.
         {stats?.pro ? " Сейчас считается по профессиональным матчам, без сочетаний: статистика обычных игр не ответила." : stats ? ` Основа: ${Math.round(stats.matches / 1000)} тыс. свежих обычных матчей всех рангов.` : ""}
       </p>
     </div>
@@ -5743,7 +6085,9 @@ const FREE_FEATURES = [
   "Топ по ролям и топ банов",
   "Драфт 5×5: перевес и рекомендация пика",
   "Справочник способностей и предметов",
-  "Базовый профиль по Steam",
+  "Разбор матча по шагам, оценки игроков и анализ пиков",
+  "Мои игры на герое: ошибки по позициям и цели",
+  "Профиль по Steam",
 ];
 
 const PRO_FEATURES = [

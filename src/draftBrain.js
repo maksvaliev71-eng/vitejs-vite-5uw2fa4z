@@ -90,23 +90,44 @@ export function loadStats() {
 
 /* ---------- позиции ---------- */
 
-const TAG_ROLES = [["Carry", [5, 3, 1, 0, 0]], ["Support", [0, 0, 0, 5, 5]], ["Durable", [0, 0, 3, 0, 0]], ["Initiator", [0, 0, 2, 2, 0]], ["Nuker", [0, 2, 0, 1, 1]]];
+/* имя:позиции:линия. Позиции — от самой частой к редкой, линия — сила в первые десять минут
+   от 1 до 5. Это знания об игре: статистики позиций по обычным матчам в открытом доступе нет. */
+const LANING = Object.fromEntries(`
+abaddon:354:3 abyssal_underlord:3:4 alchemist:12:2 ancient_apparition:54:3 antimage:1:2 arc_warden:21:2 axe:3:4 bane:54:4 batrider:243:4
+beastmaster:3:3 bex:425:3 bloodseeker:12:3 bounty_hunter:43:3 brewmaster:3:3 bristleback:31:4 broodmother:23:4 centaur:3:3 chaos_knight:13:3 chen:54:3 clinkz:124:3
+crystal_maiden:54:3 dark_seer:3:4 dark_willow:45:4 dawnbreaker:34:3 dazzle:524:3 death_prophet:23:3 disruptor:54:3 doom_bringer:3:2 dragon_knight:231:3
+drow_ranger:1:3 earth_spirit:42:3 earthshaker:423:2 elder_titan:453:3 ember_spirit:2:3 enchantress:453:4 enigma:34:2 faceless_void:13:2 furion:4132:3
+grimstroke:54:4 gyrocopter:145:3 hoodwink:45:3 huskar:213:5 invoker:24:3 jakiro:54:4 juggernaut:1:4 keeper_of_the_light:245:4 kez:12:3 kunkka:234:3
+largo:354:3 legion_commander:3:3 leshrac:2:4 lich:54:4 life_stealer:1:3 lina:241:4 lion:54:3 lone_druid:231:4 luna:1:3 lycan:32:3 magnataur:324:3 marci:43:4
+mars:3:4 medusa:12:2 meepo:21:2 mirana:4125:3 monkey_king:124:4 morphling:12:3 muerta:15:3 naga_siren:15:2 necrolyte:23:3 nevermore:21:3 night_stalker:3:3
+nyx_assassin:4:3 obsidian_destroyer:2:4 ogre_magi:354:4 omniknight:35:4 oracle:5:3 pangolier:234:3 phantom_assassin:1:3 phantom_lancer:1:2 phoenix:435:4
+primal_beast:32:3 puck:2:3 pudge:4325:3 pugna:452:3 queenofpain:2:4 rattletrap:4:4 razor:321:5 riki:41:2 ringmaster:54:3 rubick:42:3 sand_king:34:3
+shadow_demon:54:3 shadow_shaman:54:3 shredder:32:4 silencer:542:3 skeleton_king:13:3 skywrath_mage:45:4 slardar:3:3 slark:1:3 snapfire:45:4 sniper:214:3 spectre:1:2
+spirit_breaker:43:3 storm_spirit:2:3 sven:14:3 techies:45:3 templar_assassin:21:4 terrorblade:1:3 tidehunter:3:3 tinker:245:4 tiny:421:3 treant:54:4
+troll_warlord:1:3 tusk:4:4 undying:54:5 ursa:13:4 vengefulspirit:54:4 venomancer:453:4 viper:23:5 visage:32:4 void_spirit:2:3 warlock:54:4 weaver:142:4
+windrunner:4231:3 winter_wyvern:542:3 wisp:54:3 witch_doctor:54:4 zuus:24:3`.trim().split(/\s+/).map((x) => { const [name, pos, lane] = x.split(":"); return [name, { pos: [...pos].map(Number), lane: Number(lane) }]; }));
+
+export const shortName = (hero) => String(hero.name || "").replace("npc_dota_hero_", "");
+export const lanePower = (hero) => LANING[shortName(hero)]?.lane || 3;
 
 /* Доля игр героя на каждой из пяти позиций. */
 export function roleShare(hero, stats) {
+  const usual = LANING[shortName(hero)]?.pos;
+  const guess = [0, 0, 0, 0, 0];
+  if (usual) [0.62, 0.24, 0.1, 0.04].forEach((v, i) => { if (usual[i]) guess[usual[i] - 1] = v; });
+  else (hero.roles || []).includes("Support") ? guess.splice(3, 2, 0.5, 0.5) : guess.splice(0, 3, 0.34, 0.33, 0.33);
+  const sum = guess.reduce((a, b) => a + b, 0) || 1;
   const known = stats?.roles?.[hero.id];
   const games = known ? known.reduce((a, b) => a + b, 0) : 0;
-  const tags = [0, 0, 0, 0, 0];
-  TAG_ROLES.forEach(([tag, add]) => { if ((hero.roles || []).includes(tag)) add.forEach((v, i) => { tags[i] += v; }); });
-  const tagSum = tags.reduce((a, b) => a + b, 0) || 1;
-  // метки ролей весят как двадцать игр: они спасают редких героев и не мешают остальным
-  return tags.map((v, i) => ((known ? known[i] : 0) + (20 * v) / tagSum) / (games + 20));
+  // про-матчи уточняют обычные позиции, но не отменяют их: в рейтинге играют иначе
+  const weight = Math.min(0.5, games / 200);
+  return guess.map((v, i) => (1 - weight) * (v / sum) + (games ? weight * (known[i] / games) : 0));
 }
 
 /* Раздаёт героям разные позиции так, чтобы вместе получилось правдоподобнее всего. */
 export function assignPositions(heroes, stats, fixed = {}) {
   const free = [1, 2, 3, 4, 5].filter((p) => !Object.values(fixed).includes(p));
-  const open = heroes.filter((h) => !fixed[h.id]);
+  const open = heroes.filter((h) => !fixed[h.id]).slice(0, free.length);
   const share = new Map(open.map((h) => [h.id, roleShare(h, stats)]));
   let best = null;
   const walk = (i, left, score, map) => {
@@ -115,6 +136,36 @@ export function assignPositions(heroes, stats, fixed = {}) {
   };
   walk(0, free, 0, {});
   return { ...fixed, ...(best?.map || {}) };
+}
+
+/* Правки игрока, которые относятся к этим героям и не спорят друг с другом. */
+export function cleanFixed(fixed, ids) {
+  const used = new Set(), out = {};
+  Object.entries(fixed || {}).forEach(([id, pos]) => { if (ids.includes(Number(id)) && !used.has(pos)) { used.add(pos); out[id] = pos; } });
+  return out;
+}
+
+/* ---------- линии ---------- */
+
+export const LANES = [
+  { key: "safe", name: "Лёгкая линия", us: [1, 5], them: [3, 4] },
+  { key: "mid", name: "Центр", us: [2], them: [2] },
+  { key: "off", name: "Сложная линия", us: [3, 4], them: [1, 5] },
+];
+const ranged = (h) => h.attack_type === "Ranged";
+
+/* Один герой против одного на линии: сила в начале игры, дальний бой против ближнего
+   и то, как эта пара вообще играет друг против друга. */
+function laneDuel(a, b, stats) {
+  const reach = (ranged(a) ? 1 : 0) - (ranged(b) ? 1 : 0);
+  return (lanePower(a) - lanePower(b)) * 0.011 + reach * 0.006 + (stats ? stats.vs(a.id, b.id) : 0);
+}
+
+export function laneMatch(us, them, stats) {
+  if (!us.length || !them.length) return null;
+  const value = us.reduce((t, a) => t + them.reduce((u, b) => u + laneDuel(a, b, stats), 0), 0) / (us.length * them.length);
+  const best = us.flatMap((a) => them.map((b) => ({ a, b, v: laneDuel(a, b, stats) }))).sort((x, y) => y.v - x.v);
+  return { value, state: value > 0.007 ? "good" : value < -0.007 ? "bad" : "even", strong: best[0], weak: best[best.length - 1] };
 }
 
 /* ---------- выбор героя ---------- */
@@ -133,13 +184,16 @@ export const STAGES = {
 
 /* Оценка в процентных пунктах: насколько герой меняет шанс победить против среднего пика.
    Складывается из силы героя, сочетания с союзниками, ответа на врагов и риска контрпика. */
-export function recommend({ heroes, stats, ally, enemy, banned, role, only }) {
+export function recommend({ heroes, stats, ally, enemy, banned, role, only, fixed = {} }) {
   const byId = new Map(heroes.map((h) => [h.id, h]));
   const taken = new Set([...ally, ...enemy, ...banned]);
   const pick = (ids) => ids.map((id) => byId.get(id)).filter(Boolean);
-  // своя позиция уже занята тобой, союзники делят остальные
-  const allyPos = assignPositions(pick(ally), stats, role ? { me: role } : {});
-  const enemyPos = assignPositions(pick(enemy), stats);
+  // пока твой герой не выбран, твоя позиция свободна для тебя, а союзники делят остальные
+  const allyFixed = cleanFixed(fixed, ally);
+  const waiting = role && ally.length < 5 && !Object.values(allyFixed).includes(role);
+  const allyPos = assignPositions(pick(ally), stats, waiting ? { ...allyFixed, me: role } : allyFixed);
+  const enemyPos = assignPositions(pick(enemy), stats, cleanFixed(fixed, enemy));
+  const rivals = role ? pick(enemy).filter((h) => LANE_ENEMY[role].includes(enemyPos[h.id])) : [];
   const enemyOpen = [1, 2, 3, 4, 5].filter((p) => !Object.values(enemyPos).includes(p));
   const shares = new Map(heroes.map((h) => [h.id, roleShare(h, stats)]));
 
@@ -152,7 +206,7 @@ export function recommend({ heroes, stats, ally, enemy, banned, role, only }) {
 
   return heroes
     .filter((h) => !taken.has(h.id) && (!only || only.has(h.id)) && stats.ids.includes(h.id))
-    .filter((h) => !role || shares.get(h.id)[role - 1] >= 0.12)
+    .filter((h) => !role || shares.get(h.id)[role - 1] >= 0.05)
     .map((h) => {
       const meta = stats.base(h.id) - 0.5;
       const friends = ally.map((id) => {
@@ -167,8 +221,11 @@ export function recommend({ heroes, stats, ally, enemy, banned, role, only }) {
       const threats = likely.filter((x) => x.id !== h.id).map((x) => ({ id: x.id, value: stats.vs(h.id, x.id) })).sort((a, b) => a.value - b.value).slice(0, 5);
       const risk = threats.length ? (threats.reduce((t, x) => t + x.value, 0) / threats.length) * 0.5 * Math.min(1, (5 - enemy.length) / 3) : 0;
       const sum = (list) => list.reduce((t, x) => t + x.value, 0);
-      const parts = { meta, friends: sum(friends), foes: sum(foes), risk };
-      return { hero: h, friends: friends.sort((a, b) => b.value - a.value), foes: foes.sort((a, b) => b.value - a.value), threats, parts, score: meta + parts.friends + parts.foes + risk };
+      // линия важна, но игру целиком не решает, поэтому берём часть её перевеса
+      const lane = rivals.length ? rivals.reduce((t, e) => t + (lanePower(h) - lanePower(e)) * 0.011 + ((ranged(h) ? 1 : 0) - (ranged(e) ? 1 : 0)) * 0.006, 0) / rivals.length * 0.5
+        : role ? (lanePower(h) - 3) * 0.003 : 0;
+      const parts = { meta, friends: sum(friends), foes: sum(foes), lane, risk };
+      return { hero: h, friends: friends.sort((a, b) => b.value - a.value), foes: foes.sort((a, b) => b.value - a.value), threats, rivals, parts, score: meta + parts.friends + parts.foes + lane + risk };
     })
     .sort((a, b) => b.score - a.score);
 }
@@ -315,8 +372,6 @@ export const FIGHT = Object.fromEntries(RAW.trim().split("\n").map((line) => {
   const [role, time, combo, flags] = rest.split("|");
   return [name, { role, time, combo: combo.split(" "), flags }];
 }));
-export const shortName = (hero) => String(hero.name || "").replace("npc_dota_hero_", "");
-
 export function comboOf(hero, abilities, items) {
   const short = shortName(hero);
   return (FIGHT[short]?.combo || []).map((key) => {
@@ -427,20 +482,18 @@ export function buildPlan({ allies, enemies, stats, durations = {} }) {
   const target = targets[0]?.hero, avoid = targets.length > 2 ? targets[targets.length - 1].hero : null;
   const danger = theirs.filter((h) => f(h).role === "i").slice(0, 2);
 
-  const lane = (name, us, them) => {
+  const lanes = LANES.map(({ name, us, them }) => {
     const a = us.map((p) => at(allies, p)).filter(Boolean), b = them.map((p) => at(enemies, p)).filter(Boolean);
-    if (!a.length || !b.length) return null;
-    const value = a.reduce((t, h) => t + b.reduce((u, e) => u + edge(h, e), 0), 0) / (a.length * b.length);
-    const state = value > 0.003 ? "good" : value < -0.003 ? "bad" : "even";
+    const m = laneMatch(a, b, stats);
+    if (!m) return null;
     const kill = a.find((h) => has(h, "a"));
     return {
-      name, us: a, them: b, state,
-      text: state === "good" ? `Давите с первых уровней${kill ? `, ${kill.localized_name} ищет убийство` : ""}. Забирайте башню и помогайте соседней линии.`
-        : state === "bad" ? "Не разменивайтесь. Главное получать опыт и не умирать, добивать можно под башней."
+      name, us: a, them: b, state: m.state,
+      text: m.state === "good" ? `Давите с первых уровней: ${m.strong.a.localized_name} сильнее ${m.strong.b.localized_name} в начале${kill ? `, ${kill.localized_name} ищет убийство` : ""}. Забирайте башню и помогайте соседней линии.`
+        : m.state === "bad" ? `Не разменивайтесь, особенно ${m.weak.a.localized_name} против ${m.weak.b.localized_name}. Главное получать опыт и не умирать, добивать можно под башней.`
         : "Равная линия. Решат стаки, руны и помощь с соседней линии.",
     };
-  };
-  const lanes = [lane("Лёгкая линия", [1, 5], [3, 4]), lane("Центр", [2], [2]), lane("Сложная линия", [3, 4], [1, 5])].filter(Boolean);
+  }).filter(Boolean);
 
   const push = mine.filter((h) => has(h, "t")), clear = mine.filter((h) => has(h, "w")), hold = mine.filter((h) => has(h, "g")), hunters = mine.filter((h) => has(h, "a"));
   const theirPush = theirs.filter((h) => has(h, "t"));
@@ -477,7 +530,7 @@ export function buildPlan({ allies, enemies, stats, durations = {} }) {
     },
   ];
 
-  const LANES = { 1: "лёгкая линия", 2: "центр", 3: "сложная линия", 4: "сложная линия и помощь", 5: "лёгкая линия с керри" };
+  const PLACES = { 1: "лёгкая линия", 2: "центр", 3: "сложная линия", 4: "сложная линия и помощь", 5: "лёгкая линия с керри" };
   const cards = allies.map(({ hero, pos }) => {
     const rows = theirs.map((e) => ({ e, v: edge(hero, e) })).sort((a, b) => b.v - a.v);
     const role = f(hero).role;
@@ -492,7 +545,7 @@ export function buildPlan({ allies, enemies, stats, durations = {} }) {
       : pos === 4 ? "С 4-й минуты ходи между линиями, стакай и ставь варды там, куда идёте."
       : "Держи керри живым на линии, потом варды и дым. Твоя смерть дешевле смерти кора.";
     return {
-      hero, pos, lane: LANES[pos], fight, phase,
+      hero, pos, lane: PLACES[pos], fight, phase,
       good: rows[0] && rows[0].v > 0.002 ? rows[0].e : null,
       bad: rows.length && rows[rows.length - 1].v < -0.002 ? rows[rows.length - 1].e : null,
       strong: { e: "силён рано", m: "силён в середине", l: "силён поздно" }[f(hero).time],
