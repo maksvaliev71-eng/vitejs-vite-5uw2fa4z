@@ -41,10 +41,10 @@ function inGroup(m, support, guess) {
 /* Позиция каждой игры и откуда она известна: "you" указал игрок, "match" посчитано по всем десяти игрокам,
    "lane" по линии и вардам, "guess" по фарму и составу, null непонятно. */
 export function withPositions(list, { manual = {}, known = () => null, guessOf = () => null, hint = null }) {
-  return list.map((m) => {
+  return list.map((row) => {
+    const exact = known(row), m = exact ? { ...row, trades: exact.trades, part: exact.part, wards: exact.wards } : row;
     const own = manual[m.match_id];
     if (own) return { ...m, pos: own, posBy: "you" };
-    const exact = known(m);
     if (exact?.pos) return { ...m, pos: exact.pos, posBy: "match" };
     const guess = guessOf(m);
     if (exact) return { ...m, pos: inGroup(m, exact.support, guess), posBy: "match" };
@@ -77,7 +77,7 @@ const minutes = (m) => m.duration / 60;
 const CHECKS = {
   deaths: {
     // поддержка умирает чаще коров, для неё граница мягче
-    bad: (m) => (m.deaths == null ? null : m.deaths >= minutes(m) / (m.pos >= 4 ? 4 : 5) && m.deaths >= 6),
+    bad: (m) => { const lost = m.deaths - (m.trades || 0); return m.deaths == null ? null : lost >= minutes(m) / (m.pos >= 4 ? 4 : 5) && lost >= 6; },
     text: (r) => ({ title: "Лишние смерти", text: `Слишком много смертей в ${r.bad} из ${r.known} игр. В среднем ${n1(r.avg((m) => m.deaths))} за игру.`, action: "Перед каждым выходом с линии спроси себя, видно ли трёх врагов на карте. Если нет, бей крипов у своей башни.", target: Math.max(4, Math.round(r.avg(minutes) / 6.5)) }),
   },
   lane: {
@@ -176,31 +176,51 @@ export function goalProgress(goal, matches) {
   return { played: after.length, done: after.filter((m) => metric.ok(m, goal.target)).length, results: after.map((m) => metric.ok(m, goal.target)), text: metric.goal(goal.target) };
 }
 
-/* Оценка игры на герое по всем матчам, 1–10. Та же идея, что в разборе матча, но без участия в убийствах:
-   в общей истории нет счёта команды. Каждая игра оценивается отдельно, потом берётся среднее. */
-const mean = (list) => { const x = list.filter((v) => v != null); return x.length ? x.reduce((a, b) => a + b, 0) / x.length : null; };
+/* Одна формула оценки, 1–10, для матча и для героя. В матче она считается по одной игре,
+   на герое — по каждой доступной, потом берётся среднее. Если показатель неизвестен
+   (нет реплея — нет вардов), его вес делят остальные. */
+const mean = (list) => { const x = list.filter((v) => v != null && !Number.isNaN(v)); return x.length ? x.reduce((a, b) => a + b, 0) / x.length : null; };
+const WEIGHTS = { core: { bench: 0.5, part: 0.25, alive: 0.25 }, support: { bench: 0.25, part: 0.35, alive: 0.2, wards: 0.2 } };
+
+/* когда у команды всего несколько убийств, доля участия ничего не доказывает */
+export const partOf = (own, team) => Math.min(1, (own + 4) / (team + 10) / 0.75);
+
+/* g: support, minutes, показатели в минуту, deaths без удачных разменов, part 0..1 или null, wards штук или null.
+   table — обычные показатели игроков на этом герое в этой роли; spare — запасные доли из самого матча. */
+export function gradeGame(g, table, spare = {}) {
+  const at = (key, value) => (table ? percentileOf(table[key], value) : null) ?? spare[key] ?? null;
+  const farm = mean(g.support ? [at("xp_per_min", g.xpm)] : [at("gold_per_min", g.gpm), at("xp_per_min", g.xpm), at("last_hits_per_min", g.lh)]);
+  const fight = mean([at("hero_damage_per_min", g.damage), at("kills_per_min", g.kills / g.minutes), g.support ? null : at("tower_damage", g.tower)]);
+  const bench = farm == null || fight == null ? farm ?? fight : g.support ? (farm + 2 * fight) / 3 : (farm + fight) / 2;
+  const alive = 1 - Math.min(1, (Math.max(0, g.deaths) / g.minutes) * 40 / 12);
+  const wards = g.support && g.wards != null ? Math.min(1, g.wards / (g.minutes * 0.6)) : null;
+  const values = { bench, part: g.part, alive, wards };
+  let sum = 0, weight = 0;
+  Object.entries(WEIGHTS[g.support ? "support" : "core"]).forEach(([key, w]) => { if (values[key] != null) { sum += w * values[key]; weight += w; } });
+  return { support: g.support, farm, fight, bench, part: g.part, alive, wards, score: 1 + 9 * (sum / weight) };
+}
+
 export function scoreHero(list, tables) {
   if (!tables || !list?.length) return null;
   const games = list.map((m) => {
-    const minutes = (m.duration || 0) / 60;
-    const support = m.pos >= 4, table = support ? tables.support : tables.core;
+    const minutes = (m.duration || 0) / 60, support = m.pos >= 4, table = support ? tables.support : tables.core;
     if (minutes < 10 || !m.pos || !table) return null;
-    const at = (key, value) => percentileOf(table[key], value);
-    const farm = mean(support ? [at("xp_per_min", m.xp_per_min)] : [at("gold_per_min", m.gold_per_min), at("xp_per_min", m.xp_per_min), at("last_hits_per_min", m.farm)]);
-    const fight = mean([at("hero_damage_per_min", m.damage), at("kills_per_min", (m.kills || 0) / minutes), support ? null : at("tower_damage", m.tower_damage)]);
-    if (farm == null || fight == null) return null;
-    const alive = 1 - Math.min(1, ((m.deaths || 0) / minutes) * 40 / 12);
-    const wards = support && m.purchase_ward_observer != null ? Math.min(1, m.purchase_ward_observer / (minutes * 0.25)) : null;
-    const x = wards != null ? 0.25 * farm + 0.3 * fight + 0.25 * alive + 0.2 * wards : 0.35 * farm + 0.35 * fight + 0.3 * alive;
-    return { won: m.won, support, farm, fight, alive, wards, score: 1 + 9 * x };
-  }).filter(Boolean);
+    const bought = m.lane_role ? (m.purchase_ward_observer || 0) + (m.purchase_ward_sentry || 0) : null;
+    const row = {
+      support, minutes, gpm: m.gold_per_min, xpm: m.xp_per_min, lh: m.farm, damage: m.damage, kills: m.kills || 0, tower: m.tower_damage,
+      deaths: (m.deaths || 0) - (m.trades || 0), part: m.part ?? null, wards: m.wards ?? bought,
+    };
+    // динамику считаем одинаково для проверенных и непроверенных игр, иначе она врёт
+    return { won: m.won, full: m.part != null, plain: gradeGame({ ...row, deaths: m.deaths || 0, part: null }, table).score, ...gradeGame(row, table) };
+  }).filter((g) => g && g.bench != null);
   if (games.length < 3) return null;
   const of = (part, key = "score") => mean(part.map((g) => g[key]));
   const won = games.filter((g) => g.won), lost = games.filter((g) => !g.won);
+  const same = games.every((g) => g.full) ? "score" : "plain";
   return {
-    games: games.length, supports: games.filter((g) => g.support).length, score: of(games),
-    recent: games.length >= 20 ? of(games.slice(-10)) : null, before: games.length >= 20 ? of(games.slice(0, -10)) : null,
+    games: games.length, full: games.filter((g) => g.full).length, supports: games.filter((g) => g.support).length, score: of(games),
+    recent: games.length >= 20 ? of(games.slice(-10), same) : null, before: games.length >= 20 ? of(games.slice(0, -10), same) : null,
     won: won.length >= 3 ? of(won) : null, lost: lost.length >= 3 ? of(lost) : null,
-    parts: [["Фарм и опыт", of(games, "farm")], ["Урон и убийства", of(games, "fight")], ["Выживание", of(games, "alive")], ["Варды", of(games, "wards")]].filter((x) => x[1] != null),
+    parts: [["Фарм и опыт", of(games, "farm")], ["Урон и убийства", of(games, "fight")], ["Участие в убийствах", of(games, "part")], ["Выживание", of(games, "alive")], ["Варды", of(games, "wards")]].filter((x) => x[1] != null),
   };
 }

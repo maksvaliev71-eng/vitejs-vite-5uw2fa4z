@@ -4,6 +4,7 @@
 // Источник — открытый SQL-доступ OpenDota. Ответ хранится в сети Vercel сутки, поэтому
 // к OpenDota уходит всего несколько запросов в день, сколько бы людей ни открыло сайт.
 //   /api/pairs?part=0..3      очередной кусок свежих матчей (около 80 тысяч)
+//   /api/pairs?part=bench&hero=1&role=core  обычные показатели героя в роли
 //   /api/pairs?part=roles     на каких позициях играют героев (по разобранным матчам)
 
 export const config = { maxDuration: 60 };
@@ -72,9 +73,19 @@ export function packPairs(vsRows, withRows) {
 }
 
 export default async function handler(req, res) {
-  const part = new URL(req.url, "http://localhost").searchParams.get("part") || "0";
+  const query = new URL(req.url, "http://localhost").searchParams;
+  const part = query.get("part") || "0";
   const day = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=259200";
   try {
+    if (part === "bench") {
+      const hero = query.get("hero") || "", role = query.get("role") || "";
+      if (!/^\d{1,3}$/.test(hero) || !["core", "support"].includes(role)) return send(res, 400, { error: "Неверный параметр" });
+      const r = await fetch(`https://api.opendota.com/api/benchmarks?hero_id=${hero}&role=${role}`, { signal: AbortSignal.timeout(10000), headers: { "User-Agent": "DraftHex (+https://draft-hex-dota.ru)" } });
+      if (!r.ok) throw new Error(`OpenDota HTTP ${r.status}`);
+      const { result } = await r.json();
+      if (!Array.isArray(result?.gold_per_min) || !result.gold_per_min.some((x) => x.value)) throw new Error("Нет показателей");
+      return send(res, 200, { result }, day);
+    }
     if (part === "roles") {
       const since = Math.floor(Date.now() / 86400000) * 86400 - 120 * 86400;
       const roles = {};

@@ -134,6 +134,29 @@ export function fightFacts(fight, nameOf, mine = null) {
 
 /* Оценка драки для одного игрока: заголовок, факты и совет, собранные из того, что в ней было.
    info: missedItems, skills — ненажатое; itemName, abilityName — названия (или null, если справочника нет). */
+/* Удачный размен: игрок погиб, но успел нажать кнопки, и его команда убила больше, чем потеряла.
+   Такая смерть не ошибка. Кто именно начал драку, данные не показывают, поэтому этого не утверждаем. */
+export function goodTrade(fight, i) {
+  const us = i < 5 ? fight.radiant : fight.dire, them = i < 5 ? fight.dire : fight.radiant;
+  const row = us.all.find((r) => r.i === i);
+  if (!row || !(row.f.deaths > 0) || them.deaths <= us.deaths) return null;
+  const keys = Object.keys(row.f.ability_uses || {}).filter(isCombatKey), items = Object.keys(row.f.item_uses || {}).filter((k) => !/ward|tpscroll|travel|tango|flask|clarity|dust|smoke/.test(k));
+  return keys.length + items.length > 0 ? { us: us.deaths, them: them.deaths, keys } : null;
+}
+
+/* Сколько удачных разменов у каждого из десяти игроков и когда они были. */
+const tradeCache = new WeakMap();
+export function tradesOf(match, npcOf) {
+  if (tradeCache.has(match)) return tradeCache.get(match);
+  const out = (match.players || []).map(() => []);
+  if (out.length === 10) (match.teamfights || []).forEach((tf) => {
+    const fight = readFight(match, tf, npcOf);
+    out.forEach((list, i) => { if (goodTrade(fight, i)) list.push({ start: tf.start, end: tf.end }); });
+  });
+  tradeCache.set(match, out);
+  return out;
+}
+
 export function judgeFight(fight, me, nameOf, info) {
   const mine = me < 5, us = mine ? fight.radiant : fight.dire, them = mine ? fight.dire : fight.radiant;
   const row = us.all.find((r) => r.i === me);
@@ -171,7 +194,12 @@ export function judgeFight(fight, me, nameOf, info) {
   const guard = killerKeys.length ? `Он применил ${killerKeys.join(" и ")}: не подходи, пока это не потрачено.` : n < m ? `Вас было ${n} против ${m}: в меньшинстве первым не заходи.`
     : before < -1500 ? "Вы отставали: держись за спинами своих и у башни." : share < 10 ? "Ты упал, не успев подраться: заходи вторым, после того кто крепче." : `Урон ты дал, но стоял слишком близко. Держи дистанцию от ${killer}.`;
   let title, tip;
-  if (noBkb) {
+  const trade = goodTrade(fight, me);
+  if (trade) {
+    const pressed = info.abilityName ? trade.keys.map(info.abilityName).filter(Boolean).slice(0, 2) : [];
+    title = `Удачный размен: ${trade.us} на ${trade.them}`;
+    tip = `${pressed.length ? `Ты нажал ${pressed.join(" и ")}` : "Ты успел нажать кнопки"}, и команда убила больше, чем потеряла. Такая смерть не ошибка.${gained.length ? ` И сразу забрали: ${gained[0].text}.` : fight.ended ? "" : " Дальше команда должна забрать объект, пока враги мертвы."}`;
+  } else if (noBkb) {
     title = "BKB остался в кармане";
     tip = `Больше всего урона у них дал ${nameOf(danger.i)}. Жми Black King Bar на входе, а не когда тебя уже держат.`;
   } else if (first) {
@@ -221,5 +249,5 @@ export function judgeFight(fight, me, nameOf, info) {
       : before < -1500 ? "Вы отставали, поэтому ровный размен вам на руку. Тяните время и фармите."
       : share >= 35 ? `Ты дал ${share}% урона. Без тебя эта драка была бы проиграна.` : "Силы равны. Решит, у кого лучше обзор: поставьте вард до следующей драки.";
   }
-  return { title, tip, facts, place, share, first, noBkb, took, died, swing, killer, us, them, deaths: fight.deaths, gained, gave };
+  return { title, tip, facts, trade, place, share, first, noBkb, took, died, swing, killer, us, them, deaths: fight.deaths, gained, gave };
 }

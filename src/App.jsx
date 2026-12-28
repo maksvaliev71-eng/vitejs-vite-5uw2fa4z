@@ -13,8 +13,8 @@ import { CAMERA_SPAN, CAMERA_TOP, canReadScreen, canUseCamera, useDraftReader } 
 import { createPortal } from "react-dom";
 import { checkPlan, compareToNorm, habitsOf, matchMistakes, partyReport } from "./learn.js";
 import { LESSONS } from "./lessons.js";
-import { buildingsAt, fightFacts, isCombatKey, judgeFight, mapX, mapY, readFight, wardsAt } from "./fights.js";
-import { HERO_FIELDS, analyzeHero, farmProblem, goalProgress, percentileOf, prepareMatches, scoreHero, withPositions } from "./heroStats.js";
+import { buildingsAt, fightFacts, goodTrade, isCombatKey, tradesOf, judgeFight, mapX, mapY, readFight, wardsAt } from "./fights.js";
+import { HERO_FIELDS, analyzeHero, farmProblem, goalProgress, gradeGame, partOf, percentileOf, prepareMatches, scoreHero, withPositions } from "./heroStats.js";
 
 /* ---------- shared design tokens ---------- */
 
@@ -116,13 +116,32 @@ function warmArt(hero) {
 
 const seenArt = new Set();
 
+/* Фон героя: соты, которые светятся за спиной цветом его атрибута. */
+const COMB_TONE = { agi: ["#35D399", "#101A1B"], str: ["#F0505F", "#1B1318"], int: ["#4C9DF5", "#10182A"], all: ["#E3B04B", "#1B1814"] };
+const combs = {};
+function combOf(attr) {
+  const key = COMB_TONE[attr] ? attr : "all";
+  if (combs[key]) return combs[key];
+  const [light, dark] = COMB_TONE[key], r = 44, w = r * Math.sqrt(3), size = r - 3, side = (size * Math.sqrt(3)) / 2;
+  let cells = "";
+  for (let row = 0; row < 10; row += 1) {
+    for (let col = 0; col < 12; col += 1) {
+      const x = col * w + (row % 2 ? w / 2 : 0) - 20, y = row * r * 1.5 - 14;
+      const near = Math.max(0, 1 - Math.hypot(x - 390, (y - 265) * 1.15) / 410), spark = ((col * 37 + row * 91) % 7) / 6;
+      cells += `<path d="M${x.toFixed(1)} ${(y - size).toFixed(1)}l${side.toFixed(1)} ${size / 2}v${size}l-${side.toFixed(1)} ${size / 2}-${side.toFixed(1)}-${size / 2}v-${size}z" fill="${light}" fill-opacity="${(0.03 + near * (0.16 + 0.5 * spark * spark)).toFixed(2)}"/>`;
+    }
+  }
+  combs[key] = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 560" stroke="#3A4857" stroke-opacity=".5" stroke-width="1.5"><path d="M0 0H780V560H0z" fill="${dark}"/>${cells}</svg>`)}")`;
+  return combs[key];
+}
+
 function HeroArt({ hero }) {
   const [seen] = useState(() => seenArt.has(hero?.id));
   const [ready, setReady] = useState(seen);
   const [step, setStep] = useState(() => (resizeFails > 2 ? 1 : 0)); // 0 сжатая, 1 напрямую, 2 нет картинки
   if (!hero) return <span className="ha" />;
   return (
-    <div className={`ha${ready ? " on" : ""}${seen ? " seen" : ""}`} role="img" aria-label={hero.localized_name}>
+    <div className={`ha${ready ? " on" : ""}${seen ? " seen" : ""}`} role="img" aria-label={hero.localized_name} style={{ backgroundImage: combOf(hero.primary_attr) }}>
       {step < 2 ? <img className="ha-full" src={step ? renderUrl(hero) : resized(renderUrl(hero), 640)} alt="" decoding={seen ? "sync" : "async"} onLoad={() => { seenArt.add(hero.id); setReady(true); }} onError={() => { if (!step) resizeFails += 1; setStep(step + 1); }} />
         : <HeroIcon hero={hero} />}
     </div>
@@ -1044,7 +1063,7 @@ function App() {
         .nav-sub .on::before { content: ""; position: absolute; left: -8px; width: 14px; height: 16px; background: #35D399; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
         .nav-patch { margin: 22px 12px 0; font-size: 14px; color: #9AA6B3; }
         .nav-patch button { display: block; min-height: 32px; padding: 0; border: 0; background: transparent; color: #35D399; font-size: 14px; cursor: pointer; }
-        .ha { display: block; position: relative; overflow: hidden; width: 100%; height: 100%; background: #202B36 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 115'%3E%3Cpath d='M50 0 100 28.700V86.300L50 115 0 86.300V28.700Z' fill='%232A3744'/%3E%3C/svg%3E") center / auto 128% no-repeat; }
+        .ha { display: block; position: relative; overflow: hidden; width: 100%; height: 100%; background: #171F28 center / max(100%, 460px) auto no-repeat; }
         .ha > :first-child:not(.ha-full) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
         .ha-full { position: absolute; left: 50%; top: -5%; width: auto; max-width: none; height: 160%; transform: translateX(-50%); opacity: 0; transition: opacity .2s; }
         .ha.on .ha-full { opacity: 1; } .ha.seen .ha-full { transition: none; }
@@ -2251,13 +2270,13 @@ function HomeTab({ heroes, setTab, onOpenHero, steamId, onOpenMatch }) {
   }, [accountId, recent, fresh]);
   const cards = mine.length ? mine : topMeta.slice(0, 3);
   const waiting = Boolean(accountId) && !row && recent.loading;
-  const axe = !waiting && (!row || row.hero_id === 2);
+  const axe = !waiting && !row;
 
   return (
     <div>
       <section className="hero-band">
         <svg className="hero-band-bg" aria-hidden="true" viewBox="0 0 1140 440" preserveAspectRatio="xMaxYMid slice">
-          <path d="M620 0h520v440H366z" fill="#20A978" />
+          <path d="M620 0h520v440H366z" fill={hero ? { str: "#B8434D", int: "#2F6FB8", agi: "#20A978" }[hero.primary_attr] || "#B0852F" : "#20A978"} />
           <path d="M960 0h180v440H706z" fill="#17795A" />
         </svg>
         {axe ? !artFailed && <img className="hero-band-art" src="/axe.svg" alt="" onError={() => setArtFailed(true)} /> : hero && <div className="hero-band-pic"><HeroArt key={hero.id} hero={hero} /></div>}
@@ -4193,13 +4212,21 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
   }, [games.list, mineManual, known, hint, heroId, heroes]);
   const unsure = (list || []).filter((m) => m.posBy !== "you" && m.posBy !== "match");
 
+  const toCheck = (list || []).filter((m) => (known[m.match_id] ? known[m.match_id].length < 61 : true)); // старые записи без разменов тоже проверяем
+
   async function checkPositions() {
-    const queue = [...unsure].reverse().slice(0, 40);
+    const queue = [...toCheck].reverse().slice(0, 40);
+    let abilities = null;
     for (let i = 0; i < queue.length && alive.current; i += 1) {
       setCheck({ done: i, all: queue.length });
+      if (!abilities) { const [catalog, ids] = await Promise.all([getAbilitiesCatalog().catch(() => null), getAbilityIds().catch(() => null)]); abilities = { catalog: ids ? catalog : null, ids }; }
       try {
         const r = await rateLimitedFetch(`https://api.opendota.com/api/matches/${queue[i].match_id}`);
-        if (r.ok) rememberPositions(await r.json());
+        if (r.ok) {
+          const match = await r.json();
+          rememberPositions(match);
+          await loadMistakes(queue[i], accountId, heroes, abilities, match);
+        }
       } catch { /* этот матч останется с прежней позицией */ }
       if (i % 5 === 4 && alive.current) setKnown(readStore(POS_KEY));
     }
@@ -4238,7 +4265,16 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
     ["Урон по героям", percentileOf(table.hero_damage_per_min, part.damage), num(part.damage, 0)],
     ["Урон по башням", percentileOf(table.tower_damage, part.tower), num(part.tower, 0)],
   ].filter((x) => x[1] != null) : [];
-  const grade = useMemo(() => (ready ? scoreHero(result.list, { core: bench.core.table, support: bench.support.table }) : null), [ready, result, bench]);
+  const [base, setBase] = useState({ id: null });
+  useEffect(() => {
+    if (!heroId) return undefined;
+    let cancelled = false;
+    Promise.all([loadBench(heroId, "core"), loadBench(heroId, "support")]).then(([core, support]) => { if (!cancelled) setBase({ id: heroId, core, support }); });
+    return () => { cancelled = true; };
+  }, [heroId]);
+  const grade = useMemo(() => (result?.games > 0 && base.id === heroId ? scoreHero(result.list, base) : null), [result, base, heroId]);
+  /* Те же проверки, что в разборе матча и в «Моих ошибках», но по всем проверенным играм на герое. */
+  const repeated = useMemo(() => habitsOf((result?.list || []).map((m) => readLocalCache(`dw_hb3_${accountId}_${m.match_id}`, TAG_TTL_MS)).filter(Boolean)).repeated, [result, known, accountId]);
   const tone = (v) => (v >= 7 ? "#35D399" : v < 4.5 ? "#F06B75" : "#F1F4F7");
 
   function saveGoal(next) {
@@ -4335,7 +4371,7 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
             </div>
             <p>{unsure.length === 0 ? "Позиции всех игр проверены." : <>Точно известна позиция в {games.list.length - unsure.length} из {games.list.length} игр, в остальных сайт судит по вардам, фарму и составу{unknown > 0 ? `, а ${unknown} пока непонятны` : ""}. Ошибку можно исправить в списке последних игр внизу.</>}</p>
             {check ? <p role="status">Проверяю матчи: {check.done} из {check.all}</p>
-              : unsure.length > 0 && <button style={styles.tourGo} onClick={checkPositions}>Проверить {Math.min(40, unsure.length)} {plural(Math.min(40, unsure.length), "матч", "матча", "матчей")} точно</button>}
+              : toCheck.length > 0 && <button style={styles.tourGo} onClick={checkPositions}>Проверить {Math.min(40, toCheck.length)} {plural(Math.min(40, toCheck.length), "матч", "матча", "матчей")} точно</button>}
           </section>
 
           <div className="pf-totals">
@@ -4360,7 +4396,7 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
                 {grade.won != null && <div><div className="pf-num">{num(grade.won)}</div><span>в победах</span></div>}
                 {grade.lost != null && <div><div className="pf-num">{num(grade.lost)}</div><span>в поражениях</span></div>}
               </div>
-              <p className="pf-note">Среднее по {grade.games} {plural(grade.games, "игре", "играм", "играм")}: кор {grade.games - grade.supports}, поддержка {grade.supports}. Фарм и урон сравниваются с {own ? "игроками твоего ранга" : "игроками всех рангов"} на этом герое в той же роли, смерти и варды оцениваются по правилам сайта. Игры с непонятной позицией не считаются. Участие в убийствах сюда не входит, поэтому оценка матча в его разборе может отличаться.</p>
+              <p className="pf-note">Формула та же, что в разборе матча, здесь среднее по {grade.games} {plural(grade.games, "игре", "играм", "играм")}: кор {grade.games - grade.supports}, поддержка {grade.supports}. Сравнение с другими игроками на этом герое в той же роли. {grade.full < grade.games ? `Участие в убийствах и удачные размены видны только в проверенных играх, их ${grade.full}: проверь остальные, и оценка станет точнее.` : "Все игры проверены."}</p>
             </section>
           )}
 
@@ -4392,6 +4428,19 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
               </>
             )}
           </section>
+
+          {repeated.length > 0 && (
+            <section style={styles.panel}>
+              <h2 className="pf-h">Что повторяется в матчах</h2>
+              {repeated.slice(0, 4).map((r) => (
+                <div className="hb-row" key={r.key}>
+                  <h3>{MISTAKES[r.key].title}<span className="pf-num">{r.hits} из {r.known}</span></h3>
+                  <p style={{ margin: "0 0 10px", color: "#9AA6B3" }}>{MISTAKES[r.key].rule}</p>
+                  <Lesson id={r.key} />
+                </div>
+              ))}
+            </section>
+          )}
 
           {problems.length > 1 && (
             <section style={styles.panel}>
@@ -4482,7 +4531,7 @@ const MISTAKES = {
   deaths: { title: "Слишком много смертей", rule: "Смерть чаще, чем раз в пять минут, для поддержки раз в четыре." },
   fights: { title: "Мало участия в драках", rule: "Меньше 40% убийств команды прошли с тобой, для керри меньше 30%." },
   farm: { title: "Мало крипов", rule: "Кор добил меньше крипов, чем в 70% других игр на этом герое." },
-  first: { title: "Умираешь первым в драке", rule: "Две драки и больше, где ты погиб раньше союзников." },
+  first: { title: "Умираешь первым в драке", rule: "Две драки и больше, где ты погиб первым и размен не окупился." },
   absent: { title: "Драки проиграны без тебя", rule: "Две проигранные драки и больше, где тебя не было." },
   skills: { title: "Способности не нажаты", rule: "Три способности и больше остались неиспользованными в драках. Часть могла быть на перезарядке." },
   bkb: { title: "BKB не нажат перед смертью", rule: "Предмет был, а в драке со смертью его не нажали." },
@@ -4496,12 +4545,12 @@ const MISTAKES = {
 const HABIT_GAMES = 20;
 
 /* Сводка по одному матчу. Весь матч весит много, поэтому храним только выводы. */
-async function loadMistakes(row, accountId, heroes, abilities) {
-  const key = `dw_hb2_${accountId}_${row.match_id}`;
+async function loadMistakes(row, accountId, heroes, abilities, given = null) {
+  const key = `dw_hb3_${accountId}_${row.match_id}`;
   const saved = readLocalCache(key, TAG_TTL_MS);
-  if (saved && (saved.parsed || readLocalCache(key, 30 * 60 * 1000))) return saved;
+  if (!given && saved && (saved.parsed || readLocalCache(key, 30 * 60 * 1000))) return saved;
   const known = matchDetailCache.has(String(row.match_id));
-  const match = await fetchMatchDetail(row.match_id);
+  const match = given || await fetchMatchDetail(row.match_id);
   if (!known) matchDetailCache.delete(String(row.match_id));
   const i = (match.players || []).findIndex((p) => String(p.account_id) === String(accountId) || p.player_slot === row.player_slot);
   if (i < 0 || !(match.duration > 600)) return null;
@@ -4570,7 +4619,7 @@ function HabitsTab({ heroes, steamId, onOpenMatch }) {
   const askedCount = useAskedCount(fresh.map((m) => m.id));
   if (!accountId) return <NeedSteam title="Мои ошибки" text="Сайт посмотрит твои последние 20 матчей и покажет ошибки, которые повторяются. Одна плохая игра ничего не значит, а привычка видна сразу." />;
   function refreshRaw() {
-    raw.forEach((m) => { try { localStorage.removeItem(`dw_hb2_${accountId}_${m.id}`); } catch { /* не критично */ } });
+    raw.forEach((m) => { try { localStorage.removeItem(`dw_hb3_${accountId}_${m.id}`); } catch { /* не критично */ } });
     setRun((n) => n + 1);
   }
 
@@ -4878,7 +4927,7 @@ function PlanCheck({ match, me, heroById, itemCatalog }) {
     const allies = side(true), enemies = side(false);
     if (allies.length < 5 || enemies.length < 5) return [];
     const plan = buildPlan({ allies, enemies, stats });
-    return checkPlan({ match, me, plan, timings: timings || [], positions, heroById, itemName: (key) => itemCatalog?.items?.[key]?.dname || key.replace(/_/g, " ") });
+    return checkPlan({ match, me, trades: tradesOf(match, (i) => heroById(match.players[i]?.hero_id)?.name)[me], plan, timings: timings || [], positions, heroById, itemName: (key) => itemCatalog?.items?.[key]?.dname || key.replace(/_/g, " ") });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match, me, stats, timings, itemCatalog]);
 
@@ -6607,8 +6656,14 @@ function rememberPositions(match) {
     if (!match?.match_id || match.players?.length !== 10) return;
     const list = positionsOf(match);
     if (list.some((v) => !v)) return;
+    const trades = tradesOf(match, (i) => knownHeroes.get(match.players[i]?.hero_id)?.name);
     const store = readStore(POS_KEY);
-    store[match.match_id] = (match.players.every((p) => p.lane_role) ? "p" : "u") + match.players.map((p, i) => [p.player_slot, list[i]]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).join("");
+    const two = (v) => (v == null ? "--" : String(Math.max(0, Math.min(99, Math.round(v)))).padStart(2, "0"));
+    const rows = match.players.map((p, i) => {
+      const team = match.players.filter((x) => (x.player_slot < 128) === (p.player_slot < 128)).reduce((t, x) => t + (x.kills || 0), 0);
+      return { slot: p.player_slot, pos: list[i], trades: Math.min(9, trades[i].length), part: two(partOf((p.kills || 0) + (p.assists || 0), team) * 99), wards: (p.obs_placed != null || p.sen_placed != null) ? two((p.obs_placed || 0) + (p.sen_placed || 0)) : "--" };
+    }).sort((a, b) => a.slot - b.slot);
+    store[match.match_id] = (match.players.every((p) => p.lane_role) ? "p" : "u") + ["pos", "trades", "part", "wards"].map((k) => rows.map((r) => r[k]).join("")).join("");
     const ids = Object.keys(store);
     if (ids.length > 1500) ids.slice(0, ids.length - 1500).forEach((id) => delete store[id]);
     localStorage.setItem(POS_KEY, JSON.stringify(store));
@@ -6616,8 +6671,10 @@ function rememberPositions(match) {
 }
 function knownPosition(store, m) {
   const row = store[m.match_id];
-  const pos = row && Number(row[1 + (m.player_slot < 128 ? m.player_slot : m.player_slot - 123)]);
-  return pos ? { pos: row[0] === "p" ? pos : null, support: pos >= 4 } : null;
+  const at = m.player_slot < 128 ? m.player_slot : m.player_slot - 123;
+  const pos = row && Number(row[1 + at]);
+  const pair = (from, div = 99) => { const v = row.slice(from + at * 2, from + at * 2 + 2); return /^\d\d$/.test(v) ? Number(v) / div : null; };
+  return pos ? { pos: row[0] === "p" ? pos : null, support: pos >= 4, trades: Number(row[11 + at]) || 0, part: pair(21), wards: pair(41, 1) } : null;
 }
 
 function fetchMatchDetail(matchId) {
@@ -7218,7 +7275,8 @@ function MatchDetail({ matchId, heroes, accountId: ownId, viewSlot = null, onClo
   const ours = viewer ? viewer.player_slot < 128 : true;
   const won = m && m.radiant_win === ours;
   const tag = m && classifyMatch(m);
-  const scores = useMemo(() => (replay && m.players.length === 10 ? rateMatch(m).map((r) => r.score) : null), [m, replay]);
+  const benchReady = useBenchFor(replay ? m : null);
+  const scores = useMemo(() => (replay && benchReady && m.players.length === 10 ? rateMatch(m).map((r) => r.score) : null), [m, replay, benchReady]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const best = useMemo(() => (parsed && me >= 0 ? matchHighlights(m, me, heroById) : null), [m, me, parsed, heroes]);
   const tabs = MATCH_PARTS.filter(([key]) => (key === "time" || key === "gold" ? replay : key === "draft" ? draft.available || parsed : key === "learn" ? viewer : true));
@@ -7509,44 +7567,76 @@ function positionsOf(match) {
     assign(rows.slice(0, 3), [1, 2, 3], (role) => role);
     assign(rows.slice(3), [4, 5], (role) => (role === 1 ? 5 : role === 2 || role === 3 ? 4 : null));
   });
+  const manual = readStore("dw_pos_manual");
+  players.forEach((p, i) => { const own = p.account_id && manual[`${p.account_id}_${match.match_id}`]; if (own) result[i] = own; });
   return result;
 }
 
 /* Оценка 1–10: сравнение с другими играми на этом герое, участие в убийствах,
    смерти, а для поддержки ещё и варды. Это формула сайта, а не официальный рейтинг. */
+const benchTables = new Map();
+/* Обычные показатели героя в роли: сначала наш сервер (ответ хранится сутки), потом OpenDota напрямую. */
+async function loadBench(heroId, role) {
+  const key = `${heroId}_${role}`;
+  if (benchTables.has(key)) return benchTables.get(key);
+  const saved = readLocalCache(`dw_bt_${key}`);
+  let result = saved;
+  if (!saved) {
+    const good = (d) => (Array.isArray(d?.result?.gold_per_min) && d.result.gold_per_min.some((r) => r.value) ? d.result : Promise.reject(new Error("пусто")));
+    const read = (r) => (r.ok ? r.json() : Promise.reject(new Error("network")));
+    result = await fetch(`/api/pairs?part=bench&hero=${heroId}&role=${role}`).then(read).then(good)
+      .catch(() => rateLimitedFetch(`https://api.opendota.com/api/benchmarks?hero_id=${heroId}&role=${role}`).then(read).then(good)).catch(() => null);
+    if (result) {
+      result = Object.fromEntries(["gold_per_min", "xp_per_min", "last_hits_per_min", "hero_damage_per_min", "kills_per_min", "tower_damage"].map((k) => [k, result[k]]));
+      writeLocalCache(`dw_bt_${key}`, result);
+    }
+  }
+  if (result) benchTables.set(key, result);
+  return result;
+}
+/* Оценки показываем, когда таблицы готовы; если ответа долго нет, считаем по запасным данным матча. */
+function useBenchFor(match) {
+  const id = match?.players?.length === 10 ? match.match_id : null;
+  const [ready, setReady] = useState(null);
+  useEffect(() => {
+    if (!id) return undefined;
+    let cancelled = false;
+    const positions = positionsOf(match);
+    const all = Promise.all(match.players.map((p, i) => (p.hero_id ? loadBench(p.hero_id, positions[i] >= 4 ? "support" : "core") : null)));
+    Promise.race([all, new Promise((res) => setTimeout(res, 6000))]).then(() => { if (!cancelled) setReady(id); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  return ready === id && id != null;
+}
+
 function rateMatch(match) {
   const players = match.players || [];
   const positions = positionsOf(match);
+  const trades = tradesOf(match, (i) => knownHeroes.get(players[i]?.hero_id)?.name);
   const minutes = Math.max(1, (match.duration || 0) / 60);
   return players.map((p, i) => {
     const radiant = p.player_slot < 128;
     const teamKills = players.filter((x) => (x.player_slot < 128) === radiant).reduce((t, x) => t + (x.kills || 0), 0);
     const support = positions[i] >= 4;
-    const pct = (key) => p.benchmarks?.[key]?.pct;
-    const keys = support
-      ? ["hero_damage_per_min", "xp_per_min", "kills_per_min"]
-      : ["gold_per_min", "xp_per_min", "hero_damage_per_min", "last_hits_per_min", "kills_per_min", "tower_damage"];
-    const known = keys.map(pct).filter((v) => typeof v === "number");
-    const bench = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 0.5;
-    const part = teamKills ? ((p.kills || 0) + (p.assists || 0)) / teamKills : 0;
-    /* когда у команды всего несколько убийств, доля участия ничего не доказывает */
-    const partScore = Math.min(1, ((p.kills || 0) + (p.assists || 0) + 4) / (teamKills + 10) / 0.75);
-    const alive = 1 - Math.min(1, ((p.deaths || 0) / minutes) * 40 / 12);
+    const own = (p.kills || 0) + (p.assists || 0), part = teamKills ? own / teamKills : 0;
+    const traded = trades[i]?.length || 0, lost = Math.max(0, (p.deaths || 0) - traded);
     const wards = (p.obs_placed || 0) + (p.sen_placed || 0);
-    const wardScore = Math.min(1, wards / (minutes * 0.6));
-    const x = support
-      ? 0.25 * bench + 0.35 * partScore + 0.2 * alive + 0.2 * wardScore
-      : 0.5 * bench + 0.25 * partScore + 0.25 * alive;
+    const g = gradeGame({
+      support, minutes, gpm: p.gold_per_min, xpm: p.xp_per_min, lh: (p.last_hits || 0) / minutes, damage: (p.hero_damage || 0) / minutes,
+      kills: p.kills || 0, tower: p.tower_damage, deaths: lost, part: partOf(own, teamKills), wards: p.obs_placed != null || p.sen_placed != null ? wards : null,
+    }, benchTables.get(`${p.hero_id}_${support ? "support" : "core"}`), Object.fromEntries(Object.entries(p.benchmarks || {}).map(([k, v]) => [k, v?.pct])));
+    const wardScore = g.wards ?? 0.5, bench = g.bench ?? 0.5;
     const facts = [
       { good: part >= 0.6 && teamKills >= 12, bad: part < 0.4 && teamKills >= 12, text: `участие в убийствах ${Math.round(part * 100)}%` },
-      { good: (p.deaths || 0) <= minutes / 10, bad: (p.deaths || 0) >= minutes / 5, text: `смертей ${p.deaths || 0}` },
+      { good: lost <= minutes / 10, bad: lost >= minutes / 5, text: `смертей ${p.deaths || 0}${traded ? `, в удачных разменах ${traded}` : ""}` },
       support
         ? { good: wardScore >= 0.8, bad: wardScore < 0.35, text: `вардов ${wards}` }
         : { good: bench >= 0.65, bad: bench < 0.35, text: `фарм и урон лучше ${Math.round(bench * 100)}% игр` },
     ];
     return {
       i, p, radiant, position: positions[i],
-      score: Math.round((1 + 9 * x) * 10) / 10,
+      score: Math.round(g.score * 10) / 10,
       plus: facts.filter((f) => f.good).map((f) => f.text),
       minus: facts.filter((f) => f.bad).map((f) => f.text),
     };
@@ -7555,10 +7645,11 @@ function rateMatch(match) {
 
 /* Кто вытащил драку и кто подвёл: по убийствам, смертям, урону и лечению в ней. */
 function fightStars(match, tf) {
+  const story = readFight(match, tf, (i) => knownHeroes.get(match.players[i]?.hero_id)?.name);
   const rows = (tf.players || []).map((f, i) => {
     const kills = Object.entries(f.killed || {}).filter(([k]) => k.startsWith("npc_dota_hero_")).reduce((t, [, n]) => t + n, 0);
     const took = (f.damage || 0) > 0 || (f.healing || 0) > 0 || (f.deaths || 0) > 0 || Object.keys(f.ability_uses || {}).some(isCombatKey);
-    const value = kills * 3 + (f.damage || 0) * 0.0006 + (f.healing || 0) * 0.0006 - (f.deaths || 0) * 3 + (f.gold_delta || 0) / 500;
+    const value = kills * 3 + (f.damage || 0) * 0.0006 + (f.healing || 0) * 0.0006 - (f.deaths || 0) * (goodTrade(story, i) ? 1 : 3) + (f.gold_delta || 0) / 500;
     const note = took
       ? [kills && `убийств ${kills}`, f.deaths && "погиб", `урон ${fmtThousands(f.damage || 0)}`, f.healing > 300 && `лечение ${fmtThousands(f.healing)}`].filter(Boolean).join(", ")
       : "не участвовал";
@@ -7839,7 +7930,9 @@ function DraftReview({ draft, match }) {
 }
 
 function ScoreBoard({ match, heroById, accountId }) {
-  const rows = useMemo(() => rateMatch(match), [match]);
+  const benchReady = useBenchFor(match);
+  const rows = useMemo(() => (benchReady ? rateMatch(match) : []), [match, benchReady]);
+  if (!benchReady && Array.isArray(match.radiant_gold_adv)) return <SkeletonRows count={5} />;
   if (!Array.isArray(match.radiant_gold_adv) || rows.length < 10) return null;
   const winners = rows.filter((r) => r.radiant === match.radiant_win).sort((a, b) => b.score - a.score);
   const losers = rows.filter((r) => r.radiant !== match.radiant_win).sort((a, b) => a.score - b.score);
@@ -7879,7 +7972,7 @@ function ScoreBoard({ match, heroById, accountId }) {
           ))}
         </div>
       ))}
-      <p className="pf-note" style={{ marginTop: 10 }}>Оценка DraftHex из 10: сравнение с другими играми на этом герое, участие в убийствах, смерти, у поддержки ещё варды.</p>
+      <p className="pf-note" style={{ marginTop: 10 }}>Оценка DraftHex из 10: сравнение с другими играми на этом герое в той же роли, участие в убийствах, смерти, у поддержки ещё варды.</p>
     </div>
   );
 }
@@ -7907,7 +8000,7 @@ function buildSteps(match, me, heroById, abilityCatalog, abilityIds) {
     .sort((a, b) => a.time - b.time);
 
   const npcOf = (i) => heroById(players[i]?.hero_id)?.name, nameOf = (i) => heroById(players[i]?.hero_id)?.localized_name || "Герой";
-  const habit = { first: [], bkb: [], skills: [], absent: [] };
+  const habit = { first: [], bkb: [], skills: [], absent: [], trades: [] };
   const steps = [];
 
   (match.teamfights || []).forEach((tf) => {
@@ -7933,18 +8026,20 @@ function buildSteps(match, me, heroById, abilityCatalog, abilityIds) {
     const kills = Object.entries(f.killed || {}).filter(([k]) => k.startsWith("npc_dota_hero_")).reduce((t, [, n]) => t + n, 0);
     const noBkb = died && missedItems.includes("black_king_bar");
     const absent = !took && swing < -500;
-    if (first) habit.first.push(tf.start);
-    if (noBkb) habit.bkb.push(tf.start);
+    const story = readFight(match, tf, npcOf);
+    const trade = goodTrade(story, me);
+    if (trade) habit.trades.push({ start: tf.start, end: tf.end });
+    if (first && !trade) habit.first.push(tf.start);
+    if (noBkb && !trade) habit.bkb.push(tf.start);
     if (absent) habit.absent.push(tf.start);
     skills.forEach(() => habit.skills.push(tf.start));
 
-    const story = readFight(match, tf, npcOf);
     const judged = judgeFight(story, me, nameOf, { missedItems, skills, abilityName: abilityCatalog ? (k) => abilityCatalog.abilities?.[k]?.dname : null });
     const verdict = judged.title, action = judged.tip;
 
-    const bad = noBkb || first || absent || (died && swing < -500);
+    const bad = !trade && (noBkb || first || absent || (died && swing < -500));
     steps.push({
-      time: tf.start, end: tf.end, tf, points: story.points, story, judged, facts: judged.facts, verdict, action, bad, good: !bad && swing > 500,
+      time: tf.start, end: tf.end, tf, points: story.points, story, judged, facts: judged.facts, verdict, action, bad, good: Boolean(trade) || (!bad && swing > 500),
       lost, got, swing, took, died, first, kills,
       killer: died ? inside.find((d) => d.victim === myName)?.killer : null,
       damage: f.damage || 0,
@@ -7975,7 +8070,7 @@ function buildSteps(match, me, heroById, abilityCatalog, abilityIds) {
   const picked = steps.sort((a, b) => b.weight - a.weight).slice(0, 7).sort((a, b) => a.time - b.time);
   const habits = [
     habit.bkb.length && { n: habit.bkb.length, key: "bkb", title: "BKB не нажат перед смертью", at: habit.bkb },
-    habit.first.length && { n: habit.first.length, key: "first", title: "Ты умирал первым", at: habit.first },
+    habit.first.length && { n: habit.first.length, key: "first", title: "Ты умирал первым зря", at: habit.first },
     habit.absent.length && { n: habit.absent.length, key: "absent", title: "Проигранные драки без тебя", at: habit.absent },
     habit.skills.length && { n: habit.skills.length, key: "skills", title: "Способности не использованы", at: [...new Set(habit.skills)] },
   ].filter(Boolean).slice(0, 3);

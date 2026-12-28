@@ -27,7 +27,8 @@ export function matchMistakes(match, i, pos, raw, npc) {
   const out = {};
   const put = (key, hit, at) => { out[key] = { hit: Boolean(hit), at: (at || []).slice(0, 6).map(Math.round) }; };
 
-  put("deaths", p.deaths >= min / (support ? 4 : 5) && p.deaths >= 6); // поддержка умирает чаще коров
+  const traded = raw?.trades || [], lost = p.deaths - traded.length; // смерть в удачном размене не ошибка
+  put("deaths", lost >= min / (support ? 4 : 5) && lost >= 6); // поддержка умирает чаще коров
   if (teamKills >= 12) put("fights", (p.kills + p.assists) / teamKills < (pos === 1 ? 0.3 : 0.4)); // керри фармит, с него спрос меньше
   const lh = p.benchmarks?.last_hits_per_min?.pct;
   if (core && typeof lh === "number") put("farm", lh < 0.3);
@@ -44,7 +45,7 @@ export function matchMistakes(match, i, pos, raw, npc) {
     if (times.length || p.deaths === 0) {
       const solo = times.filter((t) => !fights.some((f) => t >= f.start - 10 && t <= f.end + 5));
       put("solo", solo.length >= 4, solo);
-      const early = times.filter((t) => t <= 600);
+      const early = times.filter((t) => t <= 600 && !traded.some((x) => t >= x.start - 1 && t <= x.end + 1));
       put("early", early.length >= 2, early);
     }
     if (core && typeof p.lane_efficiency_pct === "number") put("lane", p.lane_efficiency_pct < 50);
@@ -173,7 +174,7 @@ export function partyReport(members) {
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /* Сверяем то, что советует план по этому составу, с тем, что было в матче. */
-export function checkPlan({ match, me, plan, timings, positions, heroById, itemName }) {
+export function checkPlan({ match, me, plan, timings, positions, heroById, itemName, trades = [] }) {
   const players = match.players, player = players[me];
   const mine = isRadiant(player), hero = heroById(player.hero_id), pos = positions[me];
   const out = [];
@@ -210,8 +211,8 @@ export function checkPlan({ match, me, plan, timings, positions, heroById, itemN
     const took = fights.filter((f) => f.took).length;
     if (plan.first === hero) add("fight", took / fights.length >= 0.6 ? "ok" : "bad", "Начинать драки", `По плану первым входишь ты. Ты участвовал в ${took} из ${fights.length} драк.`, "absent");
     else {
-      const first = fights.filter((f) => f.us === hero.name);
-      add("fight", first.length >= 2 && first.length / fights.length >= 0.25 ? "bad" : "ok", `Входить после ${plan.first.localized_name}`, first.length ? `Первым из своих ты погиб в ${first.length} из ${fights.length} драк: ${first.map((f) => clock(f.start)).join(", ")}.` : `Ни в одной из ${fights.length} драк ты не погиб первым.`, "first");
+      const first = fights.filter((f) => f.us === hero.name && !trades.some((x) => x.start === f.start));
+      add("fight", first.length >= 2 && first.length / fights.length >= 0.25 ? "bad" : "ok", `Входить после ${plan.first.localized_name}`, first.length ? `Первым из своих и без пользы ты погиб в ${first.length} из ${fights.length} драк: ${first.map((f) => clock(f.start)).join(", ")}.` : `Ни в одной из ${fights.length} драк ты не погиб первым зря.`, "first");
     }
     const kill = fights.filter((f) => f.them);
     if (plan.target && kill.length >= 3) {
