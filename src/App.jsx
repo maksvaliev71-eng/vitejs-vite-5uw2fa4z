@@ -930,7 +930,7 @@ function App() {
   });
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo(0, 0);
   }, [tab]);
 
   useEffect(() => {
@@ -1078,7 +1078,6 @@ function App() {
         .spin { animation: spin 1s linear infinite; }
         @keyframes spin { to { transform: rotate(360deg); } }
         @keyframes fadeInUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-        .tab-content { animation: fadeInUp 0.2s ease-out; }
         .role-row:hover, .side-row:hover { background: #1C242C; }
         .panel, .card { transition: border-color 0.18s ease-out; }
         @keyframes floatHero {
@@ -1139,12 +1138,11 @@ function App() {
           90% { opacity: 0.75; }
           94% { opacity: 0; }
         }
-        .rank-bolt { animation: boltFlash 6s ease-in-out infinite; }
+        .rank-bolt { display: none; }
         @keyframes avatarPulse {
           0%, 100% { transform: scale(1); }
           50% { transform: scale(1.03); }
         }
-        .rank-avatar { animation: avatarPulse 4s ease-in-out infinite; }
         @media (prefers-reduced-motion: reduce) {
           .rank-bolt, .rank-avatar { animation: none !important; }
         }
@@ -1764,7 +1762,7 @@ function HomeTab({ heroes, setTab, onOpenHero, steamId, onOpenMatch }) {
           <path d="M770 0h370v440H580z" fill="#17664A" />
           <path d="M1010 0h130v440H820z" fill="#1C9D68" />
         </svg>
-        {!artFailed && <img className="hero-band-art" src="/axe.webp" alt="" onError={() => setArtFailed(true)} />}
+        {!artFailed && <img className="hero-band-art" src="/axe.svg" alt="" onError={() => setArtFailed(true)} />}
 
         <div className="hero-band-text">
           <div style={{ position: "relative", maxWidth: 400 }}>
@@ -1974,7 +1972,7 @@ function RankMedal({ theme, size = 72 }) {
       alt={theme.name || "Ранг"}
       width={size}
       height={size}
-      style={{ display: "block", filter: `drop-shadow(0 0 10px ${theme.glow})` }}
+      style={{ display: "block" }}
       onError={() => setSrcIndex((i) => i + 1)}
     />
   );
@@ -2237,14 +2235,14 @@ function ProfileTab({ heroes, steamIdFromUrl, onOpenCard, onSignOut }) {
                     <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
                     <XAxis dataKey="label" tick={{ fill: "#89939F", fontSize: 11 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
                     <YAxis domain={[0, 100]} tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
-                    <Tooltip
+                    <Tooltip isAnimationActive={false}
                       contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
                     itemStyle={{ color: "#E9EDF2" }}
                     cursor={{ fill: theme.tintStrong }}
                       labelStyle={{ color: "#E9EDF2" }}
                       formatter={(value, name, props) => [`${value}% (${props.payload.games} игр)`, "Винрейт"]}
                     />
-                    <Line type="monotone" dataKey="winRate" stroke="#35D68A" strokeWidth={2} dot={{ fill: "#35D68A", r: 3 }} />
+                    <Line isAnimationActive={false} type="monotone" dataKey="winRate" stroke="#35D68A" strokeWidth={2} dot={{ fill: "#35D68A", r: 3 }} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
@@ -2354,7 +2352,7 @@ function HeroMixPanel({ heroCount, heroes, onOpenCard, theme = DEFAULT_RANK_THEM
       <div style={{ width: "100%", height: 230 }}>
         <ResponsiveContainer>
           <PieChart>
-            <Pie
+            <Pie isAnimationActive={false}
               data={data}
               dataKey="value"
               innerRadius={46}
@@ -2363,11 +2361,10 @@ function HeroMixPanel({ heroCount, heroes, onOpenCard, theme = DEFAULT_RANK_THEM
               stroke="none"
               labelLine={false}
               label={renderHeroSliceIcon}
-              isAnimationActive={false}
             >
               {data.map((d) => <Cell key={d.name} fill={d.color} />)}
             </Pie>
-            <Tooltip
+            <Tooltip isAnimationActive={false}
               contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
               itemStyle={{ color: "#E9EDF2" }}
               cursor={false}
@@ -2584,7 +2581,7 @@ function ProfileCharts({ matches, wl, heroes, onOpenCard, theme = DEFAULT_RANK_T
             <div style={{ position: "relative", width: "100%", height: 200 }}>
               <ResponsiveContainer>
                 <PieChart>
-                  <Pie
+                  <Pie isAnimationActive={false}
                     data={pie}
                     dataKey="value"
                     innerRadius={58}
@@ -2594,7 +2591,7 @@ function ProfileCharts({ matches, wl, heroes, onOpenCard, theme = DEFAULT_RANK_T
                   >
                     {pie.map((p) => <Cell key={p.name} fill={p.color} />)}
                   </Pie>
-                  <Tooltip
+                  <Tooltip isAnimationActive={false}
                     contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
                     itemStyle={{ color: "#E9EDF2" }}
                     cursor={false}
@@ -2659,14 +2656,14 @@ function ProfileCharts({ matches, wl, heroes, onOpenCard, theme = DEFAULT_RANK_T
                   <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
                   <XAxis dataKey="day" tick={{ fill: "#89939F", fontSize: 11 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
                   <YAxis domain={[0, 100]} tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
-                  <Tooltip
+                  <Tooltip isAnimationActive={false}
                     contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
                     itemStyle={{ color: "#E9EDF2" }}
                     cursor={{ fill: theme.tintStrong }}
                     labelStyle={{ color: "#E9EDF2" }}
                     formatter={(v, n, p) => [`${v}% (${p.payload.games} игр)`, "Винрейт"]}
                   />
-                  <Bar dataKey="winRate" radius={[4, 4, 0, 0]}>
+                  <Bar isAnimationActive={false} dataKey="winRate" radius={[4, 4, 0, 0]}>
                     {stats.weekday.map((d) => (
                       <Cell key={d.day} fill={d.winRate >= 50 ? "#35D68A" : "#F06464"} />
                     ))}
@@ -2691,14 +2688,14 @@ function ProfileCharts({ matches, wl, heroes, onOpenCard, theme = DEFAULT_RANK_T
                   <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
                   <XAxis dataKey="label" tick={{ fill: "#89939F", fontSize: 10 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
                   <YAxis domain={[0, 100]} tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
-                  <Tooltip
+                  <Tooltip isAnimationActive={false}
                     contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
                     itemStyle={{ color: "#E9EDF2" }}
                     cursor={{ fill: theme.tintStrong }}
                     labelStyle={{ color: "#E9EDF2" }}
                     formatter={(v, n, p) => [`${v}% (${p.payload.games} игр)`, "Винрейт"]}
                   />
-                  <Bar dataKey="winRate" radius={[4, 4, 0, 0]}>
+                  <Bar isAnimationActive={false} dataKey="winRate" radius={[4, 4, 0, 0]}>
                     {stats.dayParts.map((d) => (
                       <Cell key={d.label} fill={d.winRate >= 50 ? "#35D68A" : "#F06464"} />
                     ))}
@@ -2751,14 +2748,14 @@ function ProfileCharts({ matches, wl, heroes, onOpenCard, theme = DEFAULT_RANK_T
                   <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
                   <XAxis dataKey="label" tick={{ fill: "#89939F", fontSize: 11 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
                   <YAxis domain={[0, 100]} tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
-                  <Tooltip
+                  <Tooltip isAnimationActive={false}
                     contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
                     itemStyle={{ color: "#E9EDF2" }}
                     cursor={{ fill: theme.tintStrong }}
                     labelStyle={{ color: "#E9EDF2" }}
                     formatter={(v, n, p) => [`${v}% (${p.payload.games} игр)`, "Винрейт"]}
                   />
-                  <Bar dataKey="winRate" radius={[4, 4, 0, 0]}>
+                  <Bar isAnimationActive={false} dataKey="winRate" radius={[4, 4, 0, 0]}>
                     {stats.duration.map((d) => (
                       <Cell key={d.label} fill={d.winRate >= 50 ? "#35D68A" : "#F06464"} />
                     ))}
@@ -3006,14 +3003,14 @@ function HeroMonthlyTrendChart({ heroId }) {
               <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
               <XAxis dataKey="label" tick={{ fill: "#89939F", fontSize: 11 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
               <YAxis domain={[0, 100]} tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
-              <Tooltip
+              <Tooltip isAnimationActive={false}
                 contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
                     itemStyle={{ color: "#E9EDF2" }}
                     cursor={{ fill: "rgba(53,214,138,0.10)" }}
                 labelStyle={{ color: "#E9EDF2" }}
                 formatter={(value, name, props) => [`${value}% (${props.payload.games} игр)`, "Винрейт"]}
               />
-              <Line type="monotone" dataKey="winRate" stroke="#35D68A" strokeWidth={2} dot={{ fill: "#35D68A", r: 3 }} />
+              <Line isAnimationActive={false} type="monotone" dataKey="winRate" stroke="#35D68A" strokeWidth={2} dot={{ fill: "#35D68A", r: 3 }} />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -3113,14 +3110,14 @@ function LaneRoleChart({ heroId }) {
               <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
               <XAxis dataKey="lane" tick={{ fill: "#89939F", fontSize: 11 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
               <YAxis domain={[0, 100]} tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
-              <Tooltip
+              <Tooltip isAnimationActive={false}
                 contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
                     itemStyle={{ color: "#E9EDF2" }}
                     cursor={{ fill: "rgba(53,214,138,0.10)" }}
                 labelStyle={{ color: "#E9EDF2" }}
                 formatter={(value, name, props) => [`${value}% (${props.payload.games} игр)`, "Винрейт"]}
               />
-              <Bar dataKey="winRate" fill="#35D68A" radius={[4, 4, 0, 0]} />
+              <Bar isAnimationActive={false} dataKey="winRate" fill="#35D68A" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -5289,15 +5286,15 @@ function PremiumProfilePanels({ matches, accountId, heroes }) {
                 <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
                 <XAxis dataKey="idx" tick={{ fill: "#89939F", fontSize: 11 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
                 <YAxis tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} />
-                <Tooltip
+                <Tooltip isAnimationActive={false}
                   contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
                     itemStyle={{ color: "#E9EDF2" }}
                     cursor={{ fill: "rgba(53,214,138,0.10)" }}
                   labelStyle={{ color: "#E9EDF2" }}
                   labelFormatter={(v) => `Матч ${v}`}
                 />
-                <Line type="monotone" dataKey="gpm" name="GPM" stroke="#E5B33D" strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="xpm" name="XPM" stroke="#E9EDF2" strokeWidth={2} dot={false} />
+                <Line isAnimationActive={false} type="monotone" dataKey="gpm" name="GPM" stroke="#E5B33D" strokeWidth={2} dot={false} />
+                <Line isAnimationActive={false} type="monotone" dataKey="xpm" name="XPM" stroke="#E9EDF2" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -5956,25 +5953,37 @@ function classifyMatch(detail) {
   };
 }
 
+/* Полный матч весит сотни килобайт. Держим его только в памяти вкладки: в localStorage
+   он быстро занимал всё место, и переставало кэшироваться вообще всё остальное. */
 const matchDetailCache = new Map();
 
-async function fetchMatchDetail(matchId) {
-  if (matchDetailCache.has(matchId)) return matchDetailCache.get(matchId);
-  const cached = readLocalCache(`dw_match_${matchId}`);
-  if (cached) {
-    matchDetailCache.set(matchId, cached);
-    return cached;
-  }
-  const r = await rateLimitedFetch(`https://api.opendota.com/api/matches/${matchId}`);
-  if (!r.ok) throw new Error("network");
-  const data = await r.json();
-  matchDetailCache.set(matchId, data);
-  try {
-    writeLocalCache(`dw_match_${matchId}`, data);
-  } catch {
-    // матч большой, места может не хватить — не страшно
-  }
-  return data;
+/* Убираем матчи, сохранённые прошлыми версиями сайта. */
+try {
+  Object.keys(localStorage)
+    .filter((k) => k.startsWith("dw_match_"))
+    .forEach((k) => localStorage.removeItem(k));
+} catch {
+  // хранилище недоступно
+}
+
+const TAG_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function fetchMatchDetail(matchId) {
+  const id = String(matchId);
+  if (matchDetailCache.has(id)) return matchDetailCache.get(id);
+  // кладём в кэш сам запрос, чтобы один и тот же матч не скачивался дважды
+  const request = rateLimitedFetch(`https://api.opendota.com/api/matches/${id}`).then((r) => {
+    if (!r.ok) throw new Error("network");
+    return r.json();
+  });
+  matchDetailCache.set(id, request);
+  request
+    .then((data) => {
+      // неразобранный матч могут обработать позже — его не запоминаем
+      if (!Array.isArray(data.radiant_gold_adv)) matchDetailCache.delete(id);
+    })
+    .catch(() => matchDetailCache.delete(id));
+  return request;
 }
 
 function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null }) {
@@ -6019,8 +6028,11 @@ function MatchesTab({ heroes, steamId, onOpenCard, initialMatch = null }) {
         while (cursor < queue.length && !cancelled) {
           const id = queue[cursor++];
           try {
-            const detail = await fetchMatchDetail(id);
-            const tag = classifyMatch(detail);
+            let tag = readLocalCache(`dw_tag_${id}`, TAG_TTL_MS);
+            if (!tag) {
+              tag = classifyMatch(await fetchMatchDetail(id));
+              if (tag) writeLocalCache(`dw_tag_${id}`, tag);
+            }
             if (!cancelled) setTags((t) => ({ ...t, [id]: tag }));
           } catch {
             if (!cancelled) setTags((t) => ({ ...t, [id]: null }));
@@ -6468,15 +6480,15 @@ function MatchDetail({ matchId, heroes, accountId, onClose, onOpenCard }) {
                     <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
                     <XAxis dataKey="minute" tick={{ fill: "#89939F", fontSize: 11 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
                     <YAxis tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} />
-                    <Tooltip
+                    <Tooltip isAnimationActive={false}
                       contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
                       itemStyle={{ color: "#E9EDF2" }}
                       labelStyle={{ color: "#E9EDF2" }}
                       labelFormatter={(v) => `${v} минута`}
                       formatter={(v, n) => [v > 0 ? `+${v}` : v, n === "gold" ? "Золото" : "Опыт"]}
                     />
-                    <Area type="monotone" dataKey="gold" stroke="#E5B33D" strokeWidth={2} fill="url(#advGold)" dot={false} />
-                    <Line type="monotone" dataKey="xp" stroke="#E9EDF2" strokeWidth={1.5} dot={false} strokeDasharray="4 3" />
+                    <Area isAnimationActive={false} type="monotone" dataKey="gold" stroke="#E5B33D" strokeWidth={2} fill="url(#advGold)" dot={false} />
+                    <Line isAnimationActive={false} type="monotone" dataKey="xp" stroke="#E9EDF2" strokeWidth={1.5} dot={false} strokeDasharray="4 3" />
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
@@ -8322,14 +8334,14 @@ function DeepComparePanels({ left, right, leftMatchups, rightMatchups, heroes })
               <CartesianGrid strokeDasharray="3 3" stroke="#1C242C" vertical={false} />
               <XAxis dataKey="rank" tick={{ fill: "#89939F", fontSize: 10 }} axisLine={{ stroke: "#1C242C" }} tickLine={false} />
               <YAxis domain={[0, 70]} tick={{ fill: "#89939F", fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
-              <Tooltip
+              <Tooltip isAnimationActive={false}
                 contentStyle={{ background: "#141920", border: "1px solid #1C242C", borderRadius: 10, fontSize: 12, padding: "8px 12px" }}
                     itemStyle={{ color: "#E9EDF2" }}
                     cursor={{ fill: "rgba(53,214,138,0.10)" }}
                 labelStyle={{ color: "#E9EDF2" }}
               />
-              <Bar dataKey={left.localized_name} fill="#35D68A" radius={[3, 3, 0, 0]} />
-              <Bar dataKey={right.localized_name} fill="#E5B33D" radius={[3, 3, 0, 0]} />
+              <Bar isAnimationActive={false} dataKey={left.localized_name} fill="#35D68A" radius={[3, 3, 0, 0]} />
+              <Bar isAnimationActive={false} dataKey={right.localized_name} fill="#E5B33D" radius={[3, 3, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
