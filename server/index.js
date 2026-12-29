@@ -10,6 +10,10 @@ import zlib from "node:zlib";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { makeStats } from "../src/draftBrain.js";
+import { renderPage, sitemap } from "./pages.js";
+import { baseStatus, openBase, proHero, startCollector } from "./base.js";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
 const API = path.join(ROOT, "api");
@@ -217,6 +221,59 @@ async function relay(req, res, which, rest, url) {
   return send(req, res, out.status, { ...out.headers }, out.body);
 }
 
+/* ---------- база матчей ----------
+   Сбой базы не должен ронять сайт: без неё просто не будет блока про. */
+let base = null;
+const DATA = process.env.DATA_DIR || path.join(process.env.HOME || ROOT, "data");
+if (process.env.NODE_ENV === "production") {
+  try { base = openBase(DATA); startCollector(base, DATA); } catch (e) { console.error("база не открылась:", e.message); }
+}
+function fromBase(req, res, name, url) {
+  if (!base) return json(req, res, 503, { error: "База не подключена" });
+  if (name === "base") return json(req, res, 200, baseStatus(base));
+  const hero = Number(url.searchParams.get("hero")), pos = Number(url.searchParams.get("pos")) || null;
+  if (!(hero > 0 && hero < 1000) || (pos && !(pos >= 1 && pos <= 5))) return json(req, res, 400, { error: "Неверный герой" });
+  const key = `pro:${hero}:${pos || 0}`, saved = get(key);
+  if (saved) return send(req, res, 200, { ...saved.headers }, saved.body);
+  const until = Date.now() + 1800000;
+  const out = { status: 200, headers: { "Content-Type": TYPES[".json"], "Cache-Control": "public, max-age=1800" }, body: Buffer.from(JSON.stringify(proHero(base, hero, pos))), fresh: until, stale: until };
+  put(key, out);
+  return send(req, res, 200, { ...out.headers }, out.body);
+}
+
+/* ---------- страницы разделов и героев ----------
+   Данные берём из тех же источников, что и сам сайт. Не пришли: страница откроется с коротким текстом. */
+let facts = { heroes: [], stats: null, items: null, at: 0 };
+async function loadFacts() {
+  const read = async (address) => { const r = await fetch(address, { signal: AbortSignal.timeout(20000), headers: { "User-Agent": "DraftHex (+https://draft-hex-dota.ru)" } }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); };
+  const own = `http://127.0.0.1:${PORT}`;
+  const [heroes, pairs, items] = await Promise.all([
+    read(`${own}/proxy/od/heroStats`).catch(() => null), read(`${own}/api/pairs?part=0`).catch(() => null), facts.items || read(`${own}/proxy/npm/dotaconstants@latest/build/items.json`).catch(() => null),
+  ]);
+  const good = Array.isArray(heroes) && heroes.length > 100;
+  facts = { heroes: good ? heroes.filter((h) => h.localized_name) : facts.heroes, stats: pairs?.ids ? makeStats(pairs, {}) : facts.stats, items: items || facts.items, at: Date.now() };
+  for (const key of [...cache.keys()]) if (key.startsWith("page:")) drop(key);
+  return good && Boolean(pairs?.ids);
+}
+if (process.env.NODE_ENV === "production") {
+  const plan = async () => { const ok = await loadFacts().catch(() => false); setTimeout(plan, ok ? 6 * 3600000 : 10 * 60000).unref(); };
+  setTimeout(plan, 3000).unref();
+}
+function sendPage(req, res, pathname) {
+  const file = files.get("/index.html");
+  if (!file) return false;
+  const clean = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (clean !== pathname) { res.writeHead(301, { Location: clean || "/" }); res.end(); return true; }
+  const key = `page:${clean}`, saved = get(key);
+  if (saved) { send(req, res, 200, { ...saved.headers }, saved.body); return true; }
+  const page = renderPage(file.raw.toString("utf8"), clean, { ...facts, pro: base ? (id) => proHero(base, id) : null });
+  if (!page) return false;
+  const out = { status: 200, headers: { "Content-Type": TYPES[".html"], "Cache-Control": "no-cache" }, body: Buffer.from(page.html), fresh: Date.now() + 3600000, stale: Date.now() + 3600000 };
+  if (page.full) put(key, out);
+  send(req, res, 200, { ...out.headers }, out.body);
+  return true;
+}
+
 /* ---------- маршруты ---------- */
 async function route(req, res) {
   const url = new URL(req.url, "http://localhost");
@@ -225,6 +282,7 @@ async function route(req, res) {
   if (host === BARE_HOST && BARE_HOST !== MAIN_HOST) { res.writeHead(308, { Location: `https://${MAIN_HOST}${req.url}` }); return res.end(); }
 
   let m = url.pathname.match(/^\/api\/([a-z-]+)$/);
+  if (m && (m[1] === "base" || m[1] === "pro")) return fromBase(req, res, m[1], url);
   if (m) return handlers.has(m[1]) ? api(req, res, m[1], url) : json(req, res, 404, { error: "Нет такой функции" });
   if (/^\/m\/\d+$/.test(url.pathname)) return api(req, res, "share", url);
   m = url.pathname.match(/^\/proxy\/(od|npm)\/(.+)$/);
@@ -242,9 +300,13 @@ async function route(req, res) {
 
   let name;
   try { name = decodeURIComponent(url.pathname); } catch { return json(req, res, 400, { error: "Неверный адрес" }); }
-  if (sendFile(req, res, name === "/" ? "/index.html" : name)) return undefined;
+  if (name === "/sitemap.xml") return send(req, res, 200, { "Content-Type": TYPES[".xml"], "Cache-Control": "public, max-age=3600" }, Buffer.from(sitemap(facts.heroes)));
+  if (sendPage(req, res, name)) return undefined;
+  if (sendFile(req, res, name)) return undefined;
   if (path.extname(name)) return json(req, res, 404, { error: "Файл не найден" });
-  if (sendFile(req, res, "/index.html")) return undefined;
+  // незнакомый адрес: сайт откроется, но поисковик узнает, что такой страницы нет
+  const shell = files.get("/index.html");
+  if (shell) return send(req, res, 404, { "Content-Type": shell.type, "Cache-Control": "no-cache" }, shell.raw);
   return json(req, res, 503, { error: "Сайт ещё не собран" });
 }
 

@@ -7,13 +7,15 @@ import {
   Search, Swords, TrendingUp, TrendingDown, Loader2, Info, ChevronDown, ArrowUpDown, IdCard, Network, Table2, Crown, Star, X, Plus, Users, Sparkles, Home, Menu, ArrowRight, User, Lock, GitCompare, BookOpen, History, Gem, Check, Skull, Coins, Lightbulb, Mic, Camera, Monitor,
 } from "lucide-react";
 import {
-  LANES, STAGES, lanePower, roleShare, assignPositions, buildPlan, cleanFixed, laneMatch, comboOf, currentStats, durationProfile, itemPlan, loadStats, makeStats, onStats, recommend, winChance,
+  LANES, STAGES, lanePower, roleShare, assignPositions, buildPlan, cleanFixed, laneMatch, comboOf, currentStats, durationProfile, itemPlan, loadStats, makeStats, onStats, recommend, winChance, SKIP_ITEMS,
 } from "./draftBrain.js";
 import { CAMERA_SPAN, CAMERA_TOP, canReadScreen, canUseCamera, useDraftReader } from "./useDraftReader.js";
 import { createPortal } from "react-dom";
 import { checkPlan, compareToNorm, habitsOf, matchMistakes, partyReport } from "./learn.js";
 import { LESSONS } from "./lessons.js";
 import { rateBuild, shortBuild, sumBuilds } from "./builds.js";
+import { positionsFrom } from "./positions.js";
+import { SECTIONS, SITE, heroSlug, heroTitle, pathOf, sectionAt } from "./routes.js";
 import { buildingsAt, fightFacts, goodTrade, isCombatKey, tradesOf, judgeFight, mapX, mapY, readFight, wardsAt } from "./fights.js";
 import { HERO_FIELDS, analyzeHero, farmProblem, goalProgress, gradeGame, partOf, percentileOf, prepareMatches, scoreHero, withPositions } from "./heroStats.js";
 
@@ -942,6 +944,8 @@ function App() {
   const [tab, setTabState] = useState(() => {
     if (steamIdFromUrl) return "profile";
     if (shared) return "matches";
+    const landed = sectionAt(window.location.pathname);
+    if (landed && landed.section.path !== "/") return landed.section.tab;
     try {
       const saved = localStorage.getItem("dw_last_tab");
       if (saved && TABS.some((t) => t.key === saved)) return saved;
@@ -961,13 +965,18 @@ function App() {
       // storage unavailable — tab just won't persist
     }
   }
-  const [selectedId, setSelectedId] = useState(null);
+  /* Герой из адреса /geroi/axe или выбранный руками. Первый по списку, пока ничего не выбрано, в адрес не попадает. */
+  const [slug] = useState(() => sectionAt(window.location.pathname)?.slug || null);
+  const [selectedId, setSelected] = useState(null);
+  const [picked, setPicked] = useState(Boolean(slug));
+  const setSelectedId = (id) => { setPicked(true); setSelected(id); };
+  const pickFirst = (list) => { const h = slug && list.find((x) => heroSlug(x.localized_name) === slug); if (!h) setPicked(false); if (list.length) setSelected((h || list[0]).id); };
   const [matchToOpen, setMatchToOpen] = useState(() => shared?.id || null);
   const [myHero, setMyHero] = useState(null);
   const [more, setMore] = useState(false);
   const [toast, setToast] = useState(null);
   const [showTour, setShowTour] = useState(() => {
-    if (shared) return false; // пришли по ссылке смотреть матч, а не знакомиться с сайтом
+    if (shared || (sectionAt(window.location.pathname)?.section.path || "/") !== "/") return false; // пришли за конкретной страницей, а не знакомиться с сайтом
     try {
       return !localStorage.getItem("dw_tour_seen_v1");
     } catch {
@@ -1001,7 +1010,7 @@ function App() {
       cached.forEach((h) => knownHeroes.set(h.id, h));
       setHeroes(cached);
       setLoading(false);
-      if (cached.length) setSelectedId(cached[0].id);
+      pickFirst(cached);
       return; // instant load, skip network — refreshes again after TTL expires
     }
     fetch("https://api.opendota.com/api/heroStats")
@@ -1014,7 +1023,7 @@ function App() {
         data.forEach((h) => knownHeroes.set(h.id, h));
         setHeroes(data);
         setLoading(false);
-        if (data.length) setSelectedId(data[0].id);
+        pickFirst(data);
       })
       .catch(() => {
         setError("Не удалось загрузить данные OpenDota. Проверь подключение к интернету и обнови страницу.");
@@ -1024,6 +1033,31 @@ function App() {
 
   const heroById = (id) => heroes.find((h) => h.id === id);
   const selected = selectedId ? heroById(selectedId) : null;
+
+  /* У каждого раздела свой адрес и заголовок: их видят поисковики, ими можно делиться, работает кнопка «Назад». */
+  const cardHero = tab === "card" && picked ? selected : null;
+  const firstPath = useRef(true);
+  useEffect(() => {
+    if (tab === "card" && picked && !selected) return; // герои ещё грузятся
+    const section = SECTIONS.find((s) => s.tab === tab);
+    const path = cardHero ? `/geroi/${heroSlug(cardHero.localized_name)}` : pathOf(tab) || "/";
+    const { title } = cardHero ? heroTitle(cardHero.localized_name) : section || SECTIONS[0];
+    document.title = title;
+    document.querySelector('link[rel="canonical"]')?.setAttribute("href", SITE + path);
+    if (window.location.pathname !== path) window.history[firstPath.current ? "replaceState" : "pushState"]({}, "", path + window.location.hash);
+    firstPath.current = false;
+  }, [tab, cardHero, picked, selected]);
+  useEffect(() => {
+    const back = () => {
+      const at = sectionAt(window.location.pathname);
+      if (!at) return;
+      const h = at.slug && [...knownHeroes.values()].find((x) => heroSlug(x.localized_name) === at.slug);
+      if (h) { setPicked(true); setSelected(h.id); } else setPicked(false);
+      setTabState(at.section.tab);
+    };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
 
   return (
     <div style={styles.page}>
@@ -1261,6 +1295,10 @@ function App() {
         .bl-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid #2A3744; }
         .bl-row img, .bl-tip img { display: block; width: 64px; height: 47px; object-fit: cover; background: #202B36; }
         .bl-row b { display: block; } .bl-row span { display: block; font-size: 14px; line-height: 1.35; color: #9AA6B3; } .bl-row > :last-child { text-align: right; } .bl-row .pf-num { font-size: 26px; }
+        .foot-nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; margin: 10px 0; } .foot-nav a { display: inline-flex; align-items: center; min-height: 36px; color: #9AA6B3; text-decoration: none; } .foot-nav a:hover { color: #F1F4F7; }
+        .pro-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px; margin-bottom: 10px; } .pro-facts .pf-num { display: block; font-size: 32px; } .pro-facts span { font-size: 14px; line-height: 1.35; color: #9AA6B3; }
+        .pro-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 86px; gap: 14px; align-items: center; min-height: 56px; padding: 8px 0; border-bottom: 1px solid #2A3744; color: inherit; text-decoration: none; }
+        .pro-row b, .pro-row span { display: block; } .pro-row span { font-size: 14px; color: #9AA6B3; } .pro-row em { font-style: normal; font-size: 20px; } .pro-row strong { font-size: 14px; text-align: right; }
         .bl-tip { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; padding: 10px 0; } .bl-tip p { margin: 0; line-height: 1.45; } .bl-tip b { display: block; }
         .bl-ok { display: flex; gap: 10px; margin: 12px 0 0; line-height: 1.45; } .bl-ok svg { flex-shrink: 0; margin-top: 2px; color: #35D399; }
         .pf-cols { display: flex; flex-wrap: wrap; gap: 20px; }
@@ -1817,6 +1855,9 @@ function App() {
           <span style={styles.footerSep}>·</span>
           <button style={styles.footerLink} onClick={() => setTab("pricing")}>Тарифы</button>
         </div>
+        <nav className="foot-nav" aria-label="Все разделы">
+          {SECTIONS.filter((s) => s.name && s.tab !== "pricing").map((s) => <a key={s.path} href={s.path} onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); setTab(s.tab); }}>{s.name}</a>)}
+        </nav>
         <div style={{ marginTop: 8 }}>
           DraftHex не связан с Valve Corporation. Dota 2 — товарный знак Valve Corporation.
         </div>
@@ -4460,6 +4501,8 @@ function MyHeroTab({ heroes, steamId, initialHero, onOpenMatch, onOpenCard }) {
             </section>
           )}
 
+          <ProPanel hero={hero} pos={pos || null} />
+
           {repeated.length > 0 && (
             <section style={styles.panel}>
               <h2 className="pf-h">Что повторяется в матчах</h2>
@@ -4942,6 +4985,52 @@ function savePlan(draft) {
   try { localStorage.setItem(PLAN_KEY, JSON.stringify(next)); } catch { /* не критично */ }
 }
 
+/* ---------- как играют про ----------
+   Данные из нашей базы, её сервер пополняет каждую ночь. Пока игр мало, блок не показываем. */
+const proCache = new Map();
+function loadPro(heroId, pos) {
+  const key = `${heroId}_${pos || 0}`;
+  if (!proCache.has(key)) proCache.set(key, fetch(`/api/pro?hero=${heroId}${pos ? `&pos=${pos}` : ""}`).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => { if (!d) proCache.delete(key); return d; }));
+  return proCache.get(key);
+}
+function ProPanel({ hero, pos, mine = {} }) {
+  const [state, setState] = useState(null);
+  const heroId = hero?.id;
+  useEffect(() => {
+    if (!heroId) return undefined;
+    let cancelled = false;
+    Promise.all([loadPro(heroId, pos), getItemsCatalog().catch(() => null)]).then(([data, catalog]) => { if (!cancelled) setState({ data, items: catalog?.items || null }); });
+    return () => { cancelled = true; };
+  }, [heroId, pos]);
+  const d = state?.data;
+  if (!d || d.hero !== heroId || (d.pos || null) !== (pos || null) || d.games < 5) return null;
+  const items = state.items ? d.items.filter((x) => state.items[x.key]?.cost >= 1400 && !SKIP_ITEMS.test(x.key) && !/^(relic|oblivion_staff|sange|yasha|kaya)$/.test(x.key)).slice(0, 6).sort((a, b) => a.time - b.time) : [];
+  const facts = [["lh10", "крипов к 10-й минуте"], ["gold10", "золота к 10-й минуте"], pos >= 4 ? ["obs", "вардов за игру"] : ["gpm", "золота в минуту"], ["deaths", "смертей за игру"]].filter(([k]) => d.middle[k] != null);
+  return (
+    <section style={styles.panel}>
+      <h2 className="pf-h">Как играют про на {hero.localized_name}</h2>
+      <p style={{ margin: "0 0 14px", color: "#9AA6B3" }}>{pos ? `${POSITION_NAMES[pos]}, ` : ""}{d.games} {plural(d.games, "матч", "матча", "матчей")} {d.scope === "patch" ? "на текущем патче" : "за четыре месяца"}, побед {Math.round((d.wins / d.games) * 100)}%.</p>
+      <div className="pro-facts">{facts.map(([k, label]) => <div key={k}><b className="pf-num">{Math.round(d.middle[k])}</b><span>{label}{mine[k] != null && `, у тебя ${Math.round(mine[k])}`}</span></div>)}</div>
+      {items.map((x) => (
+        <div className="bl-row" key={x.key}>
+          <img src={itemPic(x.key)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+          <div><b>{state.items[x.key].dname}</b><span>в {x.games} из {d.games} матчей</span></div>
+          <div><b className="pf-num">{fmtClock(x.time)}</b></div>
+        </div>
+      ))}
+      <h3 style={{ margin: "20px 0 4px", fontSize: 17 }}>Последние матчи</h3>
+      {d.recent.slice(0, 4).map((r) => (
+        <a className="pro-row" key={r.match_id} href={`/m/${r.match_id}`}>
+          <div><b>{r.name || "Игрок"}</b><span>{[r.team, new Date(r.start * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" })].filter(Boolean).join(", ")}</span></div>
+          <em className="pf-num">{r.kills} / {r.deaths} / {r.assists}</em>
+          <strong style={{ color: r.won ? "#35D399" : "#F06B75" }}>{r.won ? "Победа" : "Поражение"}</strong>
+        </a>
+      ))}
+      <p className="pf-note" style={{ marginTop: 12 }}>Показано среднее по профессиональным матчам: половина игр выше, половина ниже. У про играет слаженная команда, поэтому это ориентир, а не обязательная норма.</p>
+    </section>
+  );
+}
+
 /* ---------- оценка сборки ---------- */
 /* Драки игрока: какие активные предметы у него были и какие он нажал. */
 function buildFights(match, me) {
@@ -5019,6 +5108,7 @@ function BuildPanel({ match, me, heroById, own }) {
         {b.needs.filter((n) => n.ok).map((n) => <p className="bl-ok" key={n.key}><Check size={18} />{n.why} Защита {n.team ? "у команды" : "у героя"} была.</p>)}
         <p className="pf-note" style={{ marginTop: 12 }}>Время и популярность сравниваются с другими игроками на этом герое по данным OpenDota. Время известно для покупок до 30-й минуты. Что нужно против врагов, решают правила сайта. Кнопки: предмет мог быть на перезарядке, поэтому нажатие в трёх драках из четырёх уже считается отличным.</p>
       </section>
+      <ProPanel hero={hero} pos={positionsOf(match)[me]} mine={own ? { lh10: match.players[me].lh_t?.[10], gold10: match.players[me].gold_t?.[10], obs: match.players[me].obs_log?.length, gpm: match.players[me].gold_per_min, deaths: match.players[me].deaths } : {}} />
     </>
   );
 }
@@ -7640,51 +7730,10 @@ const POSITION_NAMES = { 1: "Керри", 2: "Мид", 3: "Оффлейн", 4: "
 
 const knownHeroes = new Map();
 
-/* Позиции 1–5. Свежие матчи приходят с готовой оценкой OpenDota (position_est). Для
-   остальных повторяем тот же расчёт: трое с лучшим ранним фармом коры, двое поддержка,
-   дальше роль уточняет линия. */
+/* Расчёт в positions.js, здесь добавляем состав героев и ручную правку игрока. */
 function positionsOf(match) {
   const players = match.players || [];
-  const result = players.map(() => null);
-  const early = (list, p, fallback) => {
-    if (!Array.isArray(list) || list.length < 11) return fallback;
-    const part = list.slice(10, 13);
-    return part.reduce((a, b) => a + b, 0) / part.length;
-  };
-  [true, false].forEach((radiant) => {
-    const team = players.map((p, i) => ({ p, i })).filter(({ p }) => (p.player_slot < 128) === radiant);
-    const given = team.map(({ p }) => p.position_est);
-    if (team.length === 5 && new Set(given.filter((v) => v >= 1 && v <= 5)).size === 5) {
-      team.forEach(({ p, i }) => { result[i] = p.position_est; });
-      return;
-    }
-    const rows = team.map(({ p, i }) => ({
-      p, i,
-      gold: early(p.gold_t, p, p.gold_per_min || 0),
-      lh: early(p.lh_t, p, p.last_hits || 0),
-      wards: (p.purchase_log || []).filter((e) => (e.key === "ward_observer" || e.key === "ward_sentry") && e.time <= 720).length,
-      rank: 0,
-    }));
-    ["gold", "lh"].forEach((key) => {
-      const sorted = [...rows].sort((a, b) => b[key] - a[key]);
-      rows.forEach((r) => { r.rank += sorted.indexOf(r); });
-    });
-    rows.sort((a, b) => a.rank - b.rank || a.wards - b.wards);
-    const usual = team.some(({ p }) => p.lane_role) ? {} : assignPositions(team.map(({ p }) => knownHeroes.get(p.hero_id)).filter(Boolean), currentStats());
-    const assign = (group, wanted, prefer) => {
-      const free = [...wanted];
-      const rest = group.filter((r) => {
-        const want = prefer(r.p.lane_role) ?? usual[r.p.hero_id];
-        if (!free.includes(want)) return true;
-        result[r.i] = want;
-        free.splice(free.indexOf(want), 1);
-        return false;
-      });
-      rest.forEach((r, k) => { result[r.i] = free[k]; });
-    };
-    assign(rows.slice(0, 3), [1, 2, 3], (role) => role);
-    assign(rows.slice(3), [4, 5], (role) => (role === 1 ? 5 : role === 2 || role === 3 ? 4 : null));
-  });
+  const result = positionsFrom(match, (ids) => assignPositions(ids.map((id) => knownHeroes.get(id)).filter(Boolean), currentStats()));
   const manual = readStore("dw_pos_manual");
   players.forEach((p, i) => { const own = p.account_id && manual[`${p.account_id}_${match.match_id}`]; if (own) result[i] = own; });
   return result;

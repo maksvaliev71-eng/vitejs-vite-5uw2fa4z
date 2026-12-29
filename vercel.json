@@ -7,6 +7,10 @@
     {
       "source": "/m/:id(\\d+)",
       "destination": "/api/share?id=:id"
+    },
+    {
+      "source": "/((?!api/|assets/|_vercel|m/|proxy/|steam/)[a-z0-9/-]+)",
+      "destination": "/index.html"
     }
   ],
   "headers": [
