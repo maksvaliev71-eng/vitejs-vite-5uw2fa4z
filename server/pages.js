@@ -85,14 +85,15 @@ export function renderPage(template, pathname, d) {
   html = swap(html, /<meta\s+property="og:description"[\s\S]*?\/>/, `<meta property="og:description" content="${esc(desc)}" />`);
   html = swap(html, /<meta\s+property="og:url"[\s\S]*?\/>/, `<meta property="og:url" content="${url}" />`);
   html = swap(html, /<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${url}" />`);
+  if (section.hidden) html = swap(html, /<meta\s+name="robots"[^>]*>/, `<meta name="robots" content="noindex" />`);
   const crumbs = [["DraftHex", `${SITE}/`], ...(slug ? [["Герои", `${SITE}/geroi`]] : []), [h1.split(":")[0], url]];
   html = swap(html, /<script type="application\/ld\+json">[\s\S]*?<\/script>/, `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: crumbs.map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })) }).replace(/</g, "\\u003c")}</script>`);
   html = swap(html, /<main>[\s\S]*?<\/main>/, `<main><h1>${esc(h1)}</h1>${body}${menu()}</main>`);
   return { html, full };
 }
-const menu = () => `<nav><h2>Разделы сайта</h2><ul>${SECTIONS.map((s) => `<li>${link(s.path, s.name || "Главная")}</li>`).join("")}</ul></nav>`;
+const menu = () => `<nav><h2>Разделы сайта</h2><ul>${SECTIONS.filter((s) => !s.hidden).map((s) => `<li>${link(s.path, s.name || "Главная")}</li>`).join("")}</ul></nav>`;
 
 export function sitemap(heroes) {
-  const urls = [...SECTIONS.map((s) => [s.path, s.path === "/" || s.path === "/kontrpiki" ? "1.0" : "0.8"]), ...heroes.map((h) => [`/geroi/${heroSlug(h.localized_name)}`, "0.7"])];
+  const urls = [...SECTIONS.filter((s) => !s.hidden).map((s) => [s.path, s.path === "/" || s.path === "/kontrpiki" ? "1.0" : "0.8"]), ...heroes.map((h) => [`/geroi/${heroSlug(h.localized_name)}`, "0.7"])];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([p, w]) => `  <url><loc>${SITE}${p}</loc><changefreq>daily</changefreq><priority>${w}</priority></url>`).join("\n")}\n</urlset>\n`;
 }

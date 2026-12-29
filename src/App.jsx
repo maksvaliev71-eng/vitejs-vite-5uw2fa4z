@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { Suspense, lazy, useState, useEffect, useMemo, useRef } from "react";
 import {
   BarChart, Bar, LineChart, Line, ComposedChart, Area, PieChart, Pie, Cell,
   XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -15,6 +15,8 @@ import { checkPlan, compareToNorm, habitsOf, matchMistakes, partyReport } from "
 import { LESSONS } from "./lessons.js";
 import { rateBuild, shortBuild, sumBuilds } from "./builds.js";
 import { positionsFrom } from "./positions.js";
+
+const HexGame = lazy(() => import("./game/HexGame.jsx")); // игра грузится отдельно, чтобы не утяжелять остальной сайт
 import { SECTIONS, SITE, heroSlug, heroTitle, pathOf, sectionAt } from "./routes.js";
 import { buildingsAt, fightFacts, goodTrade, isCombatKey, tradesOf, judgeFight, mapX, mapY, readFight, wardsAt } from "./fights.js";
 import { HERO_FIELDS, analyzeHero, farmProblem, goalProgress, gradeGame, partOf, percentileOf, prepareMatches, scoreHero, withPositions } from "./heroStats.js";
@@ -1815,16 +1817,18 @@ function App() {
 
       <main id="main" className={`main${tab === "home" ? " main-bleed" : ""}`}>
 
-      {loading && (
+      {tab === "hexgame" && <Suspense fallback={<div style={styles.centerMsg}><Loader2 className="spin" size={22} color="#35D399" /><span style={{ marginLeft: 10 }}>Загружаю игру…</span></div>}><HexGame /></Suspense>}
+
+      {tab !== "hexgame" && loading && (
         <div style={styles.centerMsg}>
           <Loader2 className="spin" size={22} color="#35D399" />
           <span style={{ marginLeft: 10 }}>Загружаю данные OpenDota…</span>
         </div>
       )}
 
-      {error && <div style={styles.errorBox}>{error}</div>}
+      {tab !== "hexgame" && error && <div style={styles.errorBox}>{error}</div>}
 
-      {!loading && !error && selected && (
+      {tab !== "hexgame" && !loading && !error && selected && (
         <div key={tab} className="tab-content">
           <SectionTabs tab={tab} setTab={setTab} />
           {tab === "home" && <HomeTab heroes={heroes} setTab={setTab} onOpenHero={(id) => { setSelectedId(id); setTab("card"); }} steamId={steamId} onOpenMatch={(id) => { setTab("matches"); setMatchToOpen(id); }} />}
