@@ -11,7 +11,7 @@ const DAY = 86400;
 const KEEP_FROM = 120 * DAY;                 // про-матчи берём за последние четыре месяца
 const NIGHT = { calls: 1500, ranked: 300 };  // дневной лимит OpenDota 3000, остаток нужен игрокам
 const LEAVE = 800;                           // столько запросов в сутки сбор не трогает
-const GAP = Number(process.env.COLLECT_GAP_MS) || 1400;
+const GAP = Number(process.env.COLLECT_GAP_MS) || 2000; // не больше 30 запросов в минуту из 60: остальное нужно самому сайту
 const WATCH = ["Yatoro", "Satanic", "Collapse", "Miposhka", "Larl", "Dendi"];
 const now = () => Math.floor(Date.now() / 1000);
 const sleep = (ms) => new Promise((ok) => { setTimeout(ok, ms).unref?.(); });
@@ -39,6 +39,23 @@ const metaOf = (db) => ({
   set: (key, value) => db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(key, JSON.stringify(value)),
 });
 
+/* Ранг одним числом: Рекрут 1 = 6, Рекрут 5 = 10, Страж 1 = 11 и так далее, Титан = 41. */
+const rankCode = (tier) => (tier >= 80 ? 41 : Math.floor(tier / 10) * 5 + (tier % 10));
+export const medalOf = (code) => (code == null ? null : Math.min(8, Math.max(1, Math.ceil(code / 5) - 1)));
+const medalCounts = (db) => { const out = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((m) => [m, 0])); db.prepare("SELECT rank, count(*) AS n FROM matches WHERE kind = 'rank' AND rank IS NOT NULL GROUP BY rank").all().forEach((r) => { out[medalOf(r.rank)] += r.n; }); return out; };
+
+/* Поровну матчей каждого ранга: первым берём тот ранг, которого в базе меньше всего. */
+export function balanceRanks(candidates, have, limit) {
+  const by = {}, count = { ...have }, out = [];
+  candidates.forEach(({ id, medal }) => { (by[medal] ||= []).push(id); });
+  while (out.length < limit) {
+    const medal = Object.keys(by).filter((m) => by[m].length).sort((a, b) => count[a] - count[b])[0];
+    if (!medal) break;
+    out.push(by[medal].shift()); count[medal] += 1;
+  }
+  return out;
+}
+
 /* ---------- один матч ---------- */
 const CHEAP = /^(tango|flask|clarity|enchanted_mango|faerie_fire|tpscroll|branches|ward_|dust|smoke|recipe_|blood_grenade|famango|infused_raindrop|bottle$|courier)/;
 const whole = (v) => (Number.isFinite(v) ? Math.round(v) : null);
@@ -50,7 +67,7 @@ export function saveMatch(db, m, kind) {
   if (!players.some((p) => Array.isArray(p.purchase_log) && p.purchase_log.length)) return "raw"; // реплей ещё не разобран
   const pro = kind === "pro", positions = positionsFrom({ ...m, players });
   const tiers = players.map((p) => p.rank_tier).filter(Boolean);
-  const rank = tiers.length ? Math.round(tiers.reduce((t, x) => t + Math.floor(x / 10) * 5 + (x % 10), 0) / tiers.length) : null;
+  const rank = tiers.length ? Math.round(tiers.reduce((t, x) => t + rankCode(x), 0) / tiers.length) : null;
   const team = (radiant) => m[radiant ? "radiant_team" : "dire_team"]?.name || m[radiant ? "radiant_name" : "dire_name"] || null;
   const known = db.prepare("SELECT name FROM pros WHERE account_id = ?");
   db.exec("BEGIN");
@@ -82,18 +99,30 @@ export async function collect(db, { calls = NIGHT.calls, ranked = NIGHT.ranked, 
   const keep = () => meta.set("running", run);
   let slow = 0;
   class Stop extends Error {}
+  class Pause extends Stop {} // временная помеха: через час продолжим с того же места
+  /* Лимит OpenDota обнуляется в начале каждой минуты. */
+  const nextMinute = () => sleep(process.env.COLLECT_GAP_MS ? 20 : 62000 - (Date.now() % 60000));
   const ask = async (what) => {
     if (run.calls >= calls) throw new Stop("норма на сегодня собрана");
-    for (let i = 0; ; i += 1) {
-      await sleep(GAP * (i ? 10 * i : 1));
-      run.calls += 1;
+    for (let fails = 0, waits = 0; ;) {
+      await sleep(GAP * (1 + fails * 10));
       let r;
-      try { r = await fetch(OD + what, { signal: AbortSignal.timeout(60000), headers: { "User-Agent": "DraftHex (+https://draft-hex-dota.ru)" } }); } catch (e) { if (i >= 2) throw new Stop(`OpenDota не отвечает: ${e.message}`); continue; }
-      const left = r.headers.get("x-rate-limit-remaining-day");
-      if (left != null && Number(left) < LEAVE) slow = Number(left);
-      if (r.ok) return r.json();
+      try { r = await fetch(OD + what, { signal: AbortSignal.timeout(60000), headers: { "User-Agent": "DraftHex (+https://draft-hex-dota.ru)" } }); } catch (e) { fails += 1; if (fails >= 3) throw new Pause(`OpenDota не отвечает: ${e.message}`); continue; }
+      const head = (name) => (r.headers.get(name) == null ? null : Number(r.headers.get(name)));
+      const day = head("x-rate-limit-remaining-day"), minute = head("x-rate-limit-remaining-minute");
+      if (day != null && day < LEAVE) slow = Math.max(1, day);
+      if (r.status === 429) {
+        if (slow) throw new Stop("дневной лимит OpenDota почти исчерпан");
+        waits += 1;
+        if (waits > 8) throw new Pause("OpenDota просит подождать");
+        await nextMinute();
+        continue;
+      }
+      run.calls += 1;
+      if (r.ok) { const data = await r.json(); if (minute != null && minute < 10) await nextMinute(); return data; }
       if (r.status === 404) return null;
-      if (i >= 2) { if (r.status === 429) throw new Stop("OpenDota просит подождать"); return null; }
+      fails += 1;
+      if (fails >= 3) return null;
     }
   };
   const has = db.prepare("SELECT 1 FROM matches WHERE match_id = ? UNION SELECT 1 FROM queue WHERE match_id = ?");
@@ -131,7 +160,25 @@ export async function collect(db, { calls = NIGHT.calls, ranked = NIGHT.ranked, 
           (Array.isArray(rows) ? rows : []).forEach((r) => { if (!has.get(r.match_id, r.match_id)) push.run(r.match_id, "pro"); });
         }
       }
-      if (ranked) await pages("parsedMatches", "rank", Math.ceil(ranked / 100), null);
+      if (ranked) {
+        // свежие разобранные матчи, затем их средний ранг, затем поровну от Рекрута до Титана
+        const ids = [];
+        for (let i = 0, less = null; i < 12; i += 1) {
+          const rows = await ask(`parsedMatches${less ? `?less_than_match_id=${less}` : ""}`);
+          if (!Array.isArray(rows) || !rows.length) break;
+          rows.forEach((r) => ids.push(Number(r.match_id)));
+          less = Math.min(...ids);
+        }
+        const fresh = ids.filter((id) => Number.isInteger(id) && !has.get(id, id)), known = [];
+        for (let i = 0; i < fresh.length; i += 400) {
+          const sql = `SELECT match_id AS id, avg_rank_tier AS t FROM public_matches WHERE avg_rank_tier IS NOT NULL AND match_id IN (${fresh.slice(i, i + 400).join(",")})`;
+          const got = await ask(`explorer?sql=${encodeURIComponent(sql)}`);
+          (got?.rows || []).forEach((r) => known.push({ id: Number(r.id), medal: Math.min(8, Math.max(1, Math.floor(Number(r.t) / 10))) }));
+        }
+        const chosen = known.length >= 50 ? balanceRanks(known, medalCounts(db), ranked) : fresh.slice(0, ranked);
+        // номер в очереди задаёт порядок обхода, поэтому выбранное просто складываем
+        chosen.forEach((id) => push.run(id, "rank"));
+      }
       run.step = "matches"; keep();
     }
     const next = db.prepare("SELECT * FROM queue WHERE kind = ? AND after < ? ORDER BY match_id DESC LIMIT 1");
@@ -151,7 +198,15 @@ export async function collect(db, { calls = NIGHT.calls, ranked = NIGHT.ranked, 
       if (result === "ok") run.saved += 1;
       keep();
     }
-  } catch (e) { why = e.message; if (!(e instanceof Stop)) console.error(e); }
+  } catch (e) {
+    why = e.message;
+    if (!(e instanceof Stop)) console.error(e);
+    if (e instanceof Pause) {
+      run.pause = now() + 3600; keep();
+      log(`собрано ${run.saved}, запросов ${run.calls}, пауза на час: ${why}`);
+      return { ...run, why };
+    }
+  }
   db.prepare("DELETE FROM queue WHERE kind = 'rank'").run(); // завтра возьмём свежие
   const out = { started: run.started, finished: now(), calls: run.calls, saved: run.saved, why };
   meta.set("last", out);
@@ -164,7 +219,9 @@ export async function collect(db, { calls = NIGHT.calls, ranked = NIGHT.ranked, 
 /* Ночь по Москве: с 2 до 6. Пустую базу начинаем наполнять сразу, прерванный сбор продолжаем. */
 export function shouldRun(db, time = Date.now()) {
   const meta = metaOf(db), last = meta.get("last"), sec = Math.floor(time / 1000);
-  if (meta.get("running") || !last) return true;
+  const running = meta.get("running");
+  if (running) return !(running.pause > sec);
+  if (!last || (last.why === "OpenDota просит подождать" && sec - last.finished > 300)) return true;
   const hour = new Date(time).getUTCHours(), night = hour === 23 || hour < 3;
   if (night && sec - last.finished > 12 * 3600) return true;
   return db.prepare("SELECT count(*) AS n FROM matches").get().n < 100 && sec - last.finished > 3600;
@@ -187,6 +244,7 @@ export function baseStatus(db) {
   const meta = metaOf(db), n = (sql) => db.prepare(sql).get().n;
   return {
     pro: n("SELECT count(*) AS n FROM matches WHERE kind = 'pro'"), ranked: n("SELECT count(*) AS n FROM matches WHERE kind = 'rank'"),
+    ranks: medalCounts(db),
     waiting: n("SELECT count(*) AS n FROM queue"), players: n("SELECT count(DISTINCT account_id) AS n FROM plays WHERE account_id IS NOT NULL"),
     now: meta.get("running"), last: meta.get("last"),
   };
