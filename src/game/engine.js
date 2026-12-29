@@ -64,15 +64,16 @@ export const ITEMS = {
   charm: { name: "Амулет", cost: 350, text: "Приёмы готовы на ход раньше, их сила +25%", power: 0.25 },
   crown: { name: "Венец", cost: 700, text: "+12 к урону и +40 к здоровью", dmg: 12, hp: 40 },
 };
-export const LEVELS = { easy: { name: "Лёгкий", noise: 40, gold: 0.6 }, normal: { name: "Средний", noise: 9, gold: 1 }, hard: { name: "Сложный", noise: 0, gold: 1.3 } };
-export const ULT_LEVEL = 3, MAX_LEVEL = 8, LAST_ROUND = 40, SIEGE = 18;
+export const LEVELS = { easy: { name: "Лёгкий", noise: 40, gold: 0.6 }, normal: { name: "Средний", noise: 9, gold: 1 }, hard: { name: "Сложный", noise: 3, gold: 1.3 } };
+export const ULT_LEVEL = 3, MAX_LEVEL = 8, LAST_ROUND = 34, SIEGE = 14;
 const NEED = (lvl) => 3 + lvl * 2; // опыта до следующего уровня
 export const needXp = NEED;
 export const foe = (t) => (t === "g" ? "r" : "g");
 const HARD = (u) => u.kind === "tower" || u.kind === "throne";
 
-export function newGame({ hero = "sword", level = "normal", seed = Date.now() % 1e9, auto = false } = {}) {
-  const s = { v: 1, seed, level, round: 0, u: [], queue: [], me: auto ? null : `g-${hero}`, winner: null, n: 0, kills: { g: 0, r: 0 }, feed: [] };
+export function newGame({ hero = "sword", level = "normal", seed = Date.now() % 1e9, auto = false, all = true } = {}) {
+  // all — игрок ходит всей пятёркой, me — выбранная сейчас фигура; buy — закупается ли команда сама
+  const s = { v: 2, all: all && !auto, buy: all && !auto, rest: 0, seed, level, round: 0, u: [], queue: [], me: auto ? null : `g-${hero}`, winner: null, n: 0, kills: { g: 0, r: 0 }, feed: [] };
   for (const t of ["g", "r"]) {
     s.u.push({ id: `${t}-throne`, kind: "throne", team: t, c: THRONE[t], hp: 150, max: 150, dmg: 14, range: 2 });
     for (const k of Object.keys(HEROES)) {
@@ -81,7 +82,7 @@ export function newGame({ hero = "sword", level = "normal", seed = Date.now() % 
     }
   }
   for (const [t, j, i, lane] of TOWERS) s.u.push({ id: `${t}-tower-${lane}`, kind: "tower", team: t, lane, c: cellAt(j, i), hp: 75, max: 75, dmg: 12, range: 2 });
-  const start = { stone: [9, 0], storm: [9, 1], hunter: [10, 1], healer: [12, 1], sword: [12, 2] };
+  const start = { stone: [6, 0], storm: [7, 3], hunter: [9, 1], healer: [11, 2], sword: [12, 4] };
   for (const k in start) { const c = cellAt(...start[k]); get(s, `g-${k}`).c = c; get(s, `r-${k}`).c = spin(c); }
   startRound(s, []);
   return s;
@@ -310,6 +311,7 @@ function startRound(s, ev) {
   s.round++;
   for (const u of s.u.filter((x) => x.kind === "hero")) {
     u.moved = false; u.acted = false; pay(s, u, 14);
+    if (s.buy && u.team === "g") ev.push(...shop(s, u));
     if (u.back > 0 && --u.back === 0) { u.c = freeNear(s, THRONE[u.team]); u.hp = u.max; u.cd = u.cd.map((x) => Math.max(0, x - 2)); ev.push({ t: "back", id: u.id, c: u.c }); } else if (alive(u)) { const n = dist(u.c, THRONE[u.team]) <= 1 ? Math.round(u.max * 0.34) : 1; if (u.hp < u.max) u.hp = Math.min(u.max, u.hp + n); }
   }
   if (s.round % 3 === 1) for (const t of ["g", "r"]) for (const lane of ["top", "mid", "bot"]) {
@@ -334,13 +336,20 @@ export function step(s) {
   const u = get(s, s.queue[0]);
   if (!u || !alive(u)) { s.queue.shift(); if (u) finish(u); return { ev, skip: true }; }
   if (u.stun) { u.stun = 0; s.queue.shift(); finish(u); ev.push({ t: "skipped", id: u.id, c: u.c }); return { ev, id: u.id }; }
-  if (u.id === s.me) return { wait: true, ev };
+  if (s.rest !== s.round && (s.all ? u.kind === "hero" && u.team === "g" : u.id === s.me)) { if (!ready(s).includes(s.me)) s.me = u.id; return { wait: true, ev }; }
   s.queue.shift();
   ev.push(...(u.kind === "hero" ? heroTurn(s, u) : u.kind === "creep" ? creepTurn(s, u) : towerTurn(s, u)));
   finish(u);
   return { ev, id: u.id };
 }
-export function endTurn(s) { const u = get(s, s.me); if (s.queue[0] !== s.me) return; s.queue.shift(); finish(u); }
+/* Кем игрок ещё может ходить. Пусто, пока ходят другие. */
+export function ready(s) {
+  const first = get(s, s.queue[0]);
+  if (s.winner || s.rest === s.round || !first || first.kind !== "hero" || first.team !== "g") return [];
+  if (!s.all) return s.queue[0] === s.me && alive(first) && !first.stun ? [s.me] : [];
+  return s.queue.filter((id) => { const x = get(s, id); return x?.kind === "hero" && x.team === "g" && alive(x) && !x.stun; });
+}
+export function endTurn(s) { if (!ready(s).includes(s.me)) return; finish(get(s, s.me)); s.queue = s.queue.filter((id) => id !== s.me); s.me = ready(s)[0] || s.me; }
 /* Сколько снимет обычный удар: показываем на цели до удара. */
 export const hitPreview = (s, u, x) => { let n = Math.round(u.dmg) * (u.hidden ? 2 : 1); if (covered(s, x)) n = Math.round(n / 2); if (HARD(x) && s.round >= SIEGE) n = Math.round(n * 1.4); return n; };
 /* Откуда достать врага за один ход: самая дальняя от него сота, до которой хватает шагов. */
