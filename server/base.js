@@ -164,7 +164,7 @@ export async function collect(db, { calls = NIGHT.calls, ranked = NIGHT.ranked, 
       if (ranked) {
         // свежие разобранные матчи, затем их средний ранг, затем поровну от Рекрута до Титана
         const ids = [];
-        for (let i = 0, less = null; i < 12; i += 1) {
+        for (let i = 0, less = null; i < 30; i += 1) { // Рекруты и Стражи редко разбирают реплеи, поэтому ищем шире
           const rows = await ask(`parsedMatches${less ? `?less_than_match_id=${less}` : ""}`);
           if (!Array.isArray(rows) || !rows.length) break;
           rows.forEach((r) => ids.push(Number(r.match_id)));
