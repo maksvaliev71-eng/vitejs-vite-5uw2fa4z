@@ -23,6 +23,7 @@ export function openBase(dir) {
   db.exec(`
     PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE IF NOT EXISTS stats (key TEXT PRIMARY KEY, at INTEGER, body TEXT);
     CREATE TABLE IF NOT EXISTS queue (match_id INTEGER PRIMARY KEY, kind TEXT, tries INTEGER DEFAULT 0, after INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS pros (account_id INTEGER PRIMARY KEY, name TEXT, team TEXT);
     CREATE TABLE IF NOT EXISTS matches (match_id INTEGER PRIMARY KEY, kind TEXT, start INTEGER, duration INTEGER, patch INTEGER, radiant_win INTEGER, league TEXT, radiant TEXT, dire TEXT, rank INTEGER, gold TEXT, fights INTEGER);
@@ -245,6 +246,7 @@ export function baseStatus(db) {
   return {
     pro: n("SELECT count(*) AS n FROM matches WHERE kind = 'pro'"), ranked: n("SELECT count(*) AS n FROM matches WHERE kind = 'rank'"),
     ranks: medalCounts(db),
+    pairs: n("SELECT count(*) AS n FROM stats"), pairsAll: PAIR_KEYS.length,
     waiting: n("SELECT count(*) AS n FROM queue"), players: n("SELECT count(DISTINCT account_id) AS n FROM plays WHERE account_id IS NOT NULL"),
     now: meta.get("running"), last: meta.get("last"),
   };
@@ -267,4 +269,23 @@ export function proHero(db, hero, pos = null) {
     items: Object.entries(items).map(([key, x]) => ({ key, games: x.times.length, wins: x.wins, time: middle(x.times) })).filter((x) => x.games >= Math.max(2, rows.length * 0.1)).sort((a, b) => b.games - a.games).slice(0, 160),
     recent: rows.slice(0, 6).map((r) => ({ match_id: r.match_id, name: r.name, team: r.team, pos: r.pos, won: r.won, kills: r.kills, deaths: r.deaths, assists: r.assists, start: r.start, duration: r.duration, league: r.league })),
   };
+}
+
+/* ---------- статистика пар героев по рангам ----------
+   OpenDota считает её долго и берёт за запрос как за десять, поэтому готовим заранее и отдаём из базы. */
+export const PAIR_KEYS = ["", "&rank=mid", "&rank=low", "&rank=high"].flatMap((r) => [0, 1].map((p) => `part=${p}${r}`)).concat("part=roles", ["", "&rank=mid", "&rank=low", "&rank=high"].flatMap((r) => [2, 3].map((p) => `part=${p}${r}`)));
+export const readPairs = (db, key) => { const r = db.prepare("SELECT at, body FROM stats WHERE key = ?").get(key); return r && now() - r.at < 3 * DAY ? r : null; };
+export const savePairs = (db, key, body) => db.prepare("INSERT INTO stats VALUES (?,?,?) ON CONFLICT (key) DO UPDATE SET at = excluded.at, body = excluded.body").run(key, now(), body);
+/* load(key) возвращает текст ответа или бросает ошибку. */
+export function startPairs(db, load) {
+  const tick = async () => {
+    const old = PAIR_KEYS.map((key) => ({ key, at: db.prepare("SELECT at FROM stats WHERE key = ?").get(key)?.at || 0 })).filter((x) => now() - x.at > 20 * 3600);
+    const next = old.find((x) => !x.at) || old.sort((a, b) => a.at - b.at)[0];
+    let wait = 600000;
+    if (next) {
+      try { savePairs(db, next.key, await load(next.key)); wait = 75000; } catch (e) { log(`пары ${next.key}: ${e.message}`); wait = 180000; }
+    }
+    setTimeout(tick, wait).unref();
+  };
+  setTimeout(tick, 5000).unref();
 }

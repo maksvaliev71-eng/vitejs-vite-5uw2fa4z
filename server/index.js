@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { makeStats } from "../src/draftBrain.js";
 import { renderPage, sitemap } from "./pages.js";
-import { baseStatus, openBase, proHero, startCollector } from "./base.js";
+import { baseStatus, openBase, proHero, readPairs, startCollector, startPairs } from "./base.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -143,6 +143,10 @@ async function callHandler(name, req, url, body) {
 const seconds = (control, name) => Number((String(control || "").match(new RegExp(`${name}=(\\d+)`)) || [])[1]) || 0;
 
 async function api(req, res, name, url) {
+  if (name === "pairs" && base && req.method === "GET") {
+    const id = `part=${url.searchParams.get("part") || "0"}${url.searchParams.get("rank") ? `&rank=${url.searchParams.get("rank")}` : ""}`, ready = !url.searchParams.get("hero") && readPairs(base, id);
+    if (ready) return send(req, res, 200, { "Content-Type": TYPES[".json"], "Cache-Control": "public, max-age=3600" }, Buffer.from(ready.body));
+  }
   const key = `api:${url.pathname}${url.search}`;
   const cacheable = req.method === "GET" && !name.startsWith("steam-") && !name.startsWith("premium-");
   const run = async () => {
@@ -226,7 +230,14 @@ async function relay(req, res, which, rest, url) {
 let base = null;
 const DATA = process.env.DATA_DIR || path.join(process.env.HOME || ROOT, "data");
 if (process.env.NODE_ENV === "production") {
-  try { base = openBase(DATA); startCollector(base, DATA); } catch (e) { console.error("база не открылась:", e.message); }
+  try {
+    base = openBase(DATA); startCollector(base, DATA);
+    startPairs(base, async (key) => {
+      const url = new URL(`http://localhost/api/pairs?${key}`), out = await callHandler("pairs", { method: "GET", url: `/api/pairs?${key}`, headers: {}, socket: {} }, url, null);
+      if (out.status !== 200) throw new Error(out.body.toString().slice(0, 160));
+      return out.body.toString();
+    });
+  } catch (e) { console.error("база не открылась:", e.message); }
 }
 function fromBase(req, res, name, url) {
   if (!base) return json(req, res, 503, { error: "База не подключена" });

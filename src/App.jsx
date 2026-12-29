@@ -7,7 +7,7 @@ import {
   Search, Swords, TrendingUp, TrendingDown, Loader2, Info, ChevronDown, ArrowUpDown, IdCard, Network, Table2, Crown, Star, X, Plus, Users, Sparkles, Home, Menu, ArrowRight, User, Lock, GitCompare, BookOpen, History, Gem, Check, Skull, Coins, Lightbulb, Mic, Camera, Monitor,
 } from "lucide-react";
 import {
-  LANES, STAGES, lanePower, roleShare, assignPositions, buildPlan, cleanFixed, laneMatch, comboOf, currentStats, durationProfile, itemPlan, loadStats, makeStats, onStats, recommend, winChance, SKIP_ITEMS,
+  LANES, STAGES, lanePower, roleShare, assignPositions, buildPlan, cleanFixed, laneMatch, comboOf, currentStats, durationProfile, itemPlan, loadStats, makeStats, onStats, recommend, winChance, SKIP_ITEMS, RANK_GROUPS, groupOfMedal, fitsTeam,
 } from "./draftBrain.js";
 import { CAMERA_SPAN, CAMERA_TOP, canReadScreen, canUseCamera, useDraftReader } from "./useDraftReader.js";
 import { createPortal } from "react-dom";
@@ -1489,6 +1489,21 @@ function App() {
         .ld-frame { position: absolute; left: 0; right: 0; top: 34%; }
         .ld-frame i { position: absolute; margin-top: 0.73%; aspect-ratio: 1.86; border: 2px solid #35D399; }
         .ld-cam p { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; text-align: center; font-size: 14px; font-weight: 600; color: #fff; text-shadow: 0 1px 4px #000; }
+        .tr-cell { display: block; aspect-ratio: 16 / 10; overflow: hidden; } .tr-cell > * { display: block; width: 100% !important; height: 100% !important; object-fit: cover; } .tr-cell.empty { border: 2px solid; background: #202B36; }
+        .tr-small { margin-bottom: 8px; } .tr-small .ld-side { min-height: 26px; display: flex; align-items: center; font-size: 13px; font-weight: 500; } .tr-small .ld-slots { gap: 4px; max-width: 420px; } .tr-small .ld-slots > * > * { filter: grayscale(1); opacity: .75; } .tr-small .ld-slots > .empty { border-width: 1px; }
+        span.ld-side { display: flex; align-items: center; }
+        .rt-row .pf-name { flex: 1 1 0; white-space: normal; }
+        .rk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; } .rk-bar label { display: flex; align-items: center; gap: 10px; font-weight: 600; } .rk-bar select { min-height: 44px; padding: 0 10px; border: 0; border-radius: 6px; background: #202B36; color: #F1F4F7; font: inherit; font-weight: 600; } .rk-bar small { font-size: 13px; line-height: 1.4; color: #9AA6B3; }
+        .hp { display: grid; gap: 6px; } .hp-x { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-right: -10px; padding: 0; border: 0; background: none; color: #9AA6B3; cursor: pointer; }
+        .hp-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 0 14px; border: 0; background: #171F28; color: #F1F4F7; font: inherit; text-align: left; cursor: pointer; } .hp-head:hover { background: #202B36; } .hp-head i { width: 14px; height: 16px; } .hp-head b { font-size: 17px; } .hp-head small { flex: 1; color: #9AA6B3; font-size: 14px; } .hp-head svg { color: #9AA6B3; transition: transform .2s; } .hp-head[aria-expanded="true"] svg { transform: rotate(180deg); }
+        .hp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px 6px; padding: 8px 0 12px; } .hp-grid button { min-width: 0; padding: 0; border: 0; background: none; color: #C9D2DB; font: inherit; cursor: pointer; } .hp-grid button > :first-child { display: flex; width: 100% !important; height: auto !important; aspect-ratio: 16 / 9; object-fit: cover; background: #202B36; } .hp-grid span { display: block; padding-top: 3px; overflow: hidden; font-size: 12px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; } .hp-grid button:disabled { opacity: .2; } .hp-grid button:hover:not(:disabled) span { color: #35D399; }
+        .rc-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid #2A3744; } .rc-row > :first-child { display: flex; width: 72px !important; height: 41px !important; object-fit: cover; } .rc-row b, .rc-row small { display: block; } .rc-row small { font-size: 14px; color: #9AA6B3; }
+        .rc-pos { display: flex; gap: 4px; } .rc-pos button { width: 40px; height: 44px; padding: 0; border: 0; background: #202B36; color: #9AA6B3; font: inherit; font-weight: 700; cursor: pointer; } .rc-pos button[aria-pressed="true"] { background: #F1F4F7; color: #0B0F14; }
+        @media (max-width: 560px) { .rc-row { grid-template-columns: 72px minmax(0, 1fr); gap: 8px 14px; } .rc-pos { grid-column: 1 / -1; } .rc-pos button { flex: 1; } }
+        .cm-now { display: flex; align-items: center; gap: 14px; min-height: 44px; margin-bottom: 4px; } .cm-now b { font-size: 20px; } .cm-now span { flex: 1; font-size: 14px; color: #9AA6B3; } .cm-now button { min-height: 40px; padding: 0 6px; border: 0; background: none; color: #35D399; font: inherit; font-size: 15px; cursor: pointer; }
+        .cm-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 28px; }
+        .cm-move { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; padding: 10px 0; border-bottom: 1px solid #2A3744; } .cm-move > :first-child { display: flex; width: 72px !important; height: 41px !important; object-fit: cover; } .cm-move em { margin-left: 10px; font-style: normal; font-size: 14px; } .cm-move small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.4; color: #9AA6B3; }
+        .db-go { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; } .db-go > * { flex: 1 1 220px; }
         .ld-confirm, .lb-row { scroll-margin-top: 260px; }
         .ld-confirm { min-height: 56px; border: 0; border-radius: 6px; background: linear-gradient(240deg, transparent 12px, #35D399 12.5px); color: #06130E; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
         .ld-confirm small { font-size: 14px; font-weight: 500; }
@@ -1829,10 +1844,10 @@ function App() {
               setSelectedId={setSelectedId}
             />
           )}
-          {tab === "roles" && <RolesTab heroes={heroes} onPick={(id) => { setSelectedId(id); setTab("card"); }} />}
-          {tab === "draft" && <DraftTab heroes={heroes} onOpenCard={(id) => { setSelectedId(id); setTab("card"); }} />}
+          {tab === "roles" && <RolesTab heroes={heroes} steamId={steamId} onPick={(id) => { setSelectedId(id); setTab("card"); }} />}
+          {tab === "draft" && <DraftTab heroes={heroes} steamId={steamId} onOpenCard={(id) => { setSelectedId(id); setTab("card"); }} />}
           {tab === "live" && <LiveDraftTab heroes={heroes} steamId={steamId} onOpenCard={(id) => { setSelectedId(id); setTab("card"); }} />}
-          {tab === "captains" && <CaptainsModeTab heroes={heroes} />}
+          {tab === "captains" && <CaptainsModeTab heroes={heroes} steamId={steamId} />}
           {tab === "compare" && <CompareTab heroes={heroes} />}
           {tab === "reference" && <ReferenceTab heroes={heroes} />}
           {tab === "patches" && <PatchesTab />}
@@ -3290,7 +3305,6 @@ function MatchupPanel({ title, accent, items, loading, heroById, labelFor }) {
 
 /* ---------- tab 4: top heroes by role ---------- */
 
-const ROLE_ORDER = ["Carry", "Support", "Nuker", "Disabler", "Initiator", "Durable", "Escape", "Pusher", "Jungler"];
 
 const BRACKETS = [
   { key: "all", label: "Все ранги", minPicks: 200 },
@@ -3374,106 +3388,7 @@ const LANE_LAYOUT = [
   { key: "off", title: "Оффлейн Radiant", radiant: [2, 3], dire: [0, 4] },
 ];
 
-function computeDraftPhases(radiant, dire, pairWinRate) {
-  const lanes = LANE_LAYOUT.map((lane) => {
-    const rates = [];
-    lane.radiant.forEach((ri) => {
-      const r = radiant[ri];
-      if (!r) return;
-      lane.dire.forEach((di) => {
-        const d = dire[di];
-        if (!d) return;
-        const wr = pairWinRate(r, d);
-        if (wr != null) rates.push(wr);
-      });
-    });
-    const score = rates.length ? rates.reduce((s, v) => s + v, 0) / rates.length : null;
-    return { ...lane, score, pairs: rates.length };
-  });
 
-  const laneRates = lanes.filter((l) => l.score != null);
-  const laneScore = laneRates.length
-    ? laneRates.reduce((s, l) => s + l.score, 0) / laneRates.length
-    : null;
-
-  const fightRates = [];
-  radiant.forEach((r) => {
-    if (!r) return;
-    dire.forEach((d) => {
-      if (!d) return;
-      const wr = pairWinRate(r, d);
-      if (wr != null) fightRates.push(wr);
-    });
-  });
-  const fightScore = fightRates.length
-    ? fightRates.reduce((s, v) => s + v, 0) / fightRates.length
-    : null;
-
-  let overall = null;
-  if (laneScore != null && fightScore != null) overall = laneScore * 0.4 + fightScore * 0.6;
-  else overall = laneScore != null ? laneScore : fightScore;
-
-  return { lanes, laneScore, fightScore, fightPairs: fightRates.length, overall };
-}
-
-function PhaseVerdict({ phases, heroById, radiant, dire }) {
-  if (!phases || phases.laneScore == null) return null;
-
-  function sideLabel(score) {
-    if (score == null) return { text: "нет данных", color: "#9AA6B3" };
-    const diff = Math.abs(score - 0.5) * 200;
-    if (diff < 3) return { text: "равно", color: "#9AA6B3" };
-    const radiantAhead = score > 0.5;
-    return {
-      text: `${radiantAhead ? "Radiant" : "Dire"} ${Math.round((radiantAhead ? score : 1 - score) * 100)}%`,
-      color: radiantAhead ? "#35D399" : "#F06B75",
-    };
-  }
-
-  const lanePhase = sideLabel(phases.laneScore);
-  const fightPhase = sideLabel(phases.fightScore);
-
-  return (
-    <div style={styles.panel}>
-      <div style={styles.panelHeader}>
-        <span style={styles.panelTitle}>Фазы игры</span>
-      </div>
-
-      <div style={styles.phaseRow}>
-        <div style={styles.phaseCard}>
-          <div style={styles.phaseName}>Линии, до 10 минуты</div>
-          <div style={{ ...styles.phaseValue, color: lanePhase.color }}>{lanePhase.text}</div>
-        </div>
-        <div style={styles.phaseCard}>
-          <div style={styles.phaseName}>Командная игра</div>
-          <div style={{ ...styles.phaseValue, color: fightPhase.color }}>{fightPhase.text}</div>
-        </div>
-      </div>
-
-      {phases.lanes.map((lane) => {
-        if (lane.score == null) return null;
-        const v = sideLabel(lane.score);
-        return (
-          <div key={lane.key} style={styles.laneMatchRow}>
-            <div style={styles.laneMatchHeroes}>
-              {lane.radiant.map((i) => {
-                const h = radiant[i] ? heroById(radiant[i]) : null;
-                return h ? <HeroIcon key={`r${i}`} hero={h} style={styles.laneIcon} /> : null;
-              })}
-              <span style={styles.laneVs}>против</span>
-              {lane.dire.map((i) => {
-                const h = dire[i] ? heroById(dire[i]) : null;
-                return h ? <HeroIcon key={`d${i}`} hero={h} style={styles.laneIcon} /> : null;
-              })}
-            </div>
-            <span style={{ ...styles.laneMatchVerdict, color: v.color }}>{v.text}</span>
-            <span style={styles.laneMatchTitle}>{lane.title}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 const DRAFT5_KEY = "dw_draft5";
 const readDraft5 = () => {
@@ -3481,7 +3396,7 @@ const readDraft5 = () => {
     const d = JSON.parse(sessionStorage.getItem(DRAFT5_KEY));
     if (Array.isArray(d?.mine) && d.mine.length === 5 && Array.isArray(d?.foes) && d.foes.length === 5) return d;
   } catch { /* начнём с пустого */ }
-  return { mine: Array(5).fill(null), foes: Array(5).fill(null) };
+  return { mine: Array(5).fill(null), foes: Array(5).fill(null), confirmed: false };
 };
 const pp = (v) => (Math.abs(v) < 0.0005 ? "0,0" : `${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1).replace(".", ",")}`);
 const posOf = (slots) => Object.fromEntries(slots.map((id, i) => [id, i + 1]).filter(([id]) => id));
@@ -3512,53 +3427,40 @@ function pickReasons(x, heroById) {
   ].filter(Boolean).slice(0, 3);
 }
 
-function DraftTab({ heroes, onOpenCard }) {
-  const [{ mine, foes }, setTeams] = useState(readDraft5);
+function DraftTab({ heroes, steamId, onOpenCard }) {
+  const [{ mine, foes, confirmed }, setTeams] = useState(readDraft5);
+  const [roleOpen, setRoleOpen] = useState(false);
+  const [want, setWant] = useState(0);
   const [active, setActive] = useState({ side: "mine", index: 1 });
   const [filter, setFilter] = useState("all");
-  const [pool, togglePool] = useHeroPool();
-  const [picker, setPicker] = useState(false);
-  const [query, setQuery] = useState("");
+  const [pool] = useHeroPool();
+  const pickerRef = useRef(null);
   const [planOpen, setPlanOpen] = useState(false);
-  const [stats, setStats] = useState(() => currentStats());
-  const [failed, setFailed] = useState(false);
   const [premium] = usePremium();
   const [savedDrafts, setSavedDrafts] = useState(() => { try { return JSON.parse(localStorage.getItem("dw_saved_drafts") || "[]"); } catch { return []; } });
   const heroById = (id) => heroes.find((h) => h.id === id);
   const ally = mine.filter(Boolean), enemy = foes.filter(Boolean);
+  const ranked = useDraftStats(steamId, enemy);
+  const { stats, failed } = ranked;
+  const fixed = confirmed ? { ...posOf(mine), ...posOf(foes) } : {};
 
-  useEffect(() => { try { sessionStorage.setItem(DRAFT5_KEY, JSON.stringify({ mine, foes })); } catch { /* не критично */ } }, [mine, foes]);
-  useEffect(() => {
-    const off = onStats(setStats);
-    loadStats().then(setStats).catch(() => setFailed(true));
-    return off;
-  }, []);
-  /* Свежая сводка не ответила: считаем по про-матчам, как и в «Драфте онлайн». */
-  const enemyKey = enemy.join(",");
-  useEffect(() => {
-    if (!failed || !enemy.length) return undefined;
-    let cancelled = false;
-    proStats(enemy).then((x) => { if (!cancelled) setStats(x); }).catch(() => {});
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [failed, enemyKey]);
-
+  useEffect(() => { try { sessionStorage.setItem(DRAFT5_KEY, JSON.stringify({ mine, foes, confirmed })); } catch { /* не критично */ } }, [mine, foes, confirmed]);
   const durations = useDurations([...ally, ...enemy]);
   const result = useMemo(() => winChance({ ally, enemy, stats, durations }), [mine, foes, stats, durations]); // eslint-disable-line react-hooks/exhaustive-deps
-  const activeId = (active.side === "mine" ? mine : foes)[active.index];
+  const activeId = confirmed ? (active.side === "mine" ? mine : foes)[active.index] : (active.side === "mine" ? ally : enemy).length >= 5;
 
   const picks = useMemo(() => {
     if (!stats || activeId || ally.length + enemy.length === 0) return [];
     const own = active.side === "mine";
     const list = recommend({
-      heroes, stats, ally: own ? ally : enemy, enemy: own ? enemy : ally, banned: [], role: active.index + 1,
-      only: filter === "pool" ? new Set(pool) : null, fixed: { ...posOf(mine), ...posOf(foes) },
+      heroes, stats, ally: own ? ally : enemy, enemy: own ? enemy : ally, banned: [], role: confirmed ? active.index + 1 : want,
+      only: filter === "pool" ? new Set(pool) : null, fixed,
     });
     if (filter === "foes") list.sort((a, b) => b.parts.foes - a.parts.foes);
     if (filter === "friends") list.sort((a, b) => b.parts.friends - a.parts.friends);
     return list.slice(0, 6);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stats, mine, foes, active, filter, pool, heroes, activeId]);
+  }, [stats, mine, foes, active, filter, pool, heroes, activeId, confirmed, want]);
 
   /* Сильные и слабые места: пары героев, которые заметно отличаются от ожидаемого. */
   const [strong, weak] = useMemo(() => {
@@ -3580,12 +3482,12 @@ function DraftTab({ heroes, onOpenCard }) {
   }, [stats, mine, foes, heroes]);
 
   function put(id) {
-    const { side, index } = active;
-    const next = { mine: mine.map((x) => (x === id ? null : x)), foes: foes.map((x) => (x === id ? null : x)) };
+    const { side } = active, index = confirmed ? active.index : (side === "mine" ? mine : foes).findIndex((x) => !x);
+    if (index < 0) return;
+    const next = { confirmed, mine: mine.map((x) => (x === id ? null : x)), foes: foes.map((x) => (x === id ? null : x)) };
     next[side][index] = id;
     setTeams(next);
-    setPicker(false); setQuery("");
-    // дальше ведём на следующее пустое место: сначала у себя, потом у соперника
+        // дальше ведём на следующее пустое место: сначала у себя, потом у соперника
     const other = side === "mine" ? "foes" : "mine";
     for (const sideKey of [side, other]) {
       const i = next[sideKey].findIndex((x) => !x);
@@ -3603,7 +3505,7 @@ function DraftTab({ heroes, onOpenCard }) {
 
   if (planOpen) {
     return (
-      <GamePlan heroes={heroes} draft={{ ally, enemy, ban: [], pos: { ...posOf(mine), ...posOf(foes) } }} stats={stats} role={0} onBack={() => setPlanOpen(false)}
+      <GamePlan heroes={heroes} draft={{ ally, enemy, ban: [], pos: fixed }} stats={stats} role={0} onBack={() => setPlanOpen(false)}
         onPositions={(next) => setTeams((t) => {
           const slots = Array(5).fill(null);
           Object.entries(next).forEach(([id, pos]) => { slots[pos - 1] = Number(id); });
@@ -3612,12 +3514,20 @@ function DraftTab({ heroes, onOpenCard }) {
     );
   }
 
+  if (roleOpen) {
+    const order = (ids, pos) => { const out = Array(5).fill(null); ids.forEach((id) => { out[pos[id] - 1] = id; }); return out; };
+    return (
+      <RoleConfirm heroes={heroes} ally={ally} enemy={enemy} stats={stats} fixed={fixed} onBack={() => setRoleOpen(false)}
+        onConfirm={(pos) => { setTeams({ mine: order(ally, pos), foes: order(enemy, pos), confirmed: true }); setRoleOpen(false); }} />
+    );
+  }
+
   const slot = (side, index) => {
     const h = heroById((side === "mine" ? mine : foes)[index]);
     const on = active.side === side && active.index === index;
     if (!h) {
       return (
-        <button key={index} className={`db-empty ${side}${on ? " on" : ""}`} aria-pressed={on} onClick={() => { if (on) setPicker(true); setActive({ side, index }); }}>
+        <button key={index} className={`db-empty ${side}${on ? " on" : ""}`} aria-pressed={on} onClick={() => { if (on) pickerRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); setActive({ side, index }); }}>
           <b className="pf-num">{on ? "Выбираем" : `+ ${index + 1}`}</b><span>{POSITION_NAMES[index + 1]}</span>
         </button>
       );
@@ -3654,12 +3564,12 @@ function DraftTab({ heroes, onOpenCard }) {
     );
   });
 
-  const q = normWord(query);
-  const taken = new Set([...ally, ...enemy]);
-  const found = heroes.filter((h) => !taken.has(h.id))
-    .map((h) => ({ h, rank: q ? matchHero(heroWords(h), q) : 0 })).filter((x) => x.rank != null)
-    .sort((a, b) => a.rank - b.rank || a.h.localized_name.localeCompare(b.h.localized_name)).map((x) => x.h);
   const color = (v) => (Math.round(v * 100) >= 51 ? "#35D399" : Math.round(v * 100) <= 49 ? "#F06B75" : "#F1F4F7");
+  const full = ally.length + enemy.length === 10;
+  function dropPick(side, id) {
+    setTeams((t) => ({ ...t, [side]: [...t[side].filter((x) => x && x !== id), null, null, null, null, null].slice(0, 5) }));
+    setActive({ side, index: 0 });
+  }
   const points = (title, rows, c) => (
     <section style={styles.panel}>
       <h2 className="pf-h" style={{ color: c }}>{title}</h2>
@@ -3674,6 +3584,7 @@ function DraftTab({ heroes, onOpenCard }) {
 
   return (
     <div style={styles.body}>
+      <RankBar data={ranked} />
       <section className="db-top">
         <b className="pf-num" style={{ color: result ? color(result.total) : "#9AA6B3" }}>{result ? `${Math.round(result.total * 100)}%` : "50%"}</b>
         <div>
@@ -3689,17 +3600,31 @@ function DraftTab({ heroes, onOpenCard }) {
       </section>
 
       <section>
-        <div className="db-names pf-num"><span style={{ color: "#35D399" }}>Твоя команда</span><span style={{ color: "#F06B75" }}>Соперник</span></div>
-        <div className="db-board">{board}</div>
+        {confirmed ? (
+          <>
+            <div className="db-names pf-num"><span style={{ color: "#35D399" }}>Твоя команда</span><span style={{ color: "#F06B75" }}>Соперник</span></div>
+            <div className="db-board">{board}</div>
+          </>
+        ) : (
+          <>
+            <TeamRow label="Мы" color="#35D399" ids={ally} heroById={heroById} active={active.side === "mine"} onSide={() => setActive({ side: "mine", index: 0 })} onDrop={(id) => dropPick("mine", id)} />
+            <TeamRow label="Они" color="#F06B75" ids={enemy} heroById={heroById} active={active.side === "foes"} onSide={() => setActive({ side: "foes", index: 0 })} onDrop={(id) => dropPick("foes", id)} />
+            {!full && <p style={{ margin: "8px 0 0", color: "#9AA6B3" }}>Отмечай героев в любом порядке. Кто куда идёт, решишь в конце.</p>}
+          </>
+        )}
         {ally.length >= 2 && enemy.length >= 2 && (
-          <button style={{ ...styles.homeCta, width: "100%" }} onClick={() => { savePlan({ ally, enemy }); setPlanOpen(true); window.scrollTo(0, 0); }}>Открыть тактику на игру</button>
+          <div className="db-go">
+            {confirmed && <button style={{ ...styles.homeCta, marginTop: 0 }} onClick={() => { savePlan({ ally, enemy }); setPlanOpen(true); window.scrollTo(0, 0); }}>Открыть тактику на игру</button>}
+            <button style={confirmed || !full ? styles.homeSecondary : { ...styles.homeCta, marginTop: 0 }} onClick={() => { setRoleOpen(true); window.scrollTo(0, 0); }}>{confirmed ? "Изменить роли" : `Распределить роли${full ? "" : `, отмечено ${ally.length + enemy.length} из 10`}`}</button>
+          </div>
         )}
       </section>
 
       {!activeId && (
         <section>
           <div className="db-ask">
-            <h2 className="pf-h" style={{ margin: 0 }}>{active.side === "mine" ? "Кого взять" : "Кого возьмёт соперник"}: {POSITION_NAMES[active.index + 1].toLowerCase()}</h2>
+            <h2 className="pf-h" style={{ margin: 0 }}>{active.side === "mine" ? "Кого взять" : "Кого возьмёт соперник"}{confirmed ? `: ${POSITION_NAMES[active.index + 1].toLowerCase()}` : ""}</h2>
+            {!confirmed && <div className="rank-scroll ld-roles">{[0, 1, 2, 3, 4, 5].map((r) => <button key={r} aria-pressed={want === r} onClick={() => setWant(r)}>{r ? POSITION_NAMES[r] : "Любая позиция"}</button>)}</div>}
             <div className="rank-scroll" style={styles.segment}>
               {[["all", "Все"], ["pool", "Мои герои"], ["foes", "Против врагов"], ["friends", "Со своими"]].map(([k, label]) => (
                 <button key={k} aria-pressed={filter === k} style={{ ...styles.segmentBtn, ...(filter === k ? styles.segmentBtnActive : {}) }} onClick={() => setFilter(k)}>{label}</button>
@@ -3725,7 +3650,7 @@ function DraftTab({ heroes, onOpenCard }) {
               {ally.length + enemy.length === 0 ? "Выбери первого героя, и здесь появятся советы." : filter === "pool" && !pool.length ? "Список твоих героев пуст. Открой выбор героя и отметь своих звёздочкой." : !stats ? "Загружаю статистику…" : "Под этот фильтр никто не подходит."}
             </p>
           )}
-          <button style={{ ...styles.homeSecondary, width: "100%", marginTop: 10 }} onClick={() => setPicker(true)}>Выбрать из всех героев</button>
+          <div ref={pickerRef} style={{ marginTop: 14 }}><HeroPicker heroes={heroes} taken={new Set([...ally, ...enemy])} onPick={put} pool={pool} placeholder={`${active.side === "mine" ? "Мы" : "Они"}: пудж, сф, па…`} /></div>
         </section>
       )}
 
@@ -3735,7 +3660,7 @@ function DraftTab({ heroes, onOpenCard }) {
       </div>
 
       {(ally.length > 0 || enemy.length > 0) && (
-        <button style={{ ...styles.tourGo, alignSelf: "flex-start" }} onClick={() => { setTeams({ mine: Array(5).fill(null), foes: Array(5).fill(null) }); setActive({ side: "mine", index: 1 }); }}>Новый драфт</button>
+        <button style={{ ...styles.tourGo, alignSelf: "flex-start" }} onClick={() => { setTeams({ mine: Array(5).fill(null), foes: Array(5).fill(null), confirmed: false }); setActive({ side: "mine", index: 0 }); }}>Новый драфт</button>
       )}
 
       {premium ? (
@@ -3753,7 +3678,7 @@ function DraftTab({ heroes, onOpenCard }) {
                 <span style={styles.savedVs}>против</span>
                 {entry.dire.filter(Boolean).map((id) => <HeroIcon key={`d${id}`} hero={heroById(id)} style={styles.savedDraftIcon} />)}
               </div>
-              <button style={styles.tourGo} onClick={() => { setTeams({ mine: entry.radiant, foes: entry.dire }); window.scrollTo(0, 0); }}>Открыть</button>
+              <button style={styles.tourGo} onClick={() => { setTeams({ mine: entry.radiant, foes: entry.dire, confirmed: true }); window.scrollTo(0, 0); }}>Открыть</button>
               <button style={styles.slotClear} aria-label="Удалить" onClick={() => persistDrafts(savedDrafts.filter((d) => d.id !== entry.id))}><X size={15} /></button>
             </div>
           ))}
@@ -3764,260 +3689,55 @@ function DraftTab({ heroes, onOpenCard }) {
         Числа показывают, на сколько процентных пунктов выбор меняет шанс победы, по нашей оценке. Она учитывает силу героев, матчапы и сочетания{stats && !stats.pro ? ` по ${Math.round(stats.matches / 1000)} тыс. свежих обычных матчей` : ""}, но не умение игроков, и может ошибаться на несколько процентов. Сила на линии взята из знаний об игре.
       </p>
 
-      {picker && (
-        <div style={styles.pickerOverlay} onClick={() => setPicker(false)}>
-          <div style={styles.pickerModal} role="dialog" aria-label="Выбор героя" onClick={(e) => e.stopPropagation()}>
-            <div style={styles.pickerHeader}>
-              <Search size={16} color="#9AA6B3" />
-              <input autoFocus style={styles.dropdownInput} placeholder={`${POSITION_NAMES[active.index + 1]}: пудж, сф, па…`} value={query} onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && found.length) put(found[0].id); if (e.key === "Escape") setPicker(false); }} />
-              <button style={styles.pickerClose} aria-label="Закрыть" onClick={() => setPicker(false)}><X size={20} /></button>
-            </div>
-            <div style={styles.pickerList}>
-              {found.map((h) => (
-                <div key={h.id} style={styles.pickerItem}>
-                  <button className="db-pick" onClick={() => put(h.id)}><HeroIcon hero={h} />{h.localized_name}</button>
-                  <button style={styles.starBtn} onClick={() => togglePool(h.id)} aria-label={pool.includes(h.id) ? "Убрать из моих героев" : "В мои герои"}>
-                    <Star size={18} fill={pool.includes(h.id) ? "#35D399" : "none"} color="#35D399" />
-                  </button>
-                </div>
-              ))}
-              {found.length === 0 && <div style={{ ...styles.mutedText, padding: 16, textAlign: "center" }}>Никого не нашлось.</div>}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
 
 
-const POSITION_LABELS = {
-  POSITION_1: "Позиция 1 — керри",
-  POSITION_2: "Позиция 2 — мид",
-  POSITION_3: "Позиция 3 — оффлейн",
-  POSITION_4: "Позиция 4 — саппорт",
-  POSITION_5: "Позиция 5 — хард-саппорт",
-};
-const POSITION_ORDER = ["POSITION_1", "POSITION_2", "POSITION_3", "POSITION_4", "POSITION_5"];
-const MIN_MATCHES_POSITION = 500;
-
-/* Real 1–5 positions come from STRATZ. OpenDota only has role tags (Carry/Support/...),
-   which a hero can carry several of at once, so they never told you where a hero is
-   actually played. */
-function usePositionStats() {
-  const [state, setState] = useState({ loading: true, rows: null, error: null, tried: null });
-
-  useEffect(() => {
-    let cancelled = false;
-    const cached = readLocalCache("dw_positions_v1");
-    if (cached) {
-      setState({ loading: false, rows: cached, error: null, tried: null });
-      return;
-    }
-    fetch("/api/stratz-positions")
-      .then(async (r) => {
-        const json = await r.json().catch(() => null);
-        if (!r.ok || !json || !json.rows) {
-          const detail = json && json.tried ? json.tried : [`HTTP ${r.status}`];
-          throw Object.assign(new Error("positions failed"), { tried: detail });
-        }
-        try {
-          writeLocalCache("dw_positions_v1", json.rows);
-        } catch {
-          // quota — server cache still helps
-        }
-        if (!cancelled) setState({ loading: false, rows: json.rows, error: null, tried: null });
-      })
-      .catch((e) => {
-        if (!cancelled) {
-          setState({ loading: false, rows: null, error: "Не удалось загрузить статистику по позициям", tried: e.tried });
-        }
-      });
-    return () => { cancelled = true; };
-  }, []);
-
-  return state;
-}
-
-function RolesTab({ heroes, onPick }) {
-  // позиции 1-5 требуют STRATZ, который сейчас недоступен — открываем на рабочем режиме
-  const [mode, setMode] = useState("roles");
-  const [bracketKey, setBracketKey] = useState("all");
-  const bracket = BRACKETS.find((b) => b.key === bracketKey);
-  const positions = usePositionStats();
-
-  const heroById = (id) => heroes.find((h) => h.id === id);
-
-  const byPosition = useMemo(() => {
-    const map = {};
-    POSITION_ORDER.forEach((pos) => (map[pos] = []));
-    (positions.rows || []).forEach((row) => {
-      const bucket = map[row.position];
-      if (!bucket) return;
-      if (!row.matchCount || row.matchCount < MIN_MATCHES_POSITION) return;
-      const hero = heroById(row.heroId);
-      if (!hero) return;
-      bucket.push({ hero, winRate: row.winCount / row.matchCount, matches: row.matchCount });
-    });
-    Object.keys(map).forEach((pos) => map[pos].sort((a, b) => b.winRate - a.winRate));
-    return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [positions.rows, heroes]);
-
-  const byRole = useMemo(() => {
-    const map = {};
-    ROLE_ORDER.forEach((r) => (map[r] = []));
-    heroes.forEach((h) => {
-      const { picks, wins } = bracketStats(h, bracket);
-      if (!picks || picks < bracket.minPicks) return;
-      const winRate = wins / picks;
-      (h.roles || []).forEach((r) => {
-        if (map[r]) map[r].push({ hero: h, winRate, picks });
-      });
-    });
-    Object.keys(map).forEach((r) => map[r].sort((a, b) => b.winRate - a.winRate));
-    return map;
-  }, [heroes, bracket]);
-
+/* Кто силён на каждой позиции. Процент побед берём из матчей выбранного ранга на текущем патче.
+   Позиции из обычных знаний об игре, уточнённых про-матчами: внутриигровые метки «Carry» и «Support»
+   есть у героев сразу обе и ничего не говорят о том, где героя берут на самом деле. */
+function RolesTab({ heroes, steamId, onPick }) {
+  const ranked = useDraftStats(steamId, []);
+  const { stats, failed } = ranked;
+  const [sort, setSort] = useState("best");
+  const lists = useMemo(() => {
+    if (!stats || stats.pro) return null;
+    const enough = Math.max(100, stats.matches * 0.004);
+    const rows = heroes.filter((h) => stats.ids.includes(h.id)).map((hero) => ({ hero, share: roleShare(hero, stats), rate: stats.base(hero.id), games: stats.games(hero.id) })).filter((x) => x.games >= enough);
+    return [1, 2, 3, 4, 5].map((n) => rows.filter((x) => x.share[n - 1] >= 0.18)
+      .sort((x, y) => (sort === "best" ? y.rate - x.rate : y.games * y.share[n - 1] - x.games * x.share[n - 1])).slice(0, 8));
+  }, [stats, heroes, sort]);
   return (
     <div style={styles.body}>
+      <RankBar data={ranked} />
       <div style={styles.segment}>
-        <button
-          style={{ ...styles.segmentBtn, ...(mode === "positions" ? styles.segmentBtnActive : {}) }}
-          onClick={() => setMode("positions")}
-        >
-          Позиции 1–5
-        </button>
-        <button
-          style={{ ...styles.segmentBtn, ...(mode === "roles" ? styles.segmentBtnActive : {}) }}
-          onClick={() => setMode("roles")}
-        >
-          По ролям и рангам
-        </button>
+        {[["best", "Чаще побеждают"], ["popular", "Чаще берут"]].map(([k, label]) => <button key={k} aria-pressed={sort === k} style={{ ...styles.segmentBtn, ...(sort === k ? styles.segmentBtnActive : {}) }} onClick={() => setSort(k)}>{label}</button>)}
       </div>
-
-      {mode === "positions" && (
-        <>
-          {positions.loading && (
-            <div style={styles.roleGrid}>
-              {POSITION_ORDER.map((pos) => (
-                <div key={pos} style={styles.panel}><SkeletonRows count={5} /></div>
+      {failed && <div style={styles.emptyState}>Свежая статистика не ответила. Обнови страницу через минуту.</div>}
+      {!failed && (
+        <div style={styles.roleGrid}>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <section key={n} style={styles.panel}>
+              <h2 className="pf-h">{n}. {POSITION_NAMES[n].replace(/ \d$/, "")}</h2>
+              {!lists ? <SkeletonRows count={5} /> : lists[n - 1].map((x) => (
+                <button className="pf-row rt-row" key={x.hero.id} onClick={() => onPick(x.hero.id)}>
+                  <HeroIcon hero={x.hero} />
+                  <span className="pf-name">{x.hero.localized_name}</span>
+                  <span className="pf-games">{x.games >= 1000 ? `${Math.round(x.games / 1000)} тыс.` : Math.round(x.games)}</span>
+                  <span className="pf-num pf-pct" style={{ color: x.rate >= 0.5 ? "#35D399" : "#F06B75" }}>{(x.rate * 100).toFixed(1).replace(".", ",")}%</span>
+                </button>
               ))}
-            </div>
-          )}
-
-          {positions.error && (
-            <div style={styles.localeError}>
-              <div>{positions.error}</div>
-              {positions.tried && (
-                <div style={styles.localeTried}>
-                  {positions.tried.map((t, i) => <div key={i}>{t}</div>)}
-                </div>
-              )}
-            </div>
-          )}
-
-          {!positions.loading && !positions.error && (
-            <div style={styles.roleGrid}>
-              {POSITION_ORDER.map((pos) => {
-                const list = byPosition[pos].slice(0, 5);
-                return (
-                  <div key={pos} style={styles.panel}>
-                    <div style={styles.panelHeader}>
-                      <span style={styles.panelTitle}>{POSITION_LABELS[pos]}</span>
-                    </div>
-                    {list.length === 0 && <div style={styles.emptyState}>Недостаточно данных.</div>}
-                    {list.map(({ hero, winRate, matches }, i) => (
-                      <div key={hero.id} className="role-row" style={styles.roleRow} onClick={() => onPick(hero.id)}>
-                        <span style={styles.roleRank}>{i + 1}</span>
-                        <HeroIcon hero={hero} style={styles.matchupIcon} />
-                        <span style={styles.matchupName}>{hero.localized_name}</span>
-                        <span style={{ ...styles.mutedText, fontSize: 13 }}>
-                          {matches > 1000 ? `${Math.round(matches / 1000)}k` : matches}
-                        </span>
-                        <span style={{ ...styles.rolePct, color: winRate >= 0.5 ? "#35D399" : "#F06B75" }}>{(winRate * 100).toFixed(1).replace(".", ",")}%</span>
-                      </div>
-                    ))}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </>
+              {lists && lists[n - 1].length === 0 && <p style={{ margin: 0, color: "#9AA6B3" }}>Матчей этого ранга пока мало.</p>}
+            </section>
+          ))}
+        </div>
       )}
-
-      {mode === "roles" && (
-        <>
-          <div className="rank-scroll" style={styles.segment}>
-            {BRACKETS.map((b) => (
-              <button
-                key={b.key}
-                style={{ ...styles.segmentBtn, ...(bracketKey === b.key ? styles.segmentBtnActive : {}) }}
-                onClick={() => setBracketKey(b.key)}
-              >
-                {b.label}
-              </button>
-            ))}
-          </div>
-
-          {bracketKey === "pro" && <TopBansPanel heroes={heroes} onPick={onPick} />}
-
-          <div style={styles.roleGrid}>
-            {ROLE_ORDER.map((role) => {
-              const list = byRole[role].slice(0, 5);
-              return (
-                <div key={role} style={styles.panel}>
-                  <div style={styles.panelHeader}>
-                    <span style={styles.panelTitle}>{ROLE_RU[role] || role}</span>
-                  </div>
-                  {list.length === 0 && <div style={styles.emptyState}>Недостаточно данных для этого ранга.</div>}
-                  {list.map(({ hero, winRate }, i) => (
-                    <div key={hero.id} className="role-row" style={styles.roleRow} onClick={() => onPick(hero.id)}>
-                      <span style={styles.roleRank}>{i + 1}</span>
-                      <HeroIcon hero={hero} style={styles.matchupIcon} />
-                      <span style={styles.matchupName}>{hero.localized_name}</span>
-                      <span style={{ ...styles.rolePct, color: winRate >= 0.5 ? "#35D399" : "#F06B75" }}>{(winRate * 100).toFixed(1).replace(".", ",")}%</span>
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )}
+      <p className="pf-note">Процент и число игр относятся к герою в целом на выбранных рангах: в открытых данных обычных матчей позиция игрока не указана. На какой позиции героя берут, сайт знает из общих знаний об игре и про-матчей. Герой, которого берут на двух позициях, стоит в обоих списках.</p>
     </div>
   );
 }
 
-function TopBansPanel({ heroes, onPick }) {
-  const topBanned = useMemo(() => {
-    return [...heroes]
-      .filter((h) => h.pro_ban)
-      .sort((a, b) => b.pro_ban - a.pro_ban)
-      .slice(0, 10);
-  }, [heroes]);
-
-  if (topBanned.length === 0) return null;
-
-  return (
-    <div style={styles.panel}>
-      <div style={styles.panelHeader}>
-        <span style={{ ...styles.panelTitle, color: "#F06B75" }}>Топ банов в про-сцене</span>
-      </div>
-      <div style={styles.banGrid}>
-        {topBanned.map((h, i) => (
-          <div key={h.id} className="role-row" style={styles.roleRow} onClick={() => onPick(h.id)}>
-            <span style={styles.roleRank}>{i + 1}</span>
-            <HeroIcon hero={h} style={styles.matchupIcon} />
-            <span style={styles.matchupName}>{h.localized_name}</span>
-            <span style={{ ...styles.rolePct, color: "#F06B75" }}>{h.pro_ban}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function CounterTableTab({ heroes, selected, selectedId, setSelectedId }) {
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -5523,6 +5243,149 @@ function GamePlan({ heroes, draft, stats, role, onBack, onPositions }) {
   );
 }
 
+/* ---------- общее для всех драфтов: ранг, поиск героя, распределение ролей ---------- */
+const MEDAL_LIST = [[1, "Рекрут"], [2, "Страж"], [3, "Рыцарь"], [4, "Герой"], [5, "Легенда"], [6, "Властелин"], [7, "Божество"], [8, "Титан"]];
+
+/* Статистика под ранг игрока: указанный вручную, иначе из профиля, иначе все ранги. */
+function useDraftStats(steamId, enemyIds) {
+  const accountId = useMemo(() => parseSteamAccountId(steamId || ""), [steamId]);
+  const { data: player } = usePlayerBundle(accountId, true);
+  const [manual, setManual] = useState(() => { try { const v = localStorage.getItem("dw_draft_rank"); return v == null ? null : Number(v); } catch { return null; } });
+  const fromProfile = Math.floor((player?.profile?.rank_tier || 0) / 10) || 0;
+  const rank = manual ?? fromProfile, group = groupOfMedal(rank);
+  const [state, setState] = useState(() => ({ group, stats: currentStats(group), failed: false }));
+  useEffect(() => {
+    let cancelled = false;
+    const show = (stats) => { if (!cancelled) setState({ group, stats, failed: false }); };
+    const off = onStats(show, group);
+    if (currentStats(group)) show(currentStats(group));
+    loadStats(group).then(show).catch(() => (group === "all" ? Promise.reject(new Error("нет данных")) : loadStats("all").then(show)))
+      .catch(() => { if (!cancelled) setState({ group, stats: null, failed: true }); });
+    return () => { cancelled = true; off(); };
+  }, [group]);
+  /* Сводка не ответила: считаем по про-матчам. */
+  const key = enemyIds.join(",");
+  useEffect(() => {
+    if (!state.failed || !enemyIds.length) return undefined;
+    let cancelled = false;
+    proStats(enemyIds).then((stats) => { if (!cancelled) setState((x) => ({ ...x, stats })); }).catch(() => {});
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.failed, key]);
+  const setRank = (v) => { setManual(v); try { if (v == null) localStorage.removeItem("dw_draft_rank"); else localStorage.setItem("dw_draft_rank", String(v)); } catch { /* не критично */ } };
+  return { stats: state.stats, failed: state.failed, rank, manual, fromProfile, setRank, player };
+}
+
+function RankBar({ data }) {
+  const { stats, failed, manual, fromProfile, setRank } = data;
+  const name = MEDAL_LIST.find(([m]) => m === fromProfile)?.[1];
+  const from = stats?.since ? ` с ${new Date(stats.since * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}` : "";
+  return (
+    <div className="rk-bar">
+      <label>Считать для ранга
+        <select value={manual ?? "auto"} onChange={(e) => setRank(e.target.value === "auto" ? null : Number(e.target.value))}>
+          <option value="auto">{name ? `${name}, из профиля` : "Все ранги"}</option>
+          {name && <option value={0}>Все ранги</option>}
+          {MEDAL_LIST.map(([m, n]) => <option key={m} value={m}>{n}</option>)}
+        </select>
+      </label>
+      <small>
+        {stats?.pro ? "Статистика рейтинга не ответила, считаем по про-матчам." : stats ? `${gamesWord(Math.max(1, Math.round(stats.matches / 1000))).replace(/ .*/, "")} тыс. матчей${from}, ${RANK_GROUPS[stats.group || "all"]}.${stats.patchOnly ? " Только текущий патч." : ""}` : failed ? "Статистика не ответила." : "Загружаю статистику…"}
+      </small>
+    </div>
+  );
+}
+
+/* Поиск и четыре раскрывающихся атрибута. Своей прокрутки внутри нет, открыт всегда один раздел. */
+function HeroPicker({ heroes, taken, onPick, placeholder = "Найти героя: пудж, сф, па…", pool = [], after = null }) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(null);
+  const index = useMemo(() => heroes.map((hero) => ({ hero, ...heroWords(hero) })), [heroes]);
+  const q = normWord(query);
+  const found = q ? index.map((e) => ({ hero: e.hero, rank: matchHero(e, q) })).filter((x) => x.rank != null && !taken.has(x.hero.id)).sort((a, b) => a.rank - b.rank).map((x) => x.hero).slice(0, 12) : null;
+  const pick = (id) => { onPick(id); setQuery(""); };
+  const byName = (a, b) => a.localized_name.localeCompare(b.localized_name);
+  const sections = [
+    ...(pool.length ? [{ key: "mine", label: "Мои герои", color: "#F1F4F7", list: heroes.filter((h) => pool.includes(h.id)).sort(byName) }] : []),
+    ...Object.entries(ATTR).map(([key, a]) => ({ key, label: a.label, color: a.color, list: heroes.filter((h) => (ATTR[h.primary_attr] ? h.primary_attr : "all") === key).sort(byName) })),
+  ];
+  const cell = (h) => <button key={h.id} disabled={taken.has(h.id)} onClick={() => pick(h.id)} title={h.localized_name}><HeroIcon hero={h} /><span>{h.localized_name}</span></button>;
+  return (
+    <section className="hp">
+      <div className="ld-input">
+        <div style={{ ...styles.searchWrap, flex: 1, minWidth: 0 }}>
+          <Search size={18} color="#9AA6B3" />
+          <input style={styles.searchInput} placeholder={placeholder} value={query} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done"
+            onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && found?.length) pick(found[0].id); }} />
+          {query && <button className="hp-x" aria-label="Очистить поиск" onClick={() => setQuery("")}><X size={18} /></button>}
+        </div>
+        {after}
+      </div>
+      {found ? (
+        <div className="hp-grid">{found.map(cell)}{found.length === 0 && <p className="ld-hint" style={{ gridColumn: "1 / -1" }}>Такого героя нет. Попробуй другое имя.</p>}</div>
+      ) : sections.map((x) => (
+        <div key={x.key} className="hp-sec">
+          <button className="hp-head" aria-expanded={open === x.key} onClick={() => setOpen(open === x.key ? null : x.key)}>
+            <i className="hx" style={{ background: x.color }} /><b>{x.label}</b><small>{x.list.filter((h) => !taken.has(h.id)).length}</small><ChevronDown size={20} />
+          </button>
+          {open === x.key && <div className="hp-grid">{x.list.map(cell)}</div>}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/* Пять мест команды в порядке пиков, без позиций. */
+function TeamRow({ label, color, ids, heroById, active, onSide, onDrop, size = 5, small }) {
+  return (
+    <div className={`ld-row${small ? " tr-small" : ""}`}>
+      {onSide ? <button className="ld-side" aria-pressed={active} style={{ color: active ? color : "#9AA6B3", borderColor: active ? color : "transparent" }} onClick={onSide}>{label}</button>
+        : <span className="ld-side" style={{ color: active ? color : "#9AA6B3", borderColor: active ? color : "transparent" }}>{label}</span>}
+      <div className="ld-slots" style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))` }}>
+        {Array.from({ length: size }, (_, i) => {
+          const h = heroById(ids[i]), next = active && i === ids.length;
+          if (h) return onDrop ? <button key={i} onClick={() => onDrop(h.id)} aria-label={`Убрать ${h.localized_name}`} title={`Убрать ${h.localized_name}`}><HeroIcon hero={h} /></button> : <span key={i} className="tr-cell" title={h.localized_name}><HeroIcon hero={h} /></span>;
+          return onSide ? <button key={i} className="empty" onClick={onSide} aria-label={`Добавить: ${label}`} style={{ borderColor: next ? color : "#2A3744" }} /> : <span key={i} className="tr-cell empty" style={{ borderColor: next ? color : "#2A3744" }} />;
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* Пики сделаны, теперь решаем, кто куда идёт. Сайт предлагает привычные позиции, игрок меняет. */
+function RoleConfirm({ heroes, ally, enemy, stats, fixed = {}, onConfirm, onBack, backLabel = "К пикам", action = "Подтвердить роли" }) {
+  const pick = (ids) => ids.map((id) => heroes.find((h) => h.id === id)).filter(Boolean);
+  const [pos, setPos] = useState(() => ({ ...assignPositions(pick(ally), stats, cleanFixed(fixed, ally)), ...assignPositions(pick(enemy), stats, cleanFixed(fixed, enemy)) }));
+  const move = (ids, id, to) => setPos((now) => {
+    const other = ids.find((x) => x !== id && now[x] === to), next = { ...now, [id]: to };
+    if (other) next[other] = now[id]; // меняем местами, чтобы двое не стояли на одной позиции
+    return next;
+  });
+  const team = (title, color, ids) => (
+    <section style={styles.panel}>
+      <h2 className="pf-h" style={{ color }}>{title}</h2>
+      {pick(ids).sort((a, b) => pos[a.id] - pos[b.id]).map((h) => (
+        <div className="rc-row" key={h.id}>
+          <HeroIcon hero={h} />
+          <div><b>{h.localized_name}</b><small>{POSITION_NAMES[pos[h.id]]}</small></div>
+          <div className="rc-pos" role="group" aria-label={`Позиция: ${h.localized_name}`}>
+            {[1, 2, 3, 4, 5].map((n) => <button key={n} aria-pressed={pos[h.id] === n} aria-label={POSITION_NAMES[n]} onClick={() => move(ids, h.id, n)}>{n}</button>)}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+  return (
+    <div style={styles.body}>
+      <button style={{ ...styles.tourGo, alignSelf: "flex-start" }} onClick={onBack}><span aria-hidden="true">← </span>{backLabel}</button>
+      <div><h1 className="pf-h" style={{ margin: "0 0 6px" }}>Кто куда идёт</h1><p style={{ margin: 0, color: "#9AA6B3" }}>Сайт расставил героев по обычным позициям. Нажми другую цифру, и герои поменяются местами.</p></div>
+      <div className="two-col" style={styles.twoCol}>{team("Твоя команда", "#35D399", ally)}{team("Соперник", "#F06B75", enemy)}</div>
+      <LaneBoard heroes={heroes} draft={{ ally, enemy }} positions={pos} stats={stats} role={0} />
+      <button className="ld-confirm" onClick={() => { onConfirm(pos); window.scrollTo(0, 0); }}>{action}</button>
+    </div>
+  );
+}
+
 const EMPTY_DRAFT = { enemy: [], ally: [], ban: [], pos: {} };
 
 /* Кто против кого стоит на линиях прямо сейчас. */
@@ -5545,7 +5408,7 @@ function LaneBoard({ heroes, draft, positions, stats, role }) {
           </div>
         );
       })}
-      <p className="pf-note" style={{ marginTop: 8 }}>Если позиция угадана неверно, поменяй цифру под героем: линии и подсказки пересчитаются.</p>
+      <p className="pf-note" style={{ marginTop: 8 }}>Линии пересчитываются, когда меняешь позиции.</p>
     </section>
   );
 }
@@ -5563,9 +5426,9 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
     try { return Number(localStorage.getItem("dw_live_role")) || 0; } catch { return 0; }
   });
   const [mineOnly, setMineOnly] = useState(false);
-  const [query, setQuery] = useState("");
-  const [stats, setStats] = useState(() => currentStats());
-  const [statsFailed, setStatsFailed] = useState(false);
+  const [roleOpen, setRoleOpen] = useState(false);
+  const ranked = useDraftStats(steamId, draft.enemy);
+  const { stats, failed: statsFailed, player } = ranked;
   const [mySide, setMySide] = useState("left");
   const [planOpen, setPlanOpen] = useState(false);
   useEffect(() => { if (planOpen) savePlan(draft); }, [planOpen, draft]);
@@ -5574,8 +5437,6 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
   const [chosen, setChosen] = useState(null);
   const [voice, setVoice] = useState({ on: false, text: "" });
   const [pool] = useHeroPool();
-  const accountId = useMemo(() => parseSteamAccountId(steamId || ""), [steamId]);
-  const { data: player } = usePlayerBundle(accountId, true);
   const recognizer = useRef(null);
   const live = useRef({});
 
@@ -5594,22 +5455,6 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
       return { ...d, [target]: [...d[target], id] };
     });
   }
-  const enemyHeroes = draft.enemy.map(heroById).filter(Boolean), allyHeroes = draft.ally.map(heroById).filter(Boolean);
-  const positions = useMemo(() => {
-    const mineFixed = cleanFixed(draft.pos, draft.ally);
-    // твоя позиция ждёт тебя, пока своих меньше пяти
-    const waiting = role && draft.ally.length < 5 && !Object.values(mineFixed).includes(role);
-    return { ...assignPositions(allyHeroes, stats, waiting ? { ...mineFixed, me: role } : mineFixed), ...assignPositions(enemyHeroes, stats, cleanFixed(draft.pos, draft.enemy)) };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, stats, role, heroes]);
-  /* Меняем позицию: кто стоял на ней, получает прежнюю. Остальные остаются на местах. */
-  function setPosition(target, id, pos) {
-    const now = Object.fromEntries(draft[target].map((x) => [x, positions[x]]).filter(([, v]) => v));
-    const other = Object.keys(now).map(Number).find((x) => x !== id && now[x] === pos);
-    const next = { ...now, [id]: pos };
-    if (other) next[other] = now[id] || [1, 2, 3, 4, 5].find((p) => !Object.values(next).includes(p));
-    setDraft((d) => ({ ...d, pos: { ...d.pos, ...next } }));
-  }
   function drop(target, id) {
     if (reader.mode) removed.current.add(id);
     setDraft((d) => { const pos = { ...d.pos }; delete pos[id]; return { ...d, pos, [target]: d[target].filter((x) => x !== id) }; });
@@ -5620,22 +5465,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
       return;
     }
     add(side, id);
-    setQuery("");
   }
-
-  const enemyKey = draft.enemy.join(",");
-  useEffect(() => {
-    const off = onStats(setStats);
-    loadStats().then(setStats).catch(() => setStatsFailed(true));
-    return off;
-  }, []);
-  useEffect(() => {
-    if (!statsFailed || (stats && !stats.pro) || draft.enemy.length === 0) return undefined;
-    let cancelled = false;
-    proStats(draft.enemy).then((x) => { if (!cancelled) setStats(x); }).catch(() => {});
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statsFailed, enemyKey]);
 
   /* Экран и камера: слева на панели всегда Radiant. Убранного руками героя не возвращаем. */
   const reader = useDraftReader(heroes, (slots) => {
@@ -5733,33 +5563,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
   }
   useEffect(() => () => { live.current.on = false; recognizer.current?.abort?.(); }, []);
 
-  const q = normWord(query);
-  const filtered = q
-    ? index.map((e) => ({ hero: e.hero, rank: matchHero(e, q) })).filter((x) => x.rank != null && !taken.includes(x.hero.id)).sort((a, b) => a.rank - b.rank).map((x) => x.hero)
-    : null;
-  const cell = (h) => (
-    <button key={h.id} className="ld-hero" disabled={taken.includes(h.id)} onClick={() => choose(h.id)} aria-label={h.localized_name} title={h.localized_name}>
-      <HeroIcon hero={h} />
-      {q && <span>{h.localized_name}</span>}
-    </button>
-  );
-  const row = (target, label, color) => (
-    <div className="ld-row">
-      <button className="ld-side" aria-pressed={side === target} style={{ color: side === target ? color : "#9AA6B3", borderColor: side === target ? color : "transparent" }} onClick={() => setSide(target)}>{label}</button>
-      <div className="ld-slots">
-        {[0, 1, 2, 3, 4].map((i) => {
-          const h = heroById(draft[target][i]);
-          return h
-            ? <div key={i}><button onClick={() => drop(target, h.id)} aria-label={`Убрать ${h.localized_name}`} title={`Убрать ${h.localized_name}`}><HeroIcon hero={h} /></button>
-              <select value={positions[h.id] || ""} aria-label={`Позиция: ${h.localized_name}`} onChange={(e) => setPosition(target, h.id, Number(e.target.value))}>
-                {!positions[h.id] && <option value="">?</option>}
-                {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
-              </select></div>
-            : <button key={i} className="empty" onClick={() => setSide(target)} aria-label={`Добавить: ${label}`} style={{ borderColor: side === target && i === draft[target].length ? color : "#2A3744" }} />;
-        })}
-      </div>
-    </div>
-  );
+  const row = (target, label, color) => <TeamRow label={label} color={color} ids={draft[target]} heroById={heroById} active={side === target} onSide={() => setSide(target)} onDrop={(id) => drop(target, id)} />;
 
   const chanceBlock = <WinChance compact ally={draft.ally} enemy={draft.enemy} stats={stats} durations={durations} />;
   const picksBlock = (
@@ -5791,7 +5595,7 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
           {!stats && !statsFailed ? "Загружаю статистику обычных матчей…"
             : !stats && draft.enemy.length === 0 ? "Свежая статистика не ответила. Отметь врага, посчитаю по про-матчам."
             : !stats ? "Считаю…"
-            : draft.enemy.length + draft.ally.length === 0 ? (role ? "Пока никто не отмечен." : "Выбери позицию и отметь первого героя.")
+            : draft.enemy.length + draft.ally.length === 0 ? "Отметь первого героя, и здесь появятся подсказки."
             : "Под этот фильтр никто не подходит. Смени позицию."}
         </p>
       )}
@@ -5804,8 +5608,16 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
     );
   }
 
+  if (roleOpen) {
+    return (
+      <RoleConfirm heroes={heroes} ally={draft.ally} enemy={draft.enemy} stats={stats} fixed={draft.pos} action="Подтвердить и открыть тактику"
+        onBack={() => setRoleOpen(false)} onConfirm={(pos) => { setDraft((d) => ({ ...d, pos })); setRoleOpen(false); setPlanOpen(true); }} />
+    );
+  }
+
   return (
     <div style={{ ...styles.body, gap: 16 }}>
+      <RankBar data={ranked} />
       {reader.mode === "camera" && <CameraView stream={reader.stream} />}
       <div className="ld-stage"><b>{stage.title}.</b> {stage.text}</div>
       <div className="ld-board">
@@ -5848,33 +5660,21 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
       )}
       {reader.mode === "screen" && <p className="pf-note" style={{ margin: 0 }}>В окне выбора укажи экран или окно Доты. Нужен оконный режим без рамки. Картинка остаётся на твоём компьютере.</p>}
 
-      <div className="ld-input">
-        <div style={{ ...styles.searchWrap, flex: 1, minWidth: 0 }}>
-          <Search size={18} color="#9AA6B3" />
-          <input
-            style={styles.searchInput}
-            placeholder={side === "enemy" ? "Враг: пудж, сф, па…" : side === "ally" ? "Свой: пудж, сф, па…" : "Бан: пудж, сф, па…"}
-            value={query}
-            autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done"
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && filtered?.length) choose(filtered[0].id); }}
-          />
-        </div>
-        {Speech && (
+      {draft.ban.length > 0 && <TeamRow small label="Баны" color="#F06B75" ids={draft.ban} size={Math.max(7, draft.ban.length)} heroById={heroById} active={side === "ban"} onSide={() => setSide("ban")} onDrop={(id) => drop("ban", id)} />}
+      <HeroPicker heroes={heroes} taken={new Set(taken)} onPick={choose} pool={[...mine]}
+        placeholder={side === "enemy" ? "Враг: пудж, сф, па…" : side === "ally" ? "Свой: пудж, сф, па…" : "Бан: пудж, сф, па…"}
+        after={Speech && (
           <button className="ld-mic" aria-pressed={voice.on} onClick={toggleVoice} aria-label={voice.on ? "Выключить голосовой ввод" : "Добавлять героев голосом"}>
             <Mic size={22} />
           </button>
-        )}
-      </div>
+        )} />
       {voice.on && <p className="pf-note" role="status">{voice.text ? `Услышал: ${voice.text}` : "Говори: «враги пудж, лина, свои акс»."}</p>}
 
       {draft.ally.length >= 2 && draft.enemy.length >= 2 && (
-        <button className="ld-confirm" onClick={() => { reader.stop(); setPlanOpen(true); window.scrollTo(0, 0); }}>
-          Подтвердить состав <small>{draft.ally.length + draft.enemy.length === 10 ? "и открыть тактику" : `отмечено ${draft.ally.length + draft.enemy.length} из 10`}</small>
+        <button className="ld-confirm" onClick={() => { reader.stop(); setRoleOpen(true); window.scrollTo(0, 0); }}>
+          Распределить роли <small>{draft.ally.length + draft.enemy.length === 10 ? "все герои выбраны" : `отмечено ${draft.ally.length + draft.enemy.length} из 10`}</small>
         </button>
       )}
-
-      {taken.length > draft.ban.length && <LaneBoard heroes={heroes} draft={draft} positions={positions} stats={stats} role={draft.ally.length < 5 ? role : 0} />}
 
       <div className="ld-tools">
         <button aria-pressed={side === "ban"} onClick={() => setSide(side === "ban" ? "enemy" : "ban")}>
@@ -5884,24 +5684,9 @@ function LiveDraftTab({ heroes, steamId, onOpenCard }) {
         {shown && <button onClick={() => onOpenCard(shown.hero.id)}>Карточка {shown.hero.localized_name}</button>}
       </div>
 
-      {filtered ? (
-        <div className="ld-grid ld-found">
-          {filtered.slice(0, 12).map(cell)}
-          {filtered.length === 0 && <p className="ld-hint">Такого героя нет. Попробуй другое имя.</p>}
-        </div>
-      ) : (
-        Object.entries(ATTR).map(([key, a]) => (
-          <section key={key}>
-            <h2 style={{ margin: "0 0 6px", fontSize: 14, fontWeight: 600, color: a.color }}>{a.label}</h2>
-            <div className="ld-grid">
-              {heroes.filter((h) => h.primary_attr === key).sort((x, y) => x.localized_name.localeCompare(y.localized_name)).map(cell)}
-            </div>
-          </section>
-        ))
-      )}
       <p className="pf-note">
         Число показывает, на сколько процентных пунктов пик поднимает шанс победить против среднего, по нашей оценке. В ней сила героя, сочетание с союзниками, ответ на врагов, линия и риск контрпика. Союзник и враги с твоей линии весят больше. Обычные позиции героев и сила на линии взяты из знаний об игре, а не из статистики.
-        {stats?.pro ? " Сейчас считается по профессиональным матчам, без сочетаний: статистика обычных игр не ответила." : stats ? ` Основа: ${Math.round(stats.matches / 1000)} тыс. свежих обычных матчей всех рангов.` : ""}
+        {stats?.pro ? " Сейчас считается по профессиональным матчам, без сочетаний: статистика обычных игр не ответила." : stats ? `` : ""}
       </p>
     </div>
   );
@@ -9649,570 +9434,164 @@ const CM_SEQUENCE = [
   ["radiant", "pick"], ["dire", "pick"],
 ];
 
-/* Кого команда ещё может взять: не больше трёх кор-героев и минимум два саппорта,
-   иначе бот собирает пять керри. Роли берём из тегов OpenDota — других данных нет. */
-function isCore(h) {
-  return (h.roles || []).includes("Carry");
-}
-function isSupport(h) {
-  return (h.roles || []).includes("Support");
-}
-
-/* Состав задаётся по слотам, а не «мягкими» пожеланиями: первые три пика — кор-герои,
-   последние два — саппорты. Так команда гарантированно не окажется из пяти керри. */
-const SLOT_ROLES = ["core", "core", "core", "support", "support"];
-
-function slotRoleFor(teamHeroes) {
-  return SLOT_ROLES[teamHeroes.length] || "core";
+/* Насколько хорош был ход: сравниваем с лучшим вариантом, который был доступен в этот момент. */
+function moveVerdict(x) {
+  if (x.odd) return ["не вписывается", "#F06B75"];
+  if (x.place == null) return null;
+  const gap = x.best.score - x.score;
+  if (x.place <= 10 || gap < 0.01) return [x.action === "ban" ? "верный бан" : "сильный пик", "#35D399"];
+  if (x.place <= 35 || gap < 0.025) return ["нормально", "#F1F4F7"];
+  return [x.action === "ban" ? "бан впустую" : "слабый пик", "#F06B75"];
 }
 
-function roleAllowed(hero, teamHeroes) {
-  const need = slotRoleFor(teamHeroes);
-
-  if (need === "support") return isSupport(hero);
-
-  // среди кор-слотов не больше двух чистых керри — третьим нужен мид или оффлейн
-  const carries = teamHeroes.filter((h) => isCore(h) && !isSupport(h)).length;
-  if (isCore(hero) && !isSupport(hero) && carries >= 2) return false;
-  return true;
-}
-
-/* Если под нужную роль вообще ничего не осталось, лучше взять хоть кого-то,
-   чем застрять на этом ходу. */
-function applyRoleFilter(list, teamHeroes) {
-  const filtered = list.filter((h) => roleAllowed(h, teamHeroes));
-  return filtered.length > 0 ? filtered : list;
-}
-
-function CaptainsModeTab({ heroes }) {
+function CaptainsModeTab({ heroes, steamId }) {
   const [side, setSide] = useState("radiant");
   const [hints, setHints] = useState(true);
   const [started, setStarted] = useState(false);
-  const [step, setStep] = useState(0);
   const [picks, setPicks] = useState({ radiant: [], dire: [] });
-  const [bans, setBans] = useState([]);
+  const [bans, setBans] = useState({ radiant: [], dire: [] });
   const [history, setHistory] = useState([]);
-  const [query, setQuery] = useState("");
-  const [, force] = useState(0);
+  const [pos, setPos] = useState(null);
+  const [roleOpen, setRoleOpen] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const foe = side === "radiant" ? "dire" : "radiant";
+  const ranked = useDraftStats(steamId, picks[foe]);
+  const { stats, failed } = ranked;
+  const [pool] = useHeroPool();
+  const heroById = (id) => heroes.find((h) => h.id === id);
 
-  // выбирать можно любого героя; оценки считаются по тем, для кого загружены матчапы
-  const pool = heroes;
+  const step = history.length, finished = started && step >= CM_SEQUENCE.length;
+  const [turnSide, action] = started && !finished ? CM_SEQUENCE[step] : [null, null];
+  const myTurn = turnSide === side;
+  const used = useMemo(() => new Set([...picks.radiant, ...picks.dire, ...bans.radiant, ...bans.dire]), [picks, bans]);
 
-  // порядок подгрузки: сначала популярные, они чаще всего и нужны для оценок
-  const preloadOrder = useMemo(() => {
-    return [...heroes]
-      .map((h) => ({ hero: h, picks: bracketStats(h, BRACKETS[0]).picks }))
-      .sort((a, b) => b.picks - a.picks)
-      .map((x) => x.hero);
-  }, [heroes]);
+  /* Лучшие варианты хода. Бан оцениваем глазами соперника: насколько этот герой усилил бы его. */
+  const options = useMemo(() => {
+    if (!stats || !turnSide) return [];
+    const other = turnSide === "radiant" ? "dire" : "radiant", forTeam = action === "pick" ? turnSide : other, against = forTeam === turnSide ? other : turnSide;
+    return recommend({ heroes, stats, ally: picks[forTeam], enemy: picks[against], banned: [...bans.radiant, ...bans.dire], role: 0 });
+  }, [stats, turnSide, action, picks, bans, heroes]);
 
-  const usedIds = useMemo(
-    () => new Set([...picks.radiant, ...picks.dire, ...bans]),
-    [picks, bans]
-  );
+  function play(id) {
+    if (!turnSide || used.has(id)) return;
+    const at = options.findIndex((x) => x.hero.id === id), x = options[at];
+    setHistory((h) => [...h, {
+      step, side: turnSide, action, id, place: x ? at + 1 : null, of: options.length, score: x?.score ?? null, odd: Boolean(stats && !x && action === "pick"),
+      best: options[0] ? { id: options[0].hero.id, score: options[0].score } : null, why: x ? pickReasons(x, heroById) : [], rate: stats ? stats.base(id) : null,
+    }]);
+    (action === "ban" ? setBans : setPicks)((t) => ({ ...t, [turnSide]: [...t[turnSide], id] }));
+  }
 
-  // подгружаем матчапы для пула, чтобы бот и подсказки могли считать
+  // ход соперника: один из трёх лучших вариантов, чтобы драфты не повторялись
   useEffect(() => {
-    if (!started) return;
-    let cancelled = false;
-    (async () => {
-      for (const h of preloadOrder.slice(0, 60)) {
-        if (publicMatchupsCache.has(h.id) || matchupsCache.has(h.id)) continue;
-        try {
-          await getPublicMatchups(h.id);
-        } catch {
-          try {
-            await getMatchups(h.id);
-          } catch {
-            // герой останется без данных, оценка по нему будет неизвестна
-          }
-        }
-        if (!cancelled) force((v) => v + 1);
-      }
-    })();
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started]);
-
-  function matchupsFor(id) {
-    return publicMatchupsCache.get(id) || matchupsCache.get(id) || null;
-  }
-
-  function pairWinRate(aId, bId) {
-    const a = matchupsFor(aId);
-    if (a) {
-      const e = a.find((m) => m.hero_id === bId);
-      if (e && e.games_played > 0) return e.wins / e.games_played;
-    }
-    const b = matchupsFor(bId);
-    if (b) {
-      const e = b.find((m) => m.hero_id === aId);
-      if (e && e.games_played > 0) return 1 - e.wins / e.games_played;
-    }
-    return null;
-  }
-
-  /* Оценка героя: насколько он хорош против уже собранной команды соперника.
-     Для бана считаем наоборот — насколько герой опасен для нас. */
-  function scoreFor(heroId, forSide, action) {
-    const enemy = forSide === "radiant" ? picks.dire : picks.radiant;
-    const own = forSide === "radiant" ? picks.radiant : picks.dire;
-    const against = action === "pick" ? enemy : own;
-    if (against.length === 0) return null;
-    const rates = against.map((id) => pairWinRate(heroId, id)).filter((v) => v != null);
-    if (rates.length === 0) return null;
-    return rates.reduce((s, v) => s + v, 0) / rates.length;
-  }
-
-  function rankCandidates(forSide, action) {
-    const teamIds = forSide === "radiant" ? picks.radiant : picks.dire;
-    const teamHeroes = teamIds.map((id) => heroes.find((h) => h.id === id)).filter(Boolean);
-
-    let candidates = pool.filter((h) => !usedIds.has(h.id));
-    // для пика соблюдаем состав команды; бан ролью не ограничен
-    if (action === "pick") candidates = applyRoleFilter(candidates, teamHeroes);
-
-    return candidates
-      .map((h) => ({ hero: h, score: scoreFor(h.id, forSide, action) }))
-      .filter((x) => x.score != null)
-      .sort((a, b) => b.score - a.score);
-  }
-
-  const current = started && step < CM_SEQUENCE.length ? CM_SEQUENCE[step] : null;
-  const currentSide = current ? current[0] : null;
-  const currentAction = current ? current[1] : null;
-  const isMyTurn = current && currentSide === side;
-  const finished = started && step >= CM_SEQUENCE.length;
-
-  const suggestions = useMemo(() => {
-    if (!isMyTurn || !hints) return [];
-    return rankCandidates(side, currentAction).slice(0, 5);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMyTurn, hints, step, picks, bans, pool]);
-
-  function applyChoice(heroId, byUser) {
-    const best = rankCandidates(currentSide, currentAction);
-    const chosenScore = scoreFor(heroId, currentSide, currentAction);
-    const bestEntry = best[0] || null;
-
-    setHistory((h) => [
-      ...h,
-      {
-        step,
-        side: currentSide,
-        action: currentAction,
-        heroId,
-        byUser,
-        chosenScore,
-        bestHeroId: bestEntry ? bestEntry.hero.id : null,
-        bestScore: bestEntry ? bestEntry.score : null,
-      },
-    ]);
-
-    if (currentAction === "ban") setBans((b) => [...b, heroId]);
-    else setPicks((p) => ({ ...p, [currentSide]: [...p[currentSide], heroId] }));
-
-    setStep((s) => s + 1);
-    setQuery("");
-  }
-
-  // ход соперника
-  useEffect(() => {
-    if (!started || !current || isMyTurn) return;
+    if (!started || finished || myTurn || (!stats && !failed)) return undefined;
     const timer = setTimeout(() => {
-      const ranked = rankCandidates(currentSide, currentAction);
-      const pickFrom = ranked.length > 0 ? ranked.slice(0, 3) : null;
-      let chosen;
-      if (pickFrom && pickFrom.length) {
-        chosen = pickFrom[Math.floor(Math.random() * pickFrom.length)].hero.id;
-      } else {
-        const teamIds = currentSide === "radiant" ? picks.radiant : picks.dire;
-        const teamHeroes = teamIds.map((id) => heroes.find((h) => h.id === id)).filter(Boolean);
-        let free = pool.filter((h) => !usedIds.has(h.id));
-        if (currentAction === "pick") free = applyRoleFilter(free, teamHeroes);
-        if (free.length === 0) return;
-        chosen = free[Math.floor(Math.random() * free.length)].id;
-      }
-      applyChoice(chosen, false);
+      const top = options.slice(0, 3).map((x) => x.hero.id);
+      const free = top.length ? top : heroes.filter((h) => !used.has(h.id) && (action === "ban" || fitsTeam([...picks[turnSide].map(heroById).filter(Boolean), h], null))).map((h) => h.id);
+      if (free.length) play(free[Math.floor(Math.random() * free.length)]);
     }, 700);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started, step, isMyTurn]);
+  }, [started, step, myTurn, finished, stats, failed]);
 
   function reset() {
-    setStarted(false);
-    setStep(0);
-    setPicks({ radiant: [], dire: [] });
-    setBans([]);
-    setHistory([]);
-    setQuery("");
+    setStarted(false); setHistory([]); setPicks({ radiant: [], dire: [] }); setBans({ radiant: [], dire: [] }); setPos(null); setRoleOpen(false); setPlanOpen(false);
+    window.scrollTo(0, 0);
   }
-
-  const heroById = (id) => heroes.find((h) => h.id === id);
-
-  const grouped = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    let free = pool.filter((h) => !usedIds.has(h.id));
-    if (q) free = free.filter((h) => h.localized_name.toLowerCase().includes(q));
-
-    // тот же состав действует и для игрока: показываем подходящих под текущий слот
-    if (currentAction === "pick" && isMyTurn) {
-      const teamIds = side === "radiant" ? picks.radiant : picks.dire;
-      const teamHeroes = teamIds.map((id) => heroes.find((h) => h.id === id)).filter(Boolean);
-      free = applyRoleFilter(free, teamHeroes);
-    }
-
-    const order = ["str", "agi", "int", "all"];
-    return order
-      .map((key) => ({
-        key,
-        label: (ATTR[key] || ATTR.all).label,
-        color: (ATTR[key] || ATTR.all).color,
-        list: free
-          .filter((h) => (ATTR[h.primary_attr] ? h.primary_attr : "all") === key)
-          .sort((a, b) => a.localized_name.localeCompare(b.localized_name)),
-      }))
-      .filter((g) => g.list.length > 0);
-  }, [pool, usedIds, query, currentAction, isMyTurn, picks, side, heroes]);
+  const durations = useDurations(finished ? [...picks.radiant, ...picks.dire] : []);
+  const draft = { ally: picks[side], enemy: picks[foe], ban: [...bans.radiant, ...bans.dire], pos: pos || {} };
 
   if (!started) {
+    const choice = (label, items, value, set) => (
+      <div style={styles.cmSetupRow}><span style={styles.cmSetupLabel}>{label}</span>
+        <div style={styles.segment}>{items.map(([v, t]) => <button key={t} aria-pressed={value === v} style={{ ...styles.segmentBtn, ...(value === v ? styles.segmentBtnActive : {}) }} onClick={() => set(v)}>{t}</button>)}</div></div>
+    );
     return (
       <div style={styles.body}>
-        <div style={styles.panel}>
-          <div style={styles.panelHeader}>
-            <span style={styles.panelTitle}>Тренажёр драфта</span>
-          </div>
-          <p style={styles.legalText}>
-            Полный Captain’s Mode против соперника: 14 банов и 10 пиков по очереди.
-            Соперник выбирает по тем же данным, что и подсказки.
-          </p>
-
-          <div style={styles.cmSetupRow}>
-            <span style={styles.cmSetupLabel}>Сторона</span>
-            <div style={styles.segment}>
-              <button
-                style={{ ...styles.segmentBtn, ...(side === "radiant" ? styles.segmentBtnActive : {}) }}
-                onClick={() => setSide("radiant")}
-              >Radiant</button>
-              <button
-                style={{ ...styles.segmentBtn, ...(side === "dire" ? styles.segmentBtnActive : {}) }}
-                onClick={() => setSide("dire")}
-              >Dire</button>
-            </div>
-          </div>
-
-          <div style={styles.cmSetupRow}>
-            <span style={styles.cmSetupLabel}>Подсказки</span>
-            <div style={styles.segment}>
-              <button
-                style={{ ...styles.segmentBtn, ...(hints ? styles.segmentBtnActive : {}) }}
-                onClick={() => setHints(true)}
-              >С подсказками</button>
-              <button
-                style={{ ...styles.segmentBtn, ...(!hints ? styles.segmentBtnActive : {}) }}
-                onClick={() => setHints(false)}
-              >Без подсказок</button>
-            </div>
-          </div>
-
-          <p style={{ ...styles.mutedText, fontSize: 14 }}>
-            {hints
-              ? "На каждом ходу увидишь, кого стоит взять или забанить и почему."
-              : "Подсказок не будет — разбор ошибок и удачных решений покажем в конце."}
-          </p>
-
-          <button className="btn-lift" style={{ ...styles.homeCta, marginTop: 14 }} onClick={() => setStarted(true)}>
-            Начать драфт <ArrowRight size={16} />
-          </button>
-        </div>
+        <section style={styles.panel}>
+          <h1 className="pf-h">Тренажёр драфта</h1>
+          <p style={{ color: "#9AA6B3" }}>Полный Captain’s Mode против соперника: 14 банов и 10 пиков по очереди. Бери героев в любом порядке, а кто куда идёт, решишь в конце.</p>
+          {choice("Сторона", [["radiant", "Radiant"], ["dire", "Dire"]], side, setSide)}
+          {choice("Подсказки", [[true, "С подсказками"], [false, "Без подсказок"]], hints, setHints)}
+          <p style={{ margin: "14px 0", color: "#9AA6B3" }}>{hints ? "На каждом ходу увидишь, кого стоит взять или забанить и почему." : "Подсказок не будет, все ходы разберём в конце."}</p>
+          <RankBar data={ranked} />
+          <button style={{ ...styles.homeCta, marginTop: 18 }} onClick={() => { setStarted(true); window.scrollTo(0, 0); }}>Начать драфт <ArrowRight size={16} /></button>
+        </section>
       </div>
     );
   }
-
-  return (
-    <div style={styles.body}>
-      <div style={styles.cmHeader}>
-        <div>
-          <div style={styles.cmStepLabel}>
-            {finished ? "Драфт завершён" : `Ход ${step + 1} из ${CM_SEQUENCE.length}`}
-          </div>
-          {!finished && (
-            <div style={{ ...styles.cmTurn, color: isMyTurn ? "#35D399" : "#9AA6B3" }}>
-              {isMyTurn ? "Твой ход" : "Ход соперника"} ·{" "}
-              {currentAction === "ban" ? "бан" : "пик"} ·{" "}
-              {currentSide === "radiant" ? "Radiant" : "Dire"}
-              {currentAction === "pick" && (
-                <span style={styles.cmNeedRole}>
-                  нужен {slotRoleFor(
-                    (currentSide === "radiant" ? picks.radiant : picks.dire)
-                      .map((id) => heroes.find((h) => h.id === id))
-                      .filter(Boolean)
-                  ) === "support" ? "саппорт" : "кор"}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-        <button style={styles.tourGo} onClick={reset}>Заново</button>
-      </div>
-
-      <div className="two-col" style={styles.twoCol}>
-        <CmTeamPanel title="Radiant" color="#35D399" ids={picks.radiant} heroById={heroById} mine={side === "radiant"} />
-        <CmTeamPanel title="Dire" color="#F06B75" ids={picks.dire} heroById={heroById} mine={side === "dire"} />
-      </div>
-
-      {bans.length > 0 && (
-        <div style={styles.panel}>
-          <div style={styles.panelHeader}>
-            <span style={{ ...styles.panelTitle, color: "#F06B75" }}>Забанены ({bans.length})</span>
-          </div>
-          <div style={styles.cmBanRow}>
-            {bans.map((id) => {
-              const h = heroById(id);
-              return h ? (
-                <div key={id} style={styles.cmBanned} title={h.localized_name}>
-                  <HeroIcon hero={h} style={styles.matchupIcon} />
-                </div>
-              ) : null;
-            })}
-          </div>
-        </div>
-      )}
-
-      {finished && (
-        <>
-          <CmVerdict
-            radiant={picks.radiant}
-            dire={picks.dire}
-            side={side}
-            pairWinRate={pairWinRate}
-            heroById={heroById}
-          />
-          <PhaseVerdict
-            phases={computeDraftPhases(picks.radiant, picks.dire, pairWinRate)}
-            heroById={heroById}
-            radiant={picks.radiant}
-            dire={picks.dire}
-          />
-        </>
-      )}
-
-      {finished && <CmReview history={history} heroById={heroById} side={side} />}
-
-      {!finished && isMyTurn && (
-        <>
-          {hints && suggestions.length > 0 && (
-            <div style={styles.panel}>
-              <div style={styles.panelHeader}>
-                <span style={styles.panelTitle}>
-                  {currentAction === "ban" ? "Кого стоит забанить" : "Кого стоит взять"}
-                </span>
-              </div>
-              {suggestions.map(({ hero, score }) => (
-                <div key={hero.id} className="role-row" style={styles.roleRow} onClick={() => applyChoice(hero.id, true)}>
-                  <HeroIcon hero={hero} style={styles.matchupIcon} />
-                  <span style={styles.matchupName}>{hero.localized_name}</span>
-                  <span style={styles.rolePct}>{(score * 100).toFixed(0)}%</span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div style={styles.panel}>
-            <div style={styles.searchWrap}>
-              <Search size={14} color="#9AA6B3" />
-              <input
-                style={styles.searchInput}
-                placeholder="Найти героя…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-            <div style={styles.cmGroups}>
-              {grouped.map((g) => (
-                <div key={g.key}>
-                  <div style={{ ...styles.cmGroupTitle, color: g.color, borderColor: g.color }}>
-                    {g.label} · {g.list.length}
-                  </div>
-                  <div style={styles.cmGrid}>
-                    {g.list.map((h) => (
-                      <button
-                        key={h.id}
-                        style={{ ...styles.cmCell, borderColor: g.color + "55" }}
-                        onClick={() => applyChoice(h.id, true)}
-                        title={h.localized_name}
-                      >
-                        <HeroIcon hero={h} style={styles.cmCellIcon} />
-                        <span style={styles.cmCellName}>{h.localized_name}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-/* Итог драфта считается так же, как в разделе «Драфт 5×5»: среднее реальных винрейтов
-   по всем парам героев из противоположных команд. */
-function CmVerdict({ radiant, dire, side, pairWinRate, heroById }) {
-  const phases = computeDraftPhases(radiant, dire, pairWinRate);
-
-  if (phases.overall == null) {
+  if (planOpen) return <GamePlan heroes={heroes} draft={draft} stats={stats} role={0} onPositions={(next) => setPos((p) => ({ ...p, ...next }))} onBack={() => setPlanOpen(false)} />;
+  if (finished && (roleOpen || !pos)) {
+    return <RoleConfirm heroes={heroes} ally={draft.ally} enemy={draft.enemy} stats={stats} fixed={pos || {}} action="Подтвердить и увидеть итог" onBack={() => (pos ? setRoleOpen(false) : reset())} backLabel={pos ? "К итогу" : "Начать заново"} onConfirm={(p) => { setPos(p); setRoleOpen(false); }} />;
+  }
+  if (finished) {
+    const mine = history.filter((x) => x.side === side), good = mine.filter((x) => moveVerdict(x)?.[1] === "#35D399").length;
     return (
-      <div style={styles.panel}>
-        <div style={styles.emptyState}>
-          Не хватает данных по этим героям, чтобы оценить итог драфта.
-        </div>
+      <div style={styles.body}>
+        <section style={styles.panel}>
+          <h1 className="pf-h">Итог драфта</h1>
+          <WinChance ally={draft.ally} enemy={draft.enemy} stats={stats} durations={durations} />
+          <div className="db-go">
+            <button style={{ ...styles.homeCta, marginTop: 0 }} onClick={() => { savePlan(draft); setPlanOpen(true); window.scrollTo(0, 0); }}>Открыть тактику на игру</button>
+            <button style={styles.homeSecondary} onClick={() => setRoleOpen(true)}>Изменить роли</button>
+            <button style={styles.homeSecondary} onClick={reset}>Новый драфт</button>
+          </div>
+        </section>
+        <LaneBoard heroes={heroes} draft={draft} positions={pos} stats={stats} role={0} />
+        <section style={styles.panel}>
+          <h2 className="pf-h">Твои ходы: удачных {good} из {mine.length}</h2>
+          {["ban", "pick"].map((kind) => (
+            <React.Fragment key={kind}>
+              <h3 style={{ margin: "16px 0 4px", fontSize: 17 }}>{kind === "ban" ? "Баны" : "Пики"}</h3>
+              {mine.filter((x) => x.action === kind).map((x) => {
+                const v = moveVerdict(x), best = heroById(x.best?.id), bad = v && v[1] === "#F06B75";
+                return (
+                  <div className="cm-move" key={x.step}>
+                    <HeroIcon hero={heroById(x.id)} />
+                    <div><b>{heroById(x.id)?.localized_name}</b>{v && <em style={{ color: v[1] }}>{v[0]}</em>}
+                      <small>
+                        {x.rate != null && `${(x.rate * 100).toFixed(1).replace(".", ",")}% побед. `}
+                        {x.odd ? "Его обычные позиции в твоей команде уже заняты. " : x.place != null && `${x.place}-й из ${x.of} вариантов ${kind === "ban" ? "по силе для соперника" : "для твоей команды"}. `}
+                        {kind === "pick" && !bad && x.why.join(" ")}
+                        {bad && best && best.id !== x.id && `${kind === "ban" ? "Опаснее был" : "Сильнее был бы"} ${best.localized_name}.`}
+                      </small></div>
+                  </div>
+                );
+              })}
+            </React.Fragment>
+          ))}
+          <p className="pf-note" style={{ marginTop: 12 }}>Ход сравнивается со всеми героями, доступными в тот момент, по матчам твоей группы рангов на текущем патче. Первые баны делаются вслепую, поэтому в них решает общая сила героя.</p>
+        </section>
       </div>
     );
   }
 
-  const radiantShare = phases.overall;
-  const radiantFavoured = radiantShare >= 0.5;
-  const pct = Math.round((radiantFavoured ? radiantShare : 1 - radiantShare) * 100);
-  const margin = Math.abs(radiantShare - 0.5) * 200;
-  const equal = margin < 3;
-  const youWin = radiantFavoured === (side === "radiant");
-  const color = equal ? "#9AA6B3" : youWin ? "#35D399" : "#F06B75";
-
-  return (
-    <div style={{ ...styles.panel, borderLeft: `4px solid ${color}` }}>
-      <div style={styles.panelHeader}>
-        <span style={{ ...styles.panelTitle, color }}>Итог драфта</span>
-      </div>
-
-      <div style={styles.cmVerdictRow}>
-        <div>
-          <div style={{ ...styles.vsPct, color }}>{equal ? "50%" : `${pct}%`}</div>
-          <div style={{ ...styles.vsWinner, color }}>
-            {equal
-              ? "Составы примерно равны"
-              : `Сильнее ${radiantFavoured ? "Radiant" : "Dire"}${youWin ? " — это ты" : ""}`}
-          </div>
-        </div>
-        <div style={styles.cmVerdictBarWrap}>
-          <div style={styles.cmVerdictBar}>
-            <div style={{ ...styles.cmVerdictFill, width: `${Math.round(radiantShare * 100)}%` }} />
-          </div>
-          <div style={styles.cmVerdictLegend}>
-            <span style={{ color: "#35D399" }}>Radiant {Math.round(radiantShare * 100)}%</span>
-            <span style={{ color: "#F06B75" }}>Dire {100 - Math.round(radiantShare * 100)}%</span>
-          </div>
-        </div>
-      </div>
-
-      <div style={{ ...styles.mutedText, fontSize: 13, marginTop: 8 }}>
-        По {phases.fightPairs} парам героев из {radiant.length * dire.length} возможных
-      </div>
-
+  const tips = hints && myTurn ? options.slice(0, 5) : [];
+  const line = (key, label, color) => (
+    <div key={key}>
+      <TeamRow label={label} color={color} ids={picks[key]} heroById={heroById} active={turnSide === key && action === "pick"} />
+      <TeamRow small label="Баны" color={color} size={7} ids={bans[key]} heroById={heroById} active={turnSide === key && action === "ban"} />
     </div>
   );
-}
-
-function CmTeamPanel({ title, color, ids, heroById, mine }) {
   return (
-    <div style={{ ...styles.panel, borderLeft: `4px solid ${color}` }}>
-      <div style={styles.panelHeader}>
-        <span style={{ ...styles.panelTitle, color }}>{title}</span>
-        {mine && <span style={styles.cmYou}>ты</span>}
+    <div style={{ ...styles.body, gap: 16 }}>
+      <div className="ld-board">
+        <div className="cm-now"><b style={{ color: myTurn ? "#35D399" : "#9AA6B3" }}>{myTurn ? (action === "ban" ? "Твой бан" : "Твой пик") : `Соперник ${action === "ban" ? "банит" : "выбирает"}…`}</b><span>Ход {step + 1} из {CM_SEQUENCE.length}</span><button onClick={reset}>Заново</button></div>
+        <div className="cm-teams">{line(side, "Мы", "#35D399")}{line(foe, "Они", "#F06B75")}</div>
       </div>
-      {Array.from({ length: 5 }).map((_, i) => {
-        const h = ids[i] ? heroById(ids[i]) : null;
-        return (
-          <div key={i} style={styles.slotRow}>
-            <span style={styles.slotPos}>{POSITIONS[i].label}</span>
-            {h ? (
-              <>
-                <HeroIcon hero={h} style={styles.matchupIcon} />
-                <span style={styles.matchupName}>{h.localized_name}</span>
-              </>
-            ) : (
-              <span style={{ ...styles.mutedText, fontSize: 14 }}>—</span>
-            )}
+      {tips.length > 0 && (
+        <section>
+          <h2 style={{ margin: "0 0 2px", fontSize: 17 }}>{action === "ban" ? "Кого забанить" : "Кого взять"}</h2>
+          <div className="ld-tiles">
+            {tips.map((x) => <button key={x.hero.id} onClick={() => play(x.hero.id)} aria-label={x.hero.localized_name}><HeroIcon hero={x.hero} /><b className="pf-num" style={{ color: action === "ban" ? "#F06B75" : "#35D399" }}>{pp(x.score)}</b></button>)}
           </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/* Разбор строится только на посчитанных данных: сравниваем выбор игрока с лучшим
-   доступным вариантом на том же ходу. Ничего не додумываем. */
-function CmReview({ history, heroById, side }) {
-  const mine = history.filter((h) => h.byUser && h.chosenScore != null && h.bestScore != null);
-  const mistakes = mine
-    .map((h) => ({ ...h, loss: h.bestScore - h.chosenScore }))
-    .filter((h) => h.loss > 0.02)
-    .sort((a, b) => b.loss - a.loss)
-    .slice(0, 4);
-  const good = mine
-    .map((h) => ({ ...h, loss: h.bestScore - h.chosenScore }))
-    .filter((h) => h.loss <= 0.005)
-    .slice(0, 4);
-
-  return (
-    <div style={styles.panel}>
-      <div style={styles.panelHeader}>
-        <span style={styles.panelTitle}>Разбор твоего драфта</span>
+          <p className="ld-why" style={{ marginBottom: 0 }}><b>{tips[0].hero.localized_name}.</b> {pickReasons(tips[0], heroById).join(" ") || "Силён сейчас в обычных матчах."}{action === "ban" ? " Это усилит соперника." : ""}</p>
+        </section>
+      )}
+      {!stats && <p className="ld-hint">{failed ? "Статистика не ответила. Драфт пройти можно, но оценки ходов не будет." : "Загружаю статистику, соперник ждёт…"}</p>}
+      <div style={myTurn ? undefined : { opacity: 0.45, pointerEvents: "none" }} aria-disabled={!myTurn}>
+        <HeroPicker heroes={heroes} taken={used} onPick={play} pool={pool} placeholder={action === "ban" ? "Кого забанить: пудж, сф…" : "Кого взять: пудж, сф…"} />
       </div>
-
-      {mine.length === 0 && (
-        <div style={styles.emptyState}>
-          Недостаточно данных по выбранным героям, чтобы оценить решения.
-        </div>
-      )}
-
-      {good.length > 0 && (
-        <>
-          <div style={styles.cmReviewHeading}>Удачные решения</div>
-          {good.map((h) => {
-            const hero = heroById(h.heroId);
-            if (!hero) return null;
-            return (
-              <div key={h.step} style={styles.roleRow}>
-                <HeroIcon hero={hero} style={styles.matchupIcon} />
-                <span style={styles.matchupName}>
-                  {h.action === "ban" ? "Бан" : "Пик"} {hero.localized_name}
-                </span>
-                <span style={{ ...styles.rolePct, color: "#35D399" }}>лучший вариант</span>
-              </div>
-            );
-          })}
-        </>
-      )}
-
-      {mistakes.length > 0 && (
-        <>
-          <div style={styles.cmReviewHeading}>Что можно было лучше</div>
-          {mistakes.map((h) => {
-            const hero = heroById(h.heroId);
-            const best = heroById(h.bestHeroId);
-            if (!hero || !best) return null;
-            return (
-              <div key={h.step} style={styles.cmMistake}>
-                <div style={styles.roleRow}>
-                  <HeroIcon hero={hero} style={styles.matchupIcon} />
-                  <span style={styles.matchupName}>
-                    {h.action === "ban" ? "Бан" : "Пик"} {hero.localized_name}
-                  </span>
-                  <span style={{ ...styles.rolePct, color: "#F06B75" }}>
-                    −{Math.round(h.loss * 100)}%
-                  </span>
-                </div>
-                <div style={styles.cmMistakeNote}>
-                  Сильнее был бы {best.localized_name} — {Math.round(h.bestScore * 100)}% против{" "}
-                  {Math.round(h.chosenScore * 100)}%
-                </div>
-              </div>
-            );
-          })}
-        </>
-      )}
     </div>
   );
 }

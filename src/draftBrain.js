@@ -4,7 +4,7 @@
 
 /* ---------- статистика пар ---------- */
 
-const CACHE_KEY = "dw_pairs_v1";
+const CACHE_KEY = "dw_pairs_v2_";
 const CACHE_MS = 2 * 24 * 3600 * 1000;
 const cellOf = (n, i, j) => (i * (2 * n - i - 1)) / 2 + (j - i - 1);
 
@@ -12,12 +12,13 @@ function mergePairs(a, b) {
   if (!a) return b;
   if (a.ids.join() !== b.ids.join()) return a.matches >= b.matches ? a : b;
   const sum = (key) => a[key].map((v, i) => v + b[key][i]);
-  return { ids: a.ids, matches: a.matches + b.matches, vsGames: sum("vsGames"), vsWins: sum("vsWins"), withGames: sum("withGames"), withWins: sum("withWins") };
+  return { ids: a.ids, matches: a.matches + b.matches, since: Math.min(a.since || Infinity, b.since || Infinity) || null, patch: a.patch || b.patch || 0, vsGames: sum("vsGames"), vsWins: sum("vsWins"), withGames: sum("withGames"), withWins: sum("withWins") };
 }
 
 /* smooth — сколько «средних» матчей подмешать к каждой паре. Подобрано на модели с шумом:
    при меньших значениях случайные отклонения выглядят как сильные контрпики. */
-export function makeStats(raw, roles, smooth = 1200) {
+/* prior — статистика всех рангов: ею дополняем пары, которых на выбранном ранге мало. */
+export function makeStats(raw, roles, smooth = 1200, prior = null) {
   const n = raw.ids.length;
   const at = new Map(raw.ids.map((id, i) => [id, i]));
   const total = raw.ids.map(() => [0, 0]);
@@ -33,44 +34,60 @@ export function makeStats(raw, roles, smooth = 1200) {
     const k = i < j ? cellOf(n, i, j) : cellOf(n, j, i);
     return { games: games[k], wins: mirror && i > j ? games[k] - wins[k] : wins[k] };
   };
-  const base = (id) => { const t = total[at.get(id)]; return t && t[0] ? (t[1] + 500) / (t[0] + 1000) : 0.5; };
+  const base = (id) => { const t = total[at.get(id)]; const usual = prior ? prior.base(id) : 0.5; return t && t[0] ? (t[1] + usual * 1000) / (t[0] + 1000) : usual; };
   const vsRaw = read(raw.vsGames, raw.vsWins, true), withRaw = read(raw.withGames, raw.withWins, false);
   // насколько результат пары отличается от того, что ждёшь от двух героев по отдельности
-  const extra = (cell, expected) => (cell.games ? (cell.wins - expected * cell.games) / (cell.games + smooth) : 0);
+  const extra = (cell, expected, usual = 0) => (cell.games ? (cell.wins - expected * cell.games + usual * smooth) / (cell.games + smooth) : usual);
   const popular = raw.ids.map((id, i) => [id, total[i][0]]).sort((a, b) => b[1] - a[1]);
   return {
-    ids: raw.ids, matches: raw.matches, base, vsRaw, withRaw, roles: roles || {},
+    ids: raw.ids, matches: raw.matches, since: Number.isFinite(raw.since) ? raw.since : null, patchOnly: Boolean(raw.patch), base, vsRaw, withRaw, roles: roles || {},
+    games: (id) => (total[at.get(id)]?.[0] || 0) / 5, // каждый матч учтён пять раз, по числу соперников
     share: new Map(popular.map(([id, g]) => [id, g / (popular.reduce((t, x) => t + x[1], 0) || 1)])),
-    vs: (a, b) => extra(vsRaw(a, b), 0.5 + base(a) - base(b)),
-    together: (a, b) => extra(withRaw(a, b), Math.min(0.8, Math.max(0.2, base(a) + base(b) - 0.5))),
+    vs: (a, b) => extra(vsRaw(a, b), 0.5 + base(a) - base(b), prior?.vs(a, b)),
+    together: (a, b) => extra(withRaw(a, b), Math.min(0.8, Math.max(0.2, base(a) + base(b) - 0.5)), prior?.together(a, b)),
   };
 }
 
-let statsPromise = null;
-let current = null;
-const listeners = new Set();
-export const onStats = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
-export const currentStats = () => current;
+/* Группы рангов: по одному рангу пар героев не хватает, поэтому соседние считаем вместе. */
+export const RANK_GROUPS = { all: "все ранги", low: "Рекрут, Страж и Рыцарь", mid: "Герой и Легенда", high: "Властелин, Божество и Титан" };
+export const groupOfMedal = (medal) => (!medal ? "all" : medal <= 3 ? "low" : medal <= 5 ? "mid" : "high");
+
+try { localStorage.removeItem("dw_pairs_v1"); } catch { /* сервер или закрытое хранилище */ }
+const stores = {};
+const storeOf = (group) => (stores[group] ||= { promise: null, current: null, listeners: new Set() });
+export const onStats = (fn, group = "all") => { const { listeners } = storeOf(group); listeners.add(fn); return () => listeners.delete(fn); };
+export const currentStats = (group = "all") => storeOf(group).current;
 
 /* Первый кусок показываем сразу, остальные досчитываются в фоне и уточняют цифры. */
-export function loadStats() {
-  if (statsPromise) return statsPromise;
-  const publish = (raw, roles) => { current = makeStats(raw, roles); listeners.forEach((fn) => fn(current)); return current; };
+export function loadStats(group = "all") {
+  const store = storeOf(group);
+  if (store.promise) return store.promise;
+  let prior = null, last = null;
+  const publish = (raw, roles) => {
+    last = [raw, roles];
+    store.current = Object.assign(makeStats(raw, roles || prior?.roles, 1200, prior), { group });
+    store.listeners.forEach((fn) => fn(store.current));
+    return store.current;
+  };
+  // статистика всех рангов приходит отдельно и уточняет выбранный
+  const wide = group === "all" ? Promise.resolve(null) : loadStats("all").catch(() => null);
+  if (group !== "all") onStats((x) => { prior = x; if (last) publish(...last); });
   try {
-    const saved = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+    const saved = JSON.parse(localStorage.getItem(CACHE_KEY + group) || "null");
     if (saved && Date.now() - saved.at < CACHE_MS) {
-      statsPromise = Promise.resolve(publish(saved.raw, saved.roles));
-      return statsPromise;
+      store.promise = wide.then((x) => { prior = x; return publish(saved.raw, saved.roles); });
+      return store.promise;
     }
   } catch { /* нет сохранённой копии */ }
 
   const part = async (p) => {
-    const r = await fetch(`/api/pairs?part=${p}`);
+    const r = await fetch(`/api/pairs?part=${p}${group === "all" || p === "roles" ? "" : `&rank=${group}`}`);
     if (!r.ok) throw new Error(`pairs ${r.status}`);
     return r.json();
   };
-  statsPromise = (async () => {
-    const rolesWait = part("roles").then((x) => x.roles).catch(() => null);
+  store.promise = (async () => {
+    const rolesWait = group === "all" ? part("roles").then((x) => x.roles).catch(() => null) : Promise.resolve(null);
+    prior = await wide;
     let raw = await part(0).catch(() => part(1));
     let roles = null;
     const first = publish(raw, null);
@@ -80,12 +97,12 @@ export function loadStats() {
       for (const p of [1, 2, 3]) {
         try { raw = mergePairs(raw, await part(p)); publish(raw, roles); } catch { /* хватит того, что есть */ }
       }
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), raw, roles })); } catch { /* место кончилось */ }
+      try { localStorage.setItem(CACHE_KEY + group, JSON.stringify({ at: Date.now(), raw, roles })); } catch { /* место кончилось */ }
     })();
     return first;
   })();
-  statsPromise.catch(() => { statsPromise = null; });
-  return statsPromise;
+  store.promise.catch(() => { store.promise = null; });
+  return store.promise;
 }
 
 /* ---------- позиции ---------- */
@@ -138,6 +155,13 @@ export function assignPositions(heroes, stats, fixed = {}) {
   return { ...fixed, ...(best?.map || {}) };
 }
 
+/* Можно ли разложить этих героев по разным позициям так, чтобы каждый играл там, где его берут. */
+export function fitsTeam(heroes, stats) {
+  const rows = heroes.map((h) => roleShare(h, stats));
+  const walk = (i, used) => i === rows.length || rows[i].some((v, p) => v >= 0.08 && !used.includes(p) && walk(i + 1, [...used, p]));
+  return walk(0, []);
+}
+
 /* Правки игрока, которые относятся к этим героям и не спорят друг с другом. */
 export function cleanFixed(fixed, ids) {
   const used = new Set(), out = {};
@@ -174,7 +198,7 @@ const LANE_ALLY = { 1: [5], 2: [], 3: [4], 4: [3], 5: [1] };
 const LANE_ENEMY = { 1: [3, 4], 2: [2], 3: [1, 5], 4: [1, 5], 5: [3, 4] };
 
 export const STAGES = {
-  0: { title: "Выбери свою позицию", text: "Подсказки зависят от того, когда ты пикаешь и что уже видно." },
+  0: { title: "Отмечай в любом порядке", text: "Кто куда идёт, решишь после пиков. Выбери свою позицию ниже, если нужны подсказки только под неё." },
   5: { title: "Первая волна, вслепую", text: "Врагов ещё не видно. Важнее всего сила героя в обычных матчах и то, как трудно его законтрить." },
   4: { title: "Первая волна, вслепую", text: "Врагов ещё не видно. Важнее всего сила героя в обычных матчах и то, как трудно его законтрить." },
   3: { title: "Вторая волна", text: "Видны саппорты. Считаем сочетание со своими, ответ на врагов и риск, что тебя законтрят коры врага." },
@@ -184,7 +208,7 @@ export const STAGES = {
 
 /* Оценка в процентных пунктах: насколько герой меняет шанс победить против среднего пика.
    Складывается из силы героя, сочетания с союзниками, ответа на врагов и риска контрпика. */
-export function recommend({ heroes, stats, ally, enemy, banned, role, only, fixed = {} }) {
+export function recommend({ heroes, stats, ally, enemy, banned, role, only, fixed = {}, loose = false }) {
   const byId = new Map(heroes.map((h) => [h.id, h]));
   const taken = new Set([...ally, ...enemy, ...banned]);
   const pick = (ids) => ids.map((id) => byId.get(id)).filter(Boolean);
@@ -206,7 +230,7 @@ export function recommend({ heroes, stats, ally, enemy, banned, role, only, fixe
 
   return heroes
     .filter((h) => !taken.has(h.id) && (!only || only.has(h.id)) && stats.ids.includes(h.id))
-    .filter((h) => !role || shares.get(h.id)[role - 1] >= 0.05)
+    .filter((h) => (role ? shares.get(h.id)[role - 1] >= 0.05 : ally.length === 0 || ally.length >= 5 || loose || fitsTeam([...pick(ally), h], stats)))
     .map((h) => {
       const meta = stats.base(h.id) - 0.5;
       const friends = ally.map((id) => {

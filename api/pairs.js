@@ -27,15 +27,25 @@ async function explore(sql) {
   return json.rows || [];
 }
 
-const range = (lo, hi) => `match_id > ${lo} AND match_id <= ${hi}`;
-const vsSql = (lo, hi) => `
+/* Ранги группами: по одному рангу матчей на каждую пару героев слишком мало. */
+const RANKS = { low: "avg_rank_tier < 40", mid: "avg_rank_tier >= 40 AND avg_rank_tier < 60", high: "avg_rank_tier >= 60" };
+/* Дата последнего патча, вместе с буквенными: матчи до него не считаем. */
+async function patchStart() {
+  try {
+    const r = await fetch("https://www.dota2.com/datafeed/patchnoteslist?language=english", { signal: AbortSignal.timeout(6000) });
+    const last = Math.max(...((await r.json()).patches || []).map((p) => Number(p.patch_timestamp)).filter(Number.isFinite));
+    return Number.isFinite(last) ? last : 0;
+  } catch { return 0; }
+}
+const range = (lo, hi, extra = "") => `match_id > ${lo} AND match_id <= ${hi}${extra}`;
+const vsSql = (lo, hi, extra) => `
   SELECT a.h AS a, b.h AS b, count(*) AS g, sum(CASE WHEN m.radiant_win THEN 1 ELSE 0 END) AS w
-  FROM (SELECT radiant_win, radiant_team, dire_team FROM public_matches WHERE ${range(lo, hi)}) m,
+  FROM (SELECT radiant_win, radiant_team, dire_team FROM public_matches WHERE ${range(lo, hi, extra)}) m,
   unnest(m.radiant_team) a(h), unnest(m.dire_team) b(h) GROUP BY 1, 2`;
-const withSql = (lo, hi) => `
+const withSql = (lo, hi, extra) => `
   SELECT a.h AS a, b.h AS b, count(*) AS g, sum(CASE WHEN m.win THEN 1 ELSE 0 END) AS w
-  FROM (SELECT radiant_team AS team, radiant_win AS win FROM public_matches WHERE ${range(lo, hi)}
-        UNION ALL SELECT dire_team, NOT radiant_win FROM public_matches WHERE ${range(lo, hi)}) m,
+  FROM (SELECT radiant_team AS team, radiant_win AS win FROM public_matches WHERE ${range(lo, hi, extra)}
+        UNION ALL SELECT dire_team, NOT radiant_win FROM public_matches WHERE ${range(lo, hi, extra)}) m,
   unnest(m.team) a(h), unnest(m.team) b(h) WHERE a.h < b.h GROUP BY 1, 2`;
 /* Трое с лучшим фармом в команде — коры, их роль даёт линия. Поддержка на лёгкой линии —
    пятая позиция, остальные — четвёртая. */
@@ -87,23 +97,37 @@ export default async function handler(req, res) {
       return send(res, 200, { result }, day);
     }
     if (part === "roles") {
-      const since = Math.floor(Date.now() / 86400000) * 86400 - 120 * 86400;
-      const roles = {};
-      (await explore(rolesSql(since))).forEach((r) => {
-        const pos = Number(r.pos);
-        if (pos >= 1 && pos <= 5) (roles[r.h] ||= [0, 0, 0, 0, 0])[pos - 1] = Number(r.g);
-      });
+      const long = Math.floor(Date.now() / 86400000) * 86400 - 120 * 86400;
+      const read = async (since) => {
+        const roles = {};
+        (await explore(rolesSql(since))).forEach((r) => {
+          const pos = Number(r.pos);
+          if (pos >= 1 && pos <= 5) (roles[r.h] ||= [0, 0, 0, 0, 0])[pos - 1] = Number(r.g);
+        });
+        return roles;
+      };
+      // сначала только текущий патч, а сразу после его выхода последние четыре месяца
+      let roles = await read(Math.max(long, await patchStart()));
+      if (Object.keys(roles).length < 60) roles = await read(long);
       if (Object.keys(roles).length < 60) throw new Error("Мало данных о позициях");
       return send(res, 200, { roles }, day);
     }
     if (!/^[0-3]$/.test(part)) return send(res, 400, { error: "Неверный параметр" });
-    const newest = Number((await explore("SELECT max(match_id) AS id FROM public_matches"))[0]?.id);
+    const rank = query.get("rank") || "";
+    if (rank && !RANKS[rank]) return send(res, 400, { error: "Неверный ранг" });
+    const back = (Number(part) + 1) * WINDOW;
+    const [[edge], patch] = await Promise.all([
+      explore(`WITH m AS (SELECT max(match_id) AS id FROM public_matches) SELECT m.id AS id, (SELECT min(start_time) FROM public_matches WHERE match_id > m.id - ${back} AND match_id <= m.id - ${back} + 3000) AS since FROM m`)
+        .catch(() => explore("SELECT max(match_id) AS id FROM public_matches")), patchStart(),
+    ]);
+    const newest = Number(edge?.id), since = Math.max(Number(edge?.since) || 0, patch);
     if (!newest) throw new Error("OpenDota не вернул матчи");
     const hi = newest - Number(part) * WINDOW, lo = hi - WINDOW;
-    const [vs, together] = await Promise.all([explore(vsSql(lo, hi)), explore(withSql(lo, hi))]);
+    const extra = `${patch ? ` AND start_time >= ${patch}` : ""}${rank ? ` AND ${RANKS[rank]}` : ""}`;
+    const [vs, together] = await Promise.all([explore(vsSql(lo, hi, extra)), explore(withSql(lo, hi, extra))]);
     const body = packPairs(vs, together);
-    if (body.matches < 5000) throw new Error(`Мало матчей: ${body.matches}`);
-    return send(res, 200, { ...body, updated: Date.now() }, day);
+    if (body.matches < (rank ? 1500 : 5000)) throw new Error(`Мало матчей: ${body.matches}`);
+    return send(res, 200, { ...body, since, patch, updated: Date.now() }, day);
   } catch (e) {
     return send(res, 502, { error: String(e.message || e) });
   }
