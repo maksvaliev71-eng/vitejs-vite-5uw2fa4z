@@ -61,7 +61,9 @@ export PATH=/opt/node/bin:$PATH HOME=/opt/drafthex
 . /etc/drafthex.branch
 D=/opt/drafthex
 exec 9>/run/drafthex-update.lock; flock -n 9 || exit 0
-as() { runuser -u drafthex -- env PATH="$PATH" HOME="$HOME" "$@"; }
+# 9>&- : запущенные программы не должны удерживать замок обновления
+as() { runuser -u drafthex -- env PATH="$PATH" HOME="$HOME" "$@" 9>&-; }
+free_port() { local p; p="$(ss -ltnpH 'sport = :8099' 2>/dev/null | grep -oP 'pid=\K[0-9]+' | sort -u || true)"; [ -z "$p" ] || { kill $p 2>/dev/null || true; sleep 1; }; }
 [ -d "$D/repo" ] || as git clone -q --bare "$1" "$D/repo"
 as git --git-dir="$D/repo" fetch -q --force "$1" "+refs/heads/$BRANCH:refs/heads/$BRANCH"
 NEW="$(as git --git-dir="$D/repo" rev-parse "refs/heads/$BRANCH")"
@@ -75,9 +77,12 @@ cd "$R"
 as npm install --no-audit --no-fund --loglevel=error || as npm install --no-audit --no-fund --loglevel=error --registry=https://registry.npmmirror.com || { rm -rf "$R"; echo "Пакеты не скачались, попробую позже"; exit 1; }
 as npm run build || fail "сборка"
 as npm install --no-save --no-audit --no-fund --loglevel=error sharp || echo "sharp не установился: картинки пойдут без сжатия"
-as env PORT=8099 node server/index.js & PID=$!
+free_port
+# напрямую, без функции: иначе kill остановит только обёртку, а пробный сервер останется висеть
+runuser -u drafthex -- env PATH="$PATH" HOME="$HOME" PORT=8099 node server/index.js 9>&- & PID=$!
 OK=0; for _ in $(seq 20); do sleep 1; curl -fsS http://127.0.0.1:8099/healthz >/dev/null 2>&1 && curl -fsS http://127.0.0.1:8099/ -H 'Host: test' | grep -q 'id="root"' && { OK=1; break; }; done
 kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true
+free_port
 [ "$OK" = 1 ] || fail "сервер не ответил"
 ln -sfn "$R" "$D/next" && mv -Tf "$D/next" "$D/current"
 systemctl restart drafthex
@@ -133,6 +138,10 @@ CADDY
 say "6/6 Первая сборка, это несколько минут"
 systemctl daemon-reload
 systemctl enable -q drafthex
+# прошлая установка могла оставить пробный сервер, который держит замок
+OLD="$(ss -ltnpH 'sport = :8099' 2>/dev/null | grep -oP 'pid=\K[0-9]+' | sort -u || true)"
+[ -z "$OLD" ] || { kill $OLD || true; sleep 2; }
+rm -f /run/drafthex-update.lock
 /usr/local/bin/drafthex-update "$REPO"
 systemctl enable -q --now drafthex-update.timer
 systemctl enable -q caddy && systemctl restart caddy
