@@ -16,6 +16,7 @@ import { LESSONS } from "./lessons.js";
 import { rateBuild, shortBuild, sumBuilds } from "./builds.js";
 import { positionsFrom } from "./positions.js";
 
+const Survival = lazy(() => import("./survival/Survival.jsx"));
 const HexGame = lazy(() => import("./game/HexGame.jsx")); // игра грузится отдельно, чтобы не утяжелять остальной сайт
 import { SECTIONS, SITE, heroSlug, heroTitle, pathOf, sectionAt } from "./routes.js";
 import { buildingsAt, fightFacts, goodTrade, isCombatKey, tradesOf, judgeFight, mapX, mapY, readFight, wardsAt } from "./fights.js";
@@ -955,7 +956,8 @@ function App() {
       // storage unavailable — fall back to home
     }
     return "home";
-  });
+  });  const isGame = tab === "hexgame" || tab === "lasthex";
+
 
   function setTab(next) {
     setMatchToOpen(null);
@@ -1817,18 +1819,18 @@ function App() {
 
       <main id="main" className={`main${tab === "home" ? " main-bleed" : ""}`}>
 
-      {tab === "hexgame" && <Suspense fallback={<div style={styles.centerMsg}><Loader2 className="spin" size={22} color="#35D399" /><span style={{ marginLeft: 10 }}>Загружаю игру…</span></div>}><HexGame /></Suspense>}
+      {isGame && <Suspense fallback={<div style={styles.centerMsg}><Loader2 className="spin" size={22} color="#35D399" /><span style={{ marginLeft: 10 }}>Загружаю игру…</span></div>}>{tab === "hexgame" ? <HexGame /> : <Survival />}</Suspense>}
 
-      {tab !== "hexgame" && loading && (
+      {!isGame && loading && (
         <div style={styles.centerMsg}>
           <Loader2 className="spin" size={22} color="#35D399" />
           <span style={{ marginLeft: 10 }}>Загружаю данные OpenDota…</span>
         </div>
       )}
 
-      {tab !== "hexgame" && error && <div style={styles.errorBox}>{error}</div>}
+      {!isGame && error && <div style={styles.errorBox}>{error}</div>}
 
-      {tab !== "hexgame" && !loading && !error && selected && (
+      {!isGame && !loading && !error && selected && (
         <div key={tab} className="tab-content">
           <SectionTabs tab={tab} setTab={setTab} />
           {tab === "home" && <HomeTab heroes={heroes} setTab={setTab} onOpenHero={(id) => { setSelectedId(id); setTab("card"); }} steamId={steamId} onOpenMatch={(id) => { setTab("matches"); setMatchToOpen(id); }} />}
